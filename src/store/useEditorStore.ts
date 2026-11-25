@@ -3,6 +3,7 @@ import { type AppSettings, createDefaultSettings } from '../../electron/settings
 import type { AppErrorInfo } from '../components/ErrorModal';
 import type { Preset } from '../presets/schema';
 import type {
+  ColorLutInfo,
   GeneratedReelItem,
   MusicMode,
   PersonFocusMode,
@@ -29,6 +30,8 @@ export interface ReelGenerationOptions {
   musicMode: Exclude<MusicMode, 'none'>;
   includeTransitions: boolean;
   personFocus: PersonFocusMode;
+  colorLut: string;
+  cleanVocals: boolean;
 }
 
 export interface HistoryEntry {
@@ -95,6 +98,7 @@ export interface EditorStoreState {
   // Installed Skills & Reel Editor Style References
   skills: SkillInfo[];
   reelStyles: ReelStyleInfo[];
+  colorLuts: ColorLutInfo[];
   isRenderingStyle: boolean;
   styleRenderProgress: number;
   styleRenderStage: string;
@@ -170,6 +174,7 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
 
   skills: [],
   reelStyles: [],
+  colorLuts: [],
   isRenderingStyle: false,
   styleRenderProgress: 0,
   styleRenderStage: '',
@@ -180,6 +185,8 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
     musicMode: 'auto',
     includeTransitions: true,
     personFocus: 'auto',
+    colorLut: 'none',
+    cleanVocals: false,
   },
 
   settings: createDefaultSettings(),

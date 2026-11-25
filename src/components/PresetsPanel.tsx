@@ -31,6 +31,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
   const presets = useEditorStore((s) => s.presets);
   const skills = useEditorStore((s) => s.skills);
   const reelStyles = useEditorStore((s) => s.reelStyles);
+  const colorLuts = useEditorStore((s) => s.colorLuts);
   const presetWarnings = useEditorStore((s) => s.presetWarnings);
   const selectedPresetId = useEditorStore((s) => s.selectedPresetId);
   const highlightedPresetId = useEditorStore((s) => s.highlightedPresetId);
@@ -169,6 +170,8 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         musicMode: options.includeBgm ? options.musicMode : 'none',
         includeTransitions: options.includeTransitions,
         personFocus: options.personFocus,
+        colorLut: options.colorLut,
+        cleanVocals: options.cleanVocals,
       });
       await window.videoEditorAPI.touchPresetLastUsed(styleId);
       await refreshPresets();
@@ -953,6 +956,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         style={pendingStyle}
         initialTitle={renderTitle}
         initialOptions={reelOptions}
+        luts={colorLuts}
         onCancel={() => setPendingStyleId(null)}
         onConfirm={(count, title, options) => {
           setRenderTitle(title);

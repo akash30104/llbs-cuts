@@ -73,6 +73,16 @@
       {
         "from": "scripts/auto_reel_pipeline.py",
         "to": "scripts/auto_reel_pipeline.py"
+      },
+      {
+        "from": "skills",
+        "to": "skills",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "reel-engine",
+        "to": "reel-engine",
+        "filter": ["**/*"]
       }
     ],
     "asarUnpack": [

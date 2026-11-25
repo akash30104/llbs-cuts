@@ -100,7 +100,11 @@ export default function App() {
       window.videoEditorAPI
         .getSkillsAndStyles()
         .then((res) => {
-          useEditorStore.setState({ skills: res.skills, reelStyles: res.styles });
+          useEditorStore.setState({
+            skills: res.skills,
+            reelStyles: res.styles,
+            colorLuts: res.luts ?? [],
+          });
         })
         .catch(() => {});
     }

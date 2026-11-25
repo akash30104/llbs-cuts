@@ -8,3 +8,7 @@ website/dist/
 .DS_Store
 *.log
 *.tsbuildinfo
+__pycache__/
+*.pyc
+reel-engine/assets/brolls/
+reel-engine/assets/brolls_6596/

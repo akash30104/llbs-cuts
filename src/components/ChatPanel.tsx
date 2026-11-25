@@ -266,6 +266,8 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
           const effMusicMode = action.musicMode && action.musicMode !== 'none' ? action.musicMode : opts.musicMode;
           const effTransitions = action.includeTransitions ?? opts.includeTransitions;
           const effPersonFocus = action.personFocus ?? opts.personFocus;
+          const effColorLut = action.colorLut ?? opts.colorLut;
+          const effCleanVocals = action.cleanVocals ?? opts.cleanVocals;
           const count = action.count ?? 1;
 
           useEditorStore.getState().clearGeneratedReels();
@@ -284,6 +286,8 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
               musicMode: effIncludeBgm ? effMusicMode : 'none',
               includeTransitions: effTransitions,
               personFocus: effPersonFocus,
+              colorLut: effColorLut,
+              cleanVocals: effCleanVocals,
             });
             const firstOutput = res.reels?.[0]?.outputPath || res.outputPath;
             if (firstOutput) {

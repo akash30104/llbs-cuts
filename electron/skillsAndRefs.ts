@@ -32,11 +32,18 @@ export interface ReelStyleInfo {
   linkedScript?: string;
 }
 
+export interface ColorLutInfo {
+  id: string;
+  name: string;
+  path: string;
+}
+
 export interface SkillsAndStylesPayload {
   skillsDir: string;
   reelEditorDir: string;
   skills: SkillInfo[];
   styles: ReelStyleInfo[];
+  luts: ColorLutInfo[];
 }
 
 export type MusicMode = 'auto' | 'none' | 'ref5' | 'flute' | 'epic' | 'bed';
@@ -52,6 +59,8 @@ export interface RenderReelStyleRequest {
   musicMode?: MusicMode;
   includeTransitions?: boolean;
   personFocus?: PersonFocusMode;
+  colorLut?: string;
+  cleanVocals?: boolean;
   whisperModel?: string;
 }
 
@@ -107,14 +116,87 @@ export async function copyReelToDestination(
 }
 
 export function getSkillsRootDir(): string {
-  return process.env.LLBS_SKILLS_DIR || path.join(os.homedir(), '.gemini', 'config', 'skills');
+  if (process.env.LLBS_SKILLS_DIR) return process.env.LLBS_SKILLS_DIR;
+  const candidates = [
+    path.resolve(__dirname, '..', 'skills'),
+    path.resolve(process.cwd(), 'skills'),
+    path.join(process.resourcesPath ?? '', 'skills'),
+    path.join(os.homedir(), '.gemini', 'config', 'skills'),
+  ];
+  for (const c of candidates) {
+    if (c && fs.existsSync(c)) return c;
+  }
+  return path.join(os.homedir(), '.gemini', 'config', 'skills');
 }
 
 export function getReelEditorDir(): string {
+  if (process.env.LLBS_REEL_EDITOR_DIR) return process.env.LLBS_REEL_EDITOR_DIR;
+  const candidates = [
+    path.resolve(__dirname, '..', 'reel-engine'),
+    path.resolve(process.cwd(), 'reel-engine'),
+    path.join(process.resourcesPath ?? '', 'reel-engine'),
+    path.join(os.homedir(), '.gemini', 'antigravity', 'scratch', 'reel-editor'),
+  ];
+  for (const c of candidates) {
+    if (c && fs.existsSync(c)) return c;
+  }
+  return path.join(os.homedir(), '.gemini', 'antigravity', 'scratch', 'reel-editor');
+}
+
+function getExternalReelWorkspaceDir(): string {
   return (
     process.env.LLBS_REEL_EDITOR_DIR ||
     path.join(os.homedir(), '.gemini', 'antigravity', 'scratch', 'reel-editor')
   );
+}
+
+function resolvePythonExecutable(reelDir: string): string | null {
+  const candidates = [
+    path.join(reelDir, '.venv', 'bin', 'python'),
+    path.join(getExternalReelWorkspaceDir(), '.venv', 'bin', 'python'),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return null;
+}
+
+function resolveBrollDirs(reelDir: string): string[] {
+  const extDir = getExternalReelWorkspaceDir();
+  const candidates = [
+    path.join(reelDir, 'assets', 'brolls'),
+    path.join(reelDir, 'assets', 'brolls_6596'),
+    path.join(extDir, 'assets', 'brolls'),
+    path.join(extDir, 'assets', 'brolls_6596'),
+  ];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const c of candidates) {
+    const abs = path.resolve(c);
+    if (!seen.has(abs) && fs.existsSync(abs)) {
+      seen.add(abs);
+      out.push(abs);
+    }
+  }
+  return out;
+}
+
+export function loadColorCorrectLuts(): ColorLutInfo[] {
+  const skillsDir = getSkillsRootDir();
+  const lutsDir = path.join(skillsDir, 'color-correct', 'luts', 'subtle');
+  if (!fs.existsSync(lutsDir)) return [];
+  return fs
+    .readdirSync(lutsDir, { withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith('.cube'))
+    .map((e) => {
+      const id = e.name.replace(/\.cube$/i, '');
+      const name = id
+        .split('-')
+        .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+        .join(' ');
+      return { id, name, path: path.join(lutsDir, e.name) };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 const PRIORITY_SKILL_ORDER = [
@@ -358,6 +440,7 @@ export function loadSkillsAndStyles(): SkillsAndStylesPayload {
     reelEditorDir: getReelEditorDir(),
     skills: loadInstalledSkills(),
     styles: loadReelEditorStyles(),
+    luts: loadColorCorrectLuts(),
   };
 }
 
@@ -576,29 +659,36 @@ export function startReelStyleRender(
     req.includeBgm === false ? 'none' : req.musicMode ?? 'auto';
   const resolvedTransitions = req.includeTransitions ?? true;
   const resolvedPersonFocus: PersonFocusMode = req.personFocus ?? 'auto';
+  const resolvedColorLut = req.colorLut?.trim() || 'none';
+  const resolvedCleanVocals = Boolean(req.cleanVocals);
   const reelDir = getReelEditorDir();
+  const skillsDir = getSkillsRootDir();
+  const brollDirs = resolveBrollDirs(reelDir);
+  const extDir = getExternalReelWorkspaceDir();
   const sourceStem =
     path.basename(req.project.sourcePath, path.extname(req.project.sourcePath)) || 'reel';
   const defaultOutDir = fs.existsSync(path.join(reelDir, 'EXPORT'))
     ? path.join(reelDir, 'EXPORT')
-    : path.dirname(path.resolve(req.project.sourcePath));
+    : fs.existsSync(path.join(extDir, 'EXPORT'))
+      ? path.join(extDir, 'EXPORT')
+      : path.dirname(path.resolve(req.project.sourcePath));
   const resolvedOut = path.resolve(
     req.outputPath?.trim() || path.join(defaultOutDir, `${sourceStem}-${style.id}.mp4`)
   );
   fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
 
   const ffmpegBin = getFfmpegPath();
-  const venvPython = path.join(reelDir, '.venv', 'bin', 'python');
+  const venvPython = resolvePythonExecutable(reelDir);
   const scriptPath = resolvePipelineScriptPath();
 
   let cancelled = false;
   let proc: ReturnType<typeof spawn> | null = null;
 
-  // Prefer full Python + Whisper + Indic Viral Hooks + B-roll + ASS Subtitles pipeline when available
-  if (fs.existsSync(venvPython) && scriptPath) {
+  // Prefer full Python + Whisper + Indic Viral Hooks + B-roll + PIL/ASS Subtitles pipeline when available
+  if (venvPython && scriptPath) {
     const promise = new Promise<RenderReelStyleResult>((resolve, reject) => {
       logger.info(
-        `Auto-analyzing & editing ${count} reel(s) in "${style.name}" via Whisper pipeline -> ${path.basename(resolvedOut)}`
+        `Auto-analyzing & editing ${count} reel(s) in "${style.name}" via Whisper+ReelEngine -> ${path.basename(resolvedOut)}`
       );
       onProgress({ percent: 3, stage: `Starting ${style.shortLabel} analysis (${count} reel${count > 1 ? 's' : ''})...` });
       proc = spawn(
@@ -615,6 +705,10 @@ export function startReelStyleRender(
           ffmpegBin,
           '--reel-dir',
           reelDir,
+          '--skills-dir',
+          skillsDir,
+          '--broll-dirs',
+          JSON.stringify(brollDirs),
           '--title',
           req.title ?? '',
           '--clips-json',
@@ -631,6 +725,9 @@ export function startReelStyleRender(
           resolvedTransitions ? 'on' : 'off',
           '--person-focus',
           resolvedPersonFocus,
+          '--lut',
+          resolvedColorLut,
+          ...(resolvedCleanVocals ? ['--clean-vocals'] : []),
         ],
         {
           detached: process.platform !== 'win32',

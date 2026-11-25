@@ -19,6 +19,8 @@ export type ChatAction =
       musicMode?: MusicMode;
       includeTransitions?: boolean;
       personFocus?: PersonFocusMode;
+      colorLut?: string;
+      cleanVocals?: boolean;
       label: string;
     }
   | { type: 'set_reel_options'; patch: Partial<ReelGenerationOptions>; label: string }
@@ -222,6 +224,19 @@ function extractCountOption(text: string): number | undefined {
   return Math.min(20, Math.round(n));
 }
 
+const COLOR_LUT_ALIASES: Array<{ regex: RegExp; id: string }> = [
+  { regex: /\bgolden\s*hour\b/i, id: 'golden-hour' },
+  { regex: /\bo?\s*oat\s*milk\b/i, id: 'oat-milk' },
+  { regex: /\bsuper\s*8\b/i, id: 'super-8' },
+  { regex: /\bhoney\b/i, id: 'honey' },
+  { regex: /\blinen\b/i, id: 'linen' },
+  { regex: /\bespresso\b/i, id: 'espresso' },
+  { regex: /\bvelvet\b/i, id: 'velvet' },
+  { regex: /\bpopsicle\b/i, id: 'popsicle' },
+  { regex: /\bterracotta\b/i, id: 'terracotta' },
+  { regex: /\b(?:default\s+(?:color|look|grade)|no\s+lut|reset\s+(?:lut|color))\b/i, id: 'none' },
+];
+
 function extractInlineReelOptions(text: string): Partial<ReelGenerationOptions> {
   const lower = text.toLowerCase();
   const patch: Partial<ReelGenerationOptions> = {};
@@ -256,6 +271,19 @@ function extractInlineReelOptions(text: string): Partial<ReelGenerationOptions> 
     patch.personFocus = 'center';
   } else if (/\b(?:track\s+(?:person|speaker|face)|person\s+in\s+frame|auto\s+frame|face\s+track)\b/i.test(lower)) {
     patch.personFocus = 'auto';
+  }
+
+  for (const lut of COLOR_LUT_ALIASES) {
+    if (lut.regex.test(lower)) {
+      patch.colorLut = lut.id;
+      break;
+    }
+  }
+
+  if (/\b(?:clean\s+vocals?|demucs|remove\s+noise|isolate\s+voice)\b/i.test(lower)) {
+    patch.cleanVocals = true;
+  } else if (/\b(?:no\s+demucs|original\s+mic)\b/i.test(lower)) {
+    patch.cleanVocals = false;
   }
   return patch;
 }
@@ -309,6 +337,8 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
     if (inlineOpts.includeTransitions === true) parts.push('Transitions & SFX ON');
     if (inlineOpts.includeTransitions === false) parts.push('Transitions OFF');
     if (inlineOpts.personFocus) parts.push(`Person framing: ${inlineOpts.personFocus}`);
+    if (inlineOpts.colorLut) parts.push(`Color look: ${inlineOpts.colorLut}`);
+    if (inlineOpts.cleanVocals !== undefined) parts.push(`Demucs vocals: ${inlineOpts.cleanVocals ? 'ON' : 'OFF'}`);
     return single({
       type: 'set_reel_options',
       patch: inlineOpts,

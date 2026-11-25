@@ -60,6 +60,7 @@ export interface McpConfigInfo {
 import type { AutosaveData } from '../electron/autosave';
 import type { AppSettings } from '../electron/settingsSchema';
 import type {
+  ColorLutInfo,
   GeneratedReelItem,
   MusicMode,
   PersonFocusMode,
@@ -72,6 +73,7 @@ import type {
 import type { Preset, PresetLoadResult } from './presets/schema';
 
 export type {
+  ColorLutInfo,
   GeneratedReelItem,
   MusicMode,
   PersonFocusMode,
