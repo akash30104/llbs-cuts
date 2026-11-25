@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { app } from 'electron';
 import { type Preset, type PresetLoadResult, PresetPackSchema, PresetSchema } from './presetSchema';
@@ -46,83 +47,123 @@ interface BuiltInSpec {
   aspect: string;
   lengthMode: 'exact' | 'max' | 'keep';
   seconds: number;
+  rhythmMode: 'none' | 'even' | 'pattern';
+  shotLengths: number[];
   tags: string[];
   colorA: string;
   colorB: string;
+  accentText?: string;
+  relativeRefVideo?: string;
 }
+
+const LEGACY_GENERIC_IDS = [
+  'builtin-instagram-reel',
+  'builtin-youtube-short',
+  'builtin-square-post',
+  'builtin-portrait-post',
+  'builtin-youtube-16-9',
+  'builtin-quick-15s-reel',
+];
 
 const BUILTIN_SPECS: BuiltInSpec[] = [
   {
-    id: 'builtin-instagram-reel',
-    name: 'Instagram Reel 9:16',
-    description: 'Vertical 9:16 framing, capped at 90 seconds.',
+    id: 'ref-5-viral',
+    name: 'Ref 5 — Viral Kinetic',
+    description: 'ref5-style: 9:16, #FFF200/#0A0A0A, 70% B-roll, 1s reset pause, -14 LUFS.',
     aspect: '9:16',
     lengthMode: 'max',
     seconds: 90,
-    tags: ['instagram', 'reels', 'vertical'],
-    colorA: '#833ab4',
-    colorB: '#fd1d1d',
+    rhythmMode: 'pattern',
+    shotLengths: [2.5, 3.0, 2.5, 3.5],
+    tags: ['ref5', 'viral', '9:16', 'kinetic'],
+    colorA: '#0A0A0A',
+    colorB: '#27272A',
+    accentText: '#FFF200',
+    relativeRefVideo: 'ref5_assembled_video.mp4',
   },
   {
-    id: 'builtin-youtube-short',
-    name: 'YouTube Short 9:16',
-    description: 'Vertical 9:16 framing, capped at 60 seconds.',
+    id: 'ref-3-kinetic',
+    name: 'Ref 3 — Minimalist Letterbox',
+    description: '1080x608 middle-third 16:9 window on black 9:16, Impact white subs, -14 LUFS.',
+    aspect: '9:16',
+    lengthMode: 'max',
+    seconds: 90,
+    rhythmMode: 'none',
+    shotLengths: [],
+    tags: ['ref3', 'letterbox', '9:16', 'minimal'],
+    colorA: '#111111',
+    colorB: '#292524',
+    accentText: '#FFFFFF',
+    relativeRefVideo: path.join('references', 'ref3', 'reference_3_source.mp4'),
+  },
+  {
+    id: 'ref-4-split',
+    name: 'Ref 4 — Split-Screen Highlight',
+    description: '50/50 Host/Guest MCU split + 3-6s B-roll cutaways, #FFD700 center banner, -14 LUFS.',
+    aspect: '9:16',
+    lengthMode: 'max',
+    seconds: 90,
+    rhythmMode: 'pattern',
+    shotLengths: [4.5, 3.0, 4.5, 3.0],
+    tags: ['ref4', 'split-screen', '9:16', 'b-roll'],
+    colorA: '#18181B',
+    colorB: '#422006',
+    accentText: '#FFD700',
+  },
+  {
+    id: 'ref-11-banner',
+    name: 'Ref 11 — Orange Banner Word',
+    description: '#FF8400 header banner, 1080x940 window, 0.6s B&W hook, MyHandwriting subs, -14 LUFS.',
+    aspect: '9:16',
+    lengthMode: 'max',
+    seconds: 90,
+    rhythmMode: 'pattern',
+    shotLengths: [5.0, 4.5, 5.0],
+    tags: ['ref11', 'orange', '9:16', 'banner'],
+    colorA: '#9A3412',
+    colorB: '#0A0A0A',
+    accentText: '#FF8400',
+  },
+  {
+    id: 'ref-header-banner',
+    name: 'Reel Editor — Dual Banner',
+    description: '#EA8207 two-line header banner, zero-yellow orange subs, 1080x940 window, -14 LUFS.',
     aspect: '9:16',
     lengthMode: 'max',
     seconds: 60,
-    tags: ['youtube', 'shorts', 'vertical'],
-    colorA: '#b91c1c',
-    colorB: '#18181b',
-  },
-  {
-    id: 'builtin-square-post',
-    name: 'Square Post 1:1',
-    description: 'Centered 1:1 square crop, keeps original length.',
-    aspect: '1:1',
-    lengthMode: 'keep',
-    seconds: 0,
-    tags: ['square', 'feed', 'social'],
-    colorA: '#4f46e5',
-    colorB: '#0ea5e9',
-  },
-  {
-    id: 'builtin-portrait-post',
-    name: 'Portrait Post 4:5',
-    description: 'Centered 4:5 feed portrait crop, keeps original length.',
-    aspect: '4:5',
-    lengthMode: 'keep',
-    seconds: 0,
-    tags: ['portrait', 'instagram', 'feed'],
-    colorA: '#0f766e',
-    colorB: '#10b981',
-  },
-  {
-    id: 'builtin-youtube-16-9',
-    name: 'YouTube 16:9',
-    description: 'Widescreen 16:9 framing, keeps original length.',
-    aspect: '16:9',
-    lengthMode: 'keep',
-    seconds: 0,
-    tags: ['youtube', 'landscape', 'widescreen'],
-    colorA: '#1d4ed8',
-    colorB: '#1e1b4b',
-  },
-  {
-    id: 'builtin-quick-15s-reel',
-    name: 'Quick 15s Reel',
-    description: 'Vertical 9:16 crop trimmed to an exact 15-second reel.',
-    aspect: '9:16',
-    lengthMode: 'exact',
-    seconds: 15,
-    tags: ['reels', 'fast', '15s'],
-    colorA: '#d97706',
-    colorB: '#be123c',
+    rhythmMode: 'pattern',
+    shotLengths: [5.5, 5.0, 5.5],
+    tags: ['reel-editor', 'banner', '9:16', 'podcast'],
+    colorA: '#7C2D12',
+    colorB: '#18181B',
+    accentText: '#EA8207',
   },
 ];
+
+function getReelEditorRootDir(): string {
+  return (
+    process.env.LLBS_REEL_EDITOR_DIR ||
+    path.join(os.homedir(), '.gemini', 'antigravity', 'scratch', 'reel-editor')
+  );
+}
 
 export function ensureBuiltInPresets(): void {
   const root = getPresetsRootDir();
   fs.mkdirSync(root, { recursive: true });
+
+  // Clean up old generic placeholder presets so only user's Reel Editor Style References remain
+  for (const legacyId of LEGACY_GENERIC_IDS) {
+    const legacyJson = path.join(root, `${legacyId}.json`);
+    if (fs.existsSync(legacyJson)) {
+      fs.rmSync(legacyJson, { force: true });
+    }
+    const legacyAssets = getPresetAssetsDir(legacyId);
+    if (fs.existsSync(legacyAssets)) {
+      fs.rmSync(legacyAssets, { recursive: true, force: true });
+    }
+  }
+
+  const reelEditorRoot = getReelEditorRootDir();
 
   for (const spec of BUILTIN_SPECS) {
     const jsonPath = path.join(root, `${spec.id}.json`);
@@ -135,8 +176,17 @@ export function ensureBuiltInPresets(): void {
         spec.lengthMode === 'keep'
           ? spec.aspect
           : `${spec.aspect} · ${spec.lengthMode === 'max' ? '≤' : ''}${spec.seconds}s`;
-      fs.writeFileSync(thumbPath, makeGradientSvg(spec.name, badge, spec.colorA, spec.colorB), 'utf8');
+      fs.writeFileSync(
+        thumbPath,
+        makeGradientSvg(spec.name, badge, spec.colorA, spec.accentText || spec.colorB),
+        'utf8'
+      );
     }
+
+    const refVideoFull = spec.relativeRefVideo
+      ? path.join(reelEditorRoot, spec.relativeRefVideo)
+      : undefined;
+    const resolvedRefVideo = refVideoFull && fs.existsSync(refVideoFull) ? refVideoFull : undefined;
 
     if (!fs.existsSync(jsonPath)) {
       const preset: Preset = {
@@ -147,10 +197,11 @@ export function ensureBuiltInPresets(): void {
         createdAt: '2026-01-01T00:00:00.000Z',
         builtIn: true,
         reference: {
+          ...(resolvedRefVideo ? { videoPath: resolvedRefVideo } : {}),
           thumbnailPath: thumbPath,
           duration: spec.seconds,
-          width: spec.aspect === '16:9' ? 1920 : 1080,
-          height: spec.aspect === '9:16' ? 1920 : spec.aspect === '4:5' ? 1350 : 1080,
+          width: 1080,
+          height: 1920,
         },
         crop: {
           aspect: spec.aspect,
@@ -161,8 +212,8 @@ export function ensureBuiltInPresets(): void {
           seconds: spec.seconds,
         },
         rhythm: {
-          mode: 'none',
-          shotLengths: [],
+          mode: spec.rhythmMode,
+          shotLengths: spec.shotLengths,
         },
         tags: spec.tags,
       };

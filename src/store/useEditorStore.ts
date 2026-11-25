@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { type AppSettings, createDefaultSettings } from '../../electron/settingsSchema';
 import type { AppErrorInfo } from '../components/ErrorModal';
 import type { Preset } from '../presets/schema';
-import type { ProjectState } from '../vite-env';
+import type { ProjectState, ReelStyleInfo, SkillInfo } from '../vite-env';
 
 export type AspectRatioOption = 'free' | '9:16' | '1:1' | '4:5' | '16:9';
 export type CursorSpeed = 'slow' | 'normal' | 'fast' | 'instant';
@@ -78,6 +78,12 @@ export interface EditorStoreState {
   selectedPresetId: string | null;
   highlightedPresetId: string | null;
 
+  // Installed Skills & Reel Editor Style References
+  skills: SkillInfo[];
+  reelStyles: ReelStyleInfo[];
+  isRenderingStyle: boolean;
+  styleRenderProgress: number;
+
   // Phase 4: Settings & Reliability
   settings: AppSettings;
   videoWarnings: string[];
@@ -141,6 +147,11 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   presetWarnings: [],
   selectedPresetId: null,
   highlightedPresetId: null,
+
+  skills: [],
+  reelStyles: [],
+  isRenderingStyle: false,
+  styleRenderProgress: 0,
 
   settings: createDefaultSettings(),
   videoWarnings: [],

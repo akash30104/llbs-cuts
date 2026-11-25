@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   Copy,
   Download,
   Edit3,
@@ -9,6 +10,7 @@ import {
   Play,
   Plus,
   Search,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { editEngine } from '../editEngine';
@@ -26,12 +28,19 @@ type SortMode = 'recent' | 'name' | 'newest';
 export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
   const project = useEditorStore((s) => s.project);
   const presets = useEditorStore((s) => s.presets);
+  const skills = useEditorStore((s) => s.skills);
+  const reelStyles = useEditorStore((s) => s.reelStyles);
   const presetWarnings = useEditorStore((s) => s.presetWarnings);
   const selectedPresetId = useEditorStore((s) => s.selectedPresetId);
   const highlightedPresetId = useEditorStore((s) => s.highlightedPresetId);
   const setSelectedPresetId = useEditorStore((s) => s.setSelectedPresetId);
+  const setInspectorTab = useEditorStore((s) => s.setInspectorTab);
+  const addChatMessage = useEditorStore((s) => s.addChatMessage);
   const setToast = useEditorStore((s) => s.setToast);
 
+  const [subTab, setSubTab] = useState<'refs' | 'skills'>('refs');
+  const [expandedSkillId, setExpandedSkillId] = useState<string | null>(null);
+  const [renderTitle, setRenderTitle] = useState('');
   const [search, setSearch] = useState('');
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortMode>('newest');
@@ -96,6 +105,49 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
     if (!selectedPreset) return null;
     return planPresetApplication(selectedPreset, project);
   }, [selectedPreset, project]);
+
+  const styleById = useMemo(
+    () => new Map(reelStyles.map((st) => [st.id, st])),
+    [reelStyles]
+  );
+
+  const selectedStyle = selectedPreset ? styleById.get(selectedPreset.id) ?? null : null;
+
+  const filteredSkills = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return skills;
+    return skills.filter(
+      (sk) =>
+        sk.name.toLowerCase().includes(q) ||
+        sk.description.toLowerCase().includes(q) ||
+        sk.id.toLowerCase().includes(q)
+    );
+  }, [skills, search]);
+
+  const handleRenderStyle = async (styleId: string) => {
+    if (disabled || !project.sourcePath) return;
+    const base = project.sourcePath.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || 'reel';
+    const outPath = await window.videoEditorAPI.saveVideoDialog(`${base}-${styleId}.mp4`);
+    if (!outPath) return;
+    useEditorStore.setState({ isRenderingStyle: true, styleRenderProgress: 0 });
+    try {
+      const res = await window.videoEditorAPI.renderReelStyle({
+        styleId,
+        project,
+        outputPath: outPath,
+        title: renderTitle.trim() || undefined,
+        includeBgm: true,
+      });
+      setToast({ type: 'success', text: `Rendered "${res.styleName}" to ${res.outputPath}` });
+    } catch (err) {
+      setToast({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Reel render failed.',
+      });
+    } finally {
+      useEditorStore.setState({ isRenderingStyle: false, styleRenderProgress: 0 });
+    }
+  };
 
   const analyzeFile = async (videoPath: string) => {
     setAnalyzing({ percent: 5, stage: 'Starting analysis…' });
@@ -257,7 +309,38 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
       onDragLeave={() => setIsDraggingRef(false)}
       onDrop={handleDropReference}
     >
+      {/* Style Refs / My Skills switcher */}
+      <div className="grid grid-cols-2 gap-1 rounded-lg border border-zinc-800 bg-zinc-950 p-1">
+        <button
+          type="button"
+          data-edit-id="presets-subtab-refs"
+          onClick={() => setSubTab('refs')}
+          className={`flex items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition ${
+            subTab === 'refs'
+              ? 'bg-zinc-800 text-zinc-100'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <Film className="h-3.5 w-3.5 text-indigo-400" />
+          <span>Style Refs ({presets.length})</span>
+        </button>
+        <button
+          type="button"
+          data-edit-id="presets-subtab-skills"
+          onClick={() => setSubTab('skills')}
+          className={`flex items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition ${
+            subTab === 'skills'
+              ? 'bg-zinc-800 text-zinc-100'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <BookOpen className="h-3.5 w-3.5 text-indigo-400" />
+          <span>My Skills ({skills.length})</span>
+        </button>
+      </div>
+
       {/* Top actions */}
+      {subTab === 'refs' && (
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -281,6 +364,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
           <span>Import</span>
         </button>
       </div>
+      )}
 
       {/* Reference Analysis Progress */}
       {analyzing && (
@@ -331,8 +415,8 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         </select>
       </div>
 
-      {/* Tag filter chips */}
-      {allTags.length > 0 && (
+      {/* Tag filter chips (Style Refs only) */}
+      {subTab === 'refs' && allTags.length > 0 && (
         <div className="flex flex-wrap gap-1">
           <button
             type="button"
@@ -363,6 +447,75 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         </div>
       )}
 
+      {subTab === 'skills' ? (
+        <div data-edit-id="skills-list" className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+          {filteredSkills.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-zinc-700 p-4 text-center text-xs text-zinc-400">
+              No matching skills found in ~/.gemini/config/skills/.
+            </p>
+          ) : (
+            filteredSkills.map((skill) => {
+              const expanded = expandedSkillId === skill.id;
+              return (
+                <div
+                  key={skill.id}
+                  data-edit-id={`skill-card-${skill.id}`}
+                  className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-2.5 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-300">
+                          {skill.category}
+                        </span>
+                        <h4 className="truncate font-semibold text-zinc-100">{skill.name}</h4>
+                      </div>
+                      {skill.description && (
+                        <p className="mt-1 line-clamp-2 text-[11px] text-zinc-400">
+                          {skill.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-zinc-800/70 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedSkillId(expanded ? null : skill.id)}
+                      className="text-[11px] font-medium text-zinc-400 hover:text-zinc-200"
+                    >
+                      {expanded ? 'Hide rules' : 'View rules'}
+                    </button>
+                    <button
+                      type="button"
+                      data-edit-id={`skill-use-chat-${skill.id}`}
+                      onClick={() => {
+                        addChatMessage({
+                          role: 'assistant',
+                          text: `Skill: ${skill.name}\n${skill.description || ''}\n\n${skill.content.slice(0, 700)}${skill.content.length > 700 ? '\n…' : ''}`,
+                          status: 'info',
+                        });
+                        setInspectorTab('chat');
+                      }}
+                      className="flex items-center gap-1 rounded-md bg-indigo-600/90 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      <span>Open in Chat</span>
+                    </button>
+                  </div>
+
+                  {expanded && (
+                    <pre className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-900 p-2 font-mono text-[10px] leading-relaxed text-zinc-300">
+                      {skill.content}
+                    </pre>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      ) : (
+      <>
       {/* Cards Grid */}
       <div
         className={`min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1 ${
@@ -457,10 +610,20 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
 
                 <div className="p-2.5">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h4 className="truncate text-xs font-semibold text-zinc-100">
-                        {preset.name}
-                      </h4>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <h4 className="truncate text-xs font-semibold text-zinc-100">
+                          {preset.name}
+                        </h4>
+                        {styleById.get(preset.id)?.palette.map((hex) => (
+                          <span
+                            key={hex}
+                            title={hex}
+                            className="h-2.5 w-2.5 shrink-0 rounded-full border border-zinc-700"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
                       {preset.reference.videoPath && (
                         <p className="mt-0.5 truncate font-mono text-[10px] text-emerald-300">
                           Ref: {preset.reference.videoPath.split(/[\\/]/).pop()}
@@ -476,20 +639,39 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
 
                   {/* Card actions */}
                   <div className="mt-2 flex items-center justify-between gap-1 border-t border-zinc-800/80 pt-2">
-                    <button
-                      type="button"
-                      data-edit-id={`preset-apply-${preset.id}`}
-                      disabled={disabled || !project.sourcePath}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedPresetId(preset.id);
-                        void handleApply(preset);
-                      }}
-                      className="flex items-center gap-1 rounded-md bg-indigo-600/90 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <Play className="h-3 w-3" />
-                      <span>Apply</span>
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        data-edit-id={`preset-apply-${preset.id}`}
+                        disabled={disabled || !project.sourcePath}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedPresetId(preset.id);
+                          void handleApply(preset);
+                        }}
+                        className="flex items-center gap-1 rounded-md bg-indigo-600/90 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Play className="h-3 w-3" />
+                        <span>Apply</span>
+                      </button>
+                      {styleById.has(preset.id) && (
+                        <button
+                          type="button"
+                          data-edit-id={`preset-render-${preset.id}`}
+                          disabled={disabled || !project.sourcePath}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedPresetId(preset.id);
+                            void handleRenderStyle(preset.id);
+                          }}
+                          title="Render styled 9:16 MP4 using this Reel Editor reference"
+                          className="flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          <span>Render</span>
+                        </button>
+                      )}
+                    </div>
 
                     <div className="flex items-center gap-0.5">
                       <button
@@ -555,26 +737,57 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         )}
       </div>
 
-      {/* Bottom plan preview line + Apply Selected button */}
+      {/* Bottom plan preview line + Apply / Render buttons */}
       {selectedPreset && previewPlan && (
         <div
           data-edit-id="preset-preview-bar"
-          className="rounded-xl border border-zinc-800 bg-zinc-950/90 p-2.5 text-[11px]"
+          className="space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-950/90 p-2.5 text-[11px]"
         >
           <p className="font-medium text-zinc-200">{previewPlan.summary}</p>
-          {previewPlan.warnings.length > 0 && (
-            <p className="mt-1 text-amber-300">{previewPlan.warnings[0]}</p>
+          {selectedStyle && (
+            <div className="space-y-0.5 text-[10px] text-zinc-400">
+              <p>{selectedStyle.framingRule}</p>
+              <p>{selectedStyle.subtitleRule}</p>
+              <p>{selectedStyle.audioRule}</p>
+              <input
+                type="text"
+                data-edit-id="style-render-title-input"
+                disabled={disabled}
+                value={renderTitle}
+                onChange={(e) => setRenderTitle(e.target.value)}
+                placeholder="Optional hook/banner title for Render..."
+                className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
           )}
-          <button
-            type="button"
-            data-edit-id="apply-selected-preset-button"
-            disabled={disabled || !project.sourcePath}
-            onClick={() => void handleApply(selectedPreset)}
-            className="mt-2 w-full rounded-lg bg-indigo-600 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {project.sourcePath ? `Apply "${selectedPreset.name}"` : 'Open a video to apply'}
-          </button>
+          {previewPlan.warnings.length > 0 && (
+            <p className="text-amber-300">{previewPlan.warnings[0]}</p>
+          )}
+          <div className="flex gap-1.5 pt-0.5">
+            <button
+              type="button"
+              data-edit-id="apply-selected-preset-button"
+              disabled={disabled || !project.sourcePath}
+              onClick={() => void handleApply(selectedPreset)}
+              className="flex-1 rounded-lg bg-indigo-600 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {project.sourcePath ? `Apply Cuts` : 'Open a video first'}
+            </button>
+            {selectedStyle && (
+              <button
+                type="button"
+                data-edit-id="render-selected-style-button"
+                disabled={disabled || !project.sourcePath}
+                onClick={() => void handleRenderStyle(selectedStyle.id)}
+                className="flex-1 rounded-lg border border-amber-500/40 bg-amber-500/20 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {`Render ${selectedStyle.shortLabel}`}
+              </button>
+            )}
+          </div>
         </div>
+      )}
+      </>
       )}
 
       <ReviewPresetModal

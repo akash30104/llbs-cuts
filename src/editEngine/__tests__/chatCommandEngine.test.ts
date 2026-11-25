@@ -154,13 +154,71 @@ describe('chatCommandEngine', () => {
 
     expect(parseChatCommand('show my pre-references', CTX)).toEqual({
       kind: 'actions',
-      actions: [{ type: 'tool', tool: 'list_presets', args: {}, label: 'List pre-references & presets' }],
+      actions: [{ type: 'tool', tool: 'list_presets', args: {}, label: 'List Reel style references' }],
     });
 
     expect(parseChatCommand('add reference', CTX)).toEqual({
       kind: 'actions',
       actions: [{ type: 'pick_reference', label: 'Pick a reference video' }],
     });
+  });
+
+  it('parses Reel style renders and installed skill lookups', () => {
+    const skillCtx = {
+      ...CTX,
+      skills: [
+        {
+          id: 'ref5-style',
+          name: 'ref5-style',
+          description: 'Ref5 master spec',
+          path: '/tmp/SKILL.md',
+          category: 'style' as const,
+          content: '# Ref 5 Rules\nUse #FFF200.',
+        },
+      ],
+      reelStyles: [
+        {
+          id: 'ref-11-banner',
+          name: 'Ref 11 — Orange Banner Word',
+          shortLabel: 'Ref 11',
+          sourcePath: '/tmp/rules.md',
+          palette: ['#FF8400'],
+          framingRule: '1080x940',
+          subtitleRule: 'MyHandwriting',
+          audioRule: '-14 LUFS',
+          colorFilter: 'eq=contrast=1.08',
+          bgmDb: -23,
+          hasBgmAsset: false,
+          fontsAvailable: [],
+        },
+      ],
+    };
+
+    const renderRes = parseChatCommand('render ref 11 with title "My Hook"', skillCtx);
+    expect(renderRes).toEqual({
+      kind: 'actions',
+      actions: [
+        {
+          type: 'render_style',
+          styleId: 'ref-11-banner',
+          styleName: 'Ref 11 — Orange Banner Word',
+          title: 'My Hook',
+          label: 'Render Ref 11 — Orange Banner Word',
+        },
+      ],
+    });
+
+    const listSkillsRes = parseChatCommand('list skills', skillCtx);
+    expect(listSkillsRes.kind).toBe('reply');
+    if (listSkillsRes.kind === 'reply') {
+      expect(listSkillsRes.text).toContain('ref5-style');
+    }
+
+    const inspectSkillRes = parseChatCommand('@ref5-style', skillCtx);
+    expect(inspectSkillRes.kind).toBe('reply');
+    if (inspectSkillRes.kind === 'reply') {
+      expect(inspectSkillRes.text).toContain('# Ref 5 Rules');
+    }
   });
 
   it('returns help or unknown message gracefully', () => {

@@ -21,6 +21,8 @@ import { useEditorStore } from './store/useEditorStore';
 export default function App() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const isExporting = useEditorStore((s) => s.isExporting);
+  const isRenderingStyle = useEditorStore((s) => s.isRenderingStyle);
+  const styleRenderProgress = useEditorStore((s) => s.styleRenderProgress);
   const aiActionRunning = useEditorStore((s) => s.aiActionRunning);
   const exportProgress = useEditorStore((s) => s.exportProgress);
   const theme = useEditorStore((s) => s.settings.theme);
@@ -41,7 +43,7 @@ export default function App() {
 
   const [restorableSession, setRestorableSession] = useState<AutosaveData | null>(null);
 
-  const controlsDisabled = isExporting || aiActionRunning;
+  const controlsDisabled = isExporting || isRenderingStyle || aiActionRunning;
 
   // Apply theme (dark / light / system)
   useEffect(() => {
@@ -85,13 +87,26 @@ export default function App() {
         })
         .catch(() => {});
     }
-    if (!window.videoEditorAPI?.loadPresets) return;
-    window.videoEditorAPI
-      .loadPresets()
-      .then((res) => {
-        useEditorStore.setState({ presets: res.presets, presetWarnings: res.warnings });
-      })
-      .catch(() => {});
+    if (window.videoEditorAPI?.loadPresets) {
+      window.videoEditorAPI
+        .loadPresets()
+        .then((res) => {
+          useEditorStore.setState({ presets: res.presets, presetWarnings: res.warnings });
+        })
+        .catch(() => {});
+    }
+    if (window.videoEditorAPI?.getSkillsAndStyles) {
+      window.videoEditorAPI
+        .getSkillsAndStyles()
+        .then((res) => {
+          useEditorStore.setState({ skills: res.skills, reelStyles: res.styles });
+        })
+        .catch(() => {});
+    }
+    const unsubStyleProg = window.videoEditorAPI?.onReelStyleProgress?.((p) => {
+      useEditorStore.setState({ styleRenderProgress: p.percent });
+    });
+    return () => unsubStyleProg?.();
   }, []);
 
   // Global renderer & main-process error handlers
@@ -374,6 +389,31 @@ export default function App() {
               Restore last session
             </button>
           </div>
+        </div>
+      )}
+
+      {isRenderingStyle && (
+        <div
+          data-edit-id="style-render-progress-banner"
+          className="flex items-center gap-4 border-b border-amber-500/30 bg-amber-950/40 px-4 py-2"
+        >
+          <span className="text-xs font-medium text-amber-200">
+            Rendering Reel Style… {styleRenderProgress}%
+          </span>
+          <div className="h-2 flex-1 overflow-hidden rounded-full bg-zinc-800">
+            <div
+              className="h-full bg-amber-500 transition-all duration-150"
+              style={{ width: `${styleRenderProgress}%` }}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => window.videoEditorAPI.cancelReelStyleRender()}
+            className="flex items-center gap-1 rounded-md border border-red-500/40 bg-red-950/60 px-2.5 py-1 text-xs font-medium text-red-200 transition hover:bg-red-900/70"
+          >
+            <X className="h-3.5 w-3.5" />
+            <span>Cancel</span>
+          </button>
         </div>
       )}
 

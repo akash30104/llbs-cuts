@@ -59,7 +59,15 @@ export interface McpConfigInfo {
 
 import type { AutosaveData } from '../electron/autosave';
 import type { AppSettings } from '../electron/settingsSchema';
+import type {
+  ReelStyleInfo,
+  RenderReelStyleRequest,
+  SkillInfo,
+  SkillsAndStylesPayload,
+} from '../electron/skillsAndRefs';
 import type { Preset, PresetLoadResult } from './presets/schema';
+
+export type { ReelStyleInfo, RenderReelStyleRequest, SkillInfo, SkillsAndStylesPayload };
 
 export interface AnalyzedReference {
   id: string;
@@ -101,6 +109,10 @@ export interface VideoEditorAPI {
   importPresetsDialog: () => Promise<{ imported: Preset[]; warnings: string[] }>;
   analyzeReference: (videoPath: string) => Promise<AnalyzedReference>;
   onAnalyzeProgress: (cb: (progress: { percent: number; stage: string }) => void) => () => void;
+  getSkillsAndStyles: () => Promise<SkillsAndStylesPayload>;
+  renderReelStyle: (req: RenderReelStyleRequest) => Promise<{ outputPath: string; styleName: string }>;
+  cancelReelStyleRender: () => Promise<void>;
+  onReelStyleProgress: (cb: (progress: { percent: number }) => void) => () => void;
   getSettings: () => Promise<{ settings: AppSettings; wasReset: boolean }>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>;
   resetSettings: () => Promise<AppSettings>;

@@ -146,9 +146,14 @@ describe('preset storage & validation', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('ships 6 built-in presets, handles broken JSON safely, and supports duplicate/export/import', () => {
+  it('ships 5 Reel Editor style references, removes legacy generic presets, handles broken JSON safely, and supports duplicate/export/import', () => {
+    // Seed a legacy generic preset to verify cleanup
+    fs.writeFileSync(path.join(tmpDir, 'builtin-instagram-reel.json'), '{"version":1}', 'utf8');
+
     const initial = loadAllPresets();
-    expect(initial.presets).toHaveLength(6);
+    expect(initial.presets).toHaveLength(5);
+    expect(initial.presets.some((p) => p.id === 'ref-5-viral')).toBe(true);
+    expect(initial.presets.some((p) => p.id === 'builtin-instagram-reel')).toBe(false);
     expect(initial.warnings).toEqual([]);
 
     // Corrupt JSON file must be skipped with warning, never crash
@@ -156,14 +161,14 @@ describe('preset storage & validation', () => {
     fs.writeFileSync(path.join(tmpDir, 'invalid.json'), JSON.stringify({ version: 99 }), 'utf8');
 
     const withBad = loadAllPresets();
-    expect(withBad.presets).toHaveLength(6);
+    expect(withBad.presets).toHaveLength(5);
     expect(withBad.warnings).toHaveLength(2);
 
     // Built-in cannot be deleted
-    expect(() => deletePreset('builtin-quick-15s-reel')).toThrow();
+    expect(() => deletePreset('ref-5-viral')).toThrow();
 
     // Duplicate creates editable non-built-in copy
-    const copy = duplicatePreset('builtin-quick-15s-reel');
+    const copy = duplicatePreset('ref-5-viral');
     expect(copy.builtIn).toBe(false);
     expect(copy.name).toContain('Copy');
 

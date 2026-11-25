@@ -27,12 +27,18 @@ import {
 import { analyzeReferenceVideo, copyReferenceIntoPresetAssets } from './referenceAnalyzer';
 import { loadSettings, resetSettings, saveSettings } from './settings';
 import { type AppSettings, qualityToCrf } from './settingsSchema';
+import {
+  loadSkillsAndStyles,
+  type RenderReelStyleRequest,
+  startReelStyleRender,
+} from './skillsAndRefs';
 import type { McpWebSocketBridge } from './wsBridge';
 
 const VIDEO_EXTENSIONS = ['mp4', 'mov', 'mkv', 'webm'];
 const allowedMediaPaths = new Set<string>();
 let activeExport: ExportController | null = null;
 let activeThumbs: ThumbnailController | null = null;
+let activeReelRender: { cancel: () => void } | null = null;
 
 function getThumbCacheRoot(): string {
   return path.join(app.getPath('userData'), 'thumb-cache');
@@ -433,5 +439,32 @@ export function registerIpcHandlers(
         win.webContents.send('presets:analyze-progress', progress);
       }
     });
+  });
+
+  // Installed Skills & Reel Editor Style References
+  ipcMain.handle('skills:load-all', async () => loadSkillsAndStyles());
+
+  ipcMain.handle('skills:render-style', async (_event, req: RenderReelStyleRequest) => {
+    if (activeReelRender) {
+      throw new Error('A reel style render is already in progress.');
+    }
+    const ctrl = startReelStyleRender(req, (percent) => {
+      const win = getWindow();
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('skills:render-progress', { percent });
+      }
+    });
+    activeReelRender = ctrl;
+    try {
+      const res = await ctrl.promise;
+      allowMediaPath(res.outputPath);
+      return res;
+    } finally {
+      activeReelRender = null;
+    }
+  });
+
+  ipcMain.handle('skills:render-cancel', async () => {
+    activeReelRender?.cancel();
   });
 }

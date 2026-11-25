@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AtSign,
+  BookOpen,
   Bot,
   CheckCircle2,
   Film,
@@ -9,6 +10,7 @@ import {
   Play,
   Plus,
   Send,
+  Sparkles,
   Trash2,
   XCircle,
 } from 'lucide-react';
@@ -16,6 +18,7 @@ import type { Preset } from '../presets/schema';
 import { type ChatAction, parseChatCommand } from '../mcp/chatCommandEngine';
 import { handleMcpToolRequest } from '../mcp/executor';
 import { useEditorStore } from '../store/useEditorStore';
+import type { SkillInfo } from '../vite-env';
 
 interface ChatPanelProps {
   disabled?: boolean;
@@ -44,11 +47,10 @@ function formatToolResultSummary(
     const names = result
       .map((r) => {
         const item = r as { name?: string; aspect?: string; builtIn?: boolean };
-        const tag = item.builtIn ? '' : ' [Ref]';
-        return `• ${item.name ?? 'Preset'} (${item.aspect ?? ''})${tag}`;
+        return `• ${item.name ?? 'Style'} (${item.aspect ?? ''})`;
       })
       .join('\n');
-    return `Saved Pre-References (${result.length}):\n${names}`;
+    return `Reel Style References (${result.length}):\n${names}`;
   }
   if (tool === 'preview_preset' && result && typeof result === 'object') {
     const r = result as {
@@ -56,7 +58,7 @@ function formatToolResultSummary(
       plan?: { summary?: string; warnings?: string[] };
     };
     const warn = r.plan?.warnings?.length ? `\nWarnings: ${r.plan.warnings.join('; ')}` : '';
-    return `Preview "${r.preset?.name ?? 'Preset'}": ${r.plan?.summary ?? 'Ready'}${warn}`;
+    return `Preview "${r.preset?.name ?? 'Style'}": ${r.plan?.summary ?? 'Ready'}${warn}`;
   }
   if (tool === 'apply_preset' && result && typeof result === 'object') {
     const r = result as {
@@ -65,7 +67,7 @@ function formatToolResultSummary(
       warnings?: string[];
     };
     const warn = r.warnings?.length ? ` (${r.warnings.join('; ')})` : '';
-    return `Applied "${r.appliedPreset?.name ?? 'Preset'}": ${r.summary ?? 'Done'}${warn}`;
+    return `Applied "${r.appliedPreset?.name ?? 'Style'}": ${r.summary ?? 'Done'}${warn}`;
   }
   if (tool === 'get_state' && result && typeof result === 'object') {
     const r = result as {
@@ -77,7 +79,7 @@ function formatToolResultSummary(
       crop?: { width: number; height: number } | null;
     };
     if (!r.sourcePath) {
-      return `No video loaded yet. ${presets.length} pre-reference(s) ready.`;
+      return `No video loaded yet. ${presets.length} Reel style reference(s) ready.`;
     }
     const name = r.sourcePath.split(/[\\/]/).pop();
     const cropStr = r.crop ? `${r.crop.width}×${r.crop.height}` : 'Full frame';
@@ -89,13 +91,19 @@ function formatToolResultSummary(
   }
   if (tool === 'create_preset_from_reference' && result && typeof result === 'object') {
     const r = result as { name?: string };
-    return `Saved new pre-reference "${r.name ?? 'Custom Preset'}".`;
+    return `Saved new reference "${r.name ?? 'Custom Reference'}".`;
   }
   return null;
 }
 
+type MentionOption =
+  | { kind: 'preset'; id: string; name: string; badge: string; preset: Preset }
+  | { kind: 'skill'; id: string; name: string; badge: string; skill: SkillInfo };
+
 export function ChatPanel({ disabled = false }: ChatPanelProps) {
   const presets = useEditorStore((s) => s.presets);
+  const skills = useEditorStore((s) => s.skills);
+  const reelStyles = useEditorStore((s) => s.reelStyles);
   const project = useEditorStore((s) => s.project);
   const chatMessages = useEditorStore((s) => s.chatMessages);
   const addChatMessage = useEditorStore((s) => s.addChatMessage);
@@ -103,6 +111,7 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
   const setInspectorTab = useEditorStore((s) => s.setInspectorTab);
   const setSelectedPresetId = useEditorStore((s) => s.setSelectedPresetId);
 
+  const [libraryMode, setLibraryMode] = useState<'styles' | 'skills'>('styles');
   const [input, setInput] = useState('');
   const [running, setRunning] = useState(false);
   const [mentionIdx, setMentionIdx] = useState(0);
@@ -110,12 +119,17 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const styleById = useMemo(
+    () => new Map(reelStyles.map((st) => [st.id, st])),
+    [reelStyles]
+  );
+
   const orderedPresets = useMemo(() => {
     return [...presets].sort((a, b) => {
       if (Boolean(a.builtIn) !== Boolean(b.builtIn)) {
         return a.builtIn ? 1 : -1;
       }
-      return b.createdAt.localeCompare(a.createdAt);
+      return a.name.localeCompare(b.name);
     });
   }, [presets]);
 
@@ -125,17 +139,37 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
     return match ? match[1] : null;
   }, [input]);
 
-  const mentionCandidates = useMemo(() => {
+  const mentionCandidates = useMemo<MentionOption[]>(() => {
     if (mentionQuery === null) return [];
     const q = mentionQuery.trim().toLowerCase();
-    if (!q) return orderedPresets;
-    return orderedPresets.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.crop.aspect.toLowerCase().includes(q) ||
-        p.tags.some((t) => t.toLowerCase().includes(q))
-    );
-  }, [mentionQuery, orderedPresets]);
+
+    const styleOpts: MentionOption[] = orderedPresets
+      .filter(
+        (p) =>
+          !q ||
+          p.name.toLowerCase().includes(q) ||
+          p.tags.some((t) => t.toLowerCase().includes(q))
+      )
+      .map((preset) => ({
+        kind: 'preset',
+        id: preset.id,
+        name: preset.name,
+        badge: formatPresetBadge(preset),
+        preset,
+      }));
+
+    const skillOpts: MentionOption[] = skills
+      .filter((s) => !q || s.name.toLowerCase().includes(q) || s.id.toLowerCase().includes(q))
+      .map((skill) => ({
+        kind: 'skill',
+        id: skill.id,
+        name: skill.name,
+        badge: 'Skill',
+        skill,
+      }));
+
+    return [...styleOpts, ...skillOpts];
+  }, [mentionQuery, orderedPresets, skills]);
 
   useEffect(() => {
     setMentionIdx(0);
@@ -145,8 +179,8 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [chatMessages.length, running]);
 
-  const insertPresetMention = (preset: Preset) => {
-    const token = preset.name.includes(' ') ? `@"${preset.name}" ` : `@${preset.name} `;
+  const insertMentionToken = (opt: MentionOption) => {
+    const token = opt.name.includes(' ') ? `@"${opt.name}" ` : `@${opt.name} `;
     setInput((prev) => {
       if (mentionQuery !== null) {
         return prev.replace(/(?:^|\s)@[^@"\n]*$/, (full) => {
@@ -157,7 +191,9 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
       const sep = prev && !prev.endsWith(' ') ? ' ' : '';
       return `${prev}${sep}${token}`;
     });
-    setSelectedPresetId(preset.id);
+    if (opt.kind === 'preset') {
+      setSelectedPresetId(opt.preset.id);
+    }
     inputRef.current?.focus();
   };
 
@@ -173,6 +209,8 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
       presets: current.presets,
       project: current.project,
       playhead: current.playhead,
+      skills: current.skills,
+      reelStyles: current.reelStyles,
     });
 
     if (parsed.kind === 'reply') {
@@ -191,6 +229,42 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
 
     try {
       for (const action of parsed.actions) {
+        if (action.type === 'render_style') {
+          const curProject = useEditorStore.getState().project;
+          if (!curProject.sourcePath) {
+            stepResults.push({ label: action.label, ok: false, detail: 'Open a video first' });
+            addChatMessage({
+              role: 'assistant',
+              text: 'Open a video first before rendering a Reel style.',
+              status: 'error',
+              steps: stepResults,
+            });
+            return;
+          }
+          const base =
+            curProject.sourcePath.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || 'reel';
+          const outPath = await window.videoEditorAPI.saveVideoDialog(`${base}-${action.styleId}.mp4`);
+          if (!outPath) {
+            stepResults.push({ label: action.label, ok: false, detail: 'Cancelled' });
+            break;
+          }
+          useEditorStore.setState({ isRenderingStyle: true, styleRenderProgress: 0 });
+          try {
+            const res = await window.videoEditorAPI.renderReelStyle({
+              styleId: action.styleId,
+              project: curProject,
+              outputPath: outPath,
+              title: action.title,
+              includeBgm: true,
+            });
+            stepResults.push({ label: action.label, ok: true });
+            notes.push(`Rendered "${res.styleName}" -> ${res.outputPath}`);
+          } finally {
+            useEditorStore.setState({ isRenderingStyle: false, styleRenderProgress: 0 });
+          }
+          continue;
+        }
+
         let resolvedAction: ChatAction = action;
 
         if (action.type === 'pick_video') {
@@ -291,20 +365,44 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
       });
     } finally {
       setRunning(false);
-      // Keep user on Chat tab after preset cursor animation finishes
       setInspectorTab('chat');
     }
   };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      {/* Saved Pre-References with Names */}
+      {/* Reel Editor Style References & Installed Skills */}
       <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-2.5">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-            <Film className="h-3.5 w-3.5 text-indigo-400" />
-            <span>Pre-References ({orderedPresets.length})</span>
+        <div className="mb-2 flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1 rounded-lg bg-zinc-900 p-0.5">
+            <button
+              type="button"
+              data-edit-id="chat-mode-styles"
+              onClick={() => setLibraryMode('styles')}
+              className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                libraryMode === 'styles'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Film className="h-3 w-3" />
+              <span>Reel Styles ({orderedPresets.length})</span>
+            </button>
+            <button
+              type="button"
+              data-edit-id="chat-mode-skills"
+              onClick={() => setLibraryMode('skills')}
+              className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                libraryMode === 'skills'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <BookOpen className="h-3 w-3" />
+              <span>My Skills ({skills.length})</span>
+            </button>
           </div>
+
           <button
             type="button"
             data-edit-id="chat-add-reference-button"
@@ -319,61 +417,114 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
 
         <div
           data-edit-id="chat-prerefs-list"
-          className="max-h-32 space-y-1 overflow-y-auto pr-0.5"
+          className="max-h-36 space-y-1 overflow-y-auto pr-0.5"
         >
-          {orderedPresets.length === 0 ? (
+          {libraryMode === 'styles' ? (
+            orderedPresets.length === 0 ? (
+              <p className="text-[11px] text-zinc-500">
+                No style references found. Click &ldquo;Add ref&rdquo; to analyze one.
+              </p>
+            ) : (
+              orderedPresets.map((preset) => {
+                const styleInfo = styleById.get(preset.id);
+                return (
+                  <div
+                    key={preset.id}
+                    data-edit-id={`chat-pref-${preset.id}`}
+                    className="flex items-center justify-between gap-1 rounded-lg border border-zinc-800/90 bg-zinc-900/70 px-2 py-1.5 text-xs hover:border-zinc-700"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        insertMentionToken({
+                          kind: 'preset',
+                          id: preset.id,
+                          name: preset.name,
+                          badge: formatPresetBadge(preset),
+                          preset,
+                        })
+                      }
+                      title={`Mention "${preset.name}" in chat`}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                    >
+                      {styleInfo ? (
+                        <span className="flex shrink-0 items-center gap-0.5">
+                          {styleInfo.palette.slice(0, 2).map((hex) => (
+                            <span
+                              key={hex}
+                              className="h-2.5 w-2.5 rounded-full border border-zinc-700"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </span>
+                      ) : (
+                        <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-semibold uppercase text-emerald-300">
+                          Ref
+                        </span>
+                      )}
+                      <span className="truncate font-medium text-zinc-100">{preset.name}</span>
+                    </button>
+
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        data-edit-id={`chat-apply-pref-${preset.id}`}
+                        disabled={disabled || running || !project.sourcePath}
+                        onClick={() => void executePrompt(`apply @"${preset.name}"`)}
+                        title={
+                          project.sourcePath
+                            ? `Apply cuts for "${preset.name}"`
+                            : 'Open a video first'
+                        }
+                        className="rounded bg-zinc-800 p-1 text-zinc-200 hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        <Play className="h-3 w-3" />
+                      </button>
+                      {styleInfo && (
+                        <button
+                          type="button"
+                          data-edit-id={`chat-render-style-${preset.id}`}
+                          disabled={disabled || running || !project.sourcePath}
+                          onClick={() => void executePrompt(`render @"${preset.name}"`)}
+                          title={
+                            project.sourcePath
+                              ? `Render MP4 in "${preset.name}"`
+                              : 'Open a video first'
+                          }
+                          className="rounded bg-indigo-600/90 p-1 text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-35"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )
+          ) : skills.length === 0 ? (
             <p className="text-[11px] text-zinc-500">
-              No saved pre-references yet. Click &ldquo;Add ref&rdquo; to analyze a reference video.
+              No skills found in ~/.gemini/config/skills/.
             </p>
           ) : (
-            orderedPresets.map((preset) => {
-              const refFile = preset.reference.videoPath
-                ? preset.reference.videoPath.split(/[\\/]/).pop()
-                : null;
-              return (
-                <div
-                  key={preset.id}
-                  data-edit-id={`chat-pref-${preset.id}`}
-                  className="flex items-center justify-between gap-1.5 rounded-lg border border-zinc-800/90 bg-zinc-900/70 px-2 py-1.5 text-xs hover:border-zinc-700"
+            skills.map((skill) => (
+              <div
+                key={skill.id}
+                data-edit-id={`chat-skill-${skill.id}`}
+                className="flex items-center justify-between gap-1.5 rounded-lg border border-zinc-800/90 bg-zinc-900/70 px-2 py-1.5 text-xs hover:border-zinc-700"
+              >
+                <button
+                  type="button"
+                  onClick={() => void executePrompt(`@${skill.id}`)}
+                  title={skill.description || skill.name}
+                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                 >
-                  <button
-                    type="button"
-                    onClick={() => insertPresetMention(preset)}
-                    title={`Mention "${preset.name}" in chat${refFile ? ` (source: ${refFile})` : ''}`}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-                  >
-                    <span
-                      className={`shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold uppercase ${
-                        preset.builtIn
-                          ? 'bg-zinc-800 text-zinc-400'
-                          : 'bg-emerald-500/20 text-emerald-300'
-                      }`}
-                    >
-                      {preset.builtIn ? 'Preset' : 'Ref'}
-                    </span>
-                    <span className="truncate font-medium text-zinc-100">{preset.name}</span>
-                    <span className="shrink-0 font-mono text-[10px] text-zinc-500">
-                      {preset.crop.aspect}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-edit-id={`chat-apply-pref-${preset.id}`}
-                    disabled={disabled || running || !project.sourcePath}
-                    onClick={() => void executePrompt(`apply @"${preset.name}"`)}
-                    title={
-                      project.sourcePath
-                        ? `Apply "${preset.name}" now`
-                        : 'Open a video first to apply'
-                    }
-                    className="shrink-0 rounded bg-indigo-600/80 p-1 text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-35"
-                  >
-                    <Play className="h-3 w-3" />
-                  </button>
-                </div>
-              );
-            })
+                  <span className="shrink-0 rounded bg-indigo-500/20 px-1 py-0.5 text-[9px] font-semibold uppercase text-indigo-300">
+                    Skill
+                  </span>
+                  <span className="truncate font-medium text-zinc-100">{skill.name}</span>
+                </button>
+              </div>
+            ))
           )}
         </div>
       </div>
@@ -451,7 +602,7 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
         {running && (
           <div className="flex items-center gap-2 text-xs text-indigo-300">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            <span>Running edit…</span>
+            <span>Running…</span>
           </div>
         )}
         <div ref={messagesEndRef} />
@@ -462,16 +613,16 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
         {mentionCandidates.length > 0 && (
           <div
             data-edit-id="chat-mention-menu"
-            className="absolute bottom-full left-0 right-0 z-30 mb-1.5 max-h-44 overflow-y-auto rounded-xl border border-zinc-700 bg-zinc-900 p-1 shadow-2xl"
+            className="absolute bottom-full left-0 right-0 z-30 mb-1.5 max-h-48 overflow-y-auto rounded-xl border border-zinc-700 bg-zinc-900 p-1 shadow-2xl"
           >
             <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-              Pick Pre-Reference
+              Reel Style References &amp; Skills
             </div>
-            {mentionCandidates.map((preset, idx) => (
+            {mentionCandidates.map((opt, idx) => (
               <button
-                key={preset.id}
+                key={`${opt.kind}-${opt.id}`}
                 type="button"
-                onClick={() => insertPresetMention(preset)}
+                onClick={() => insertMentionToken(opt)}
                 className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs ${
                   idx === mentionIdx
                     ? 'bg-indigo-600 text-white'
@@ -480,11 +631,9 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <AtSign className="h-3 w-3 shrink-0 opacity-75" />
-                  <span className="truncate font-medium">{preset.name}</span>
+                  <span className="truncate font-medium">{opt.name}</span>
                 </span>
-                <span className="shrink-0 font-mono text-[10px] opacity-80">
-                  {formatPresetBadge(preset)}
-                </span>
+                <span className="shrink-0 font-mono text-[10px] opacity-80">{opt.badge}</span>
               </button>
             ))}
           </div>
@@ -512,7 +661,7 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
                 }
                 if (e.key === 'Enter' || e.key === 'Tab') {
                   e.preventDefault();
-                  insertPresetMention(mentionCandidates[mentionIdx] ?? mentionCandidates[0]);
+                  insertMentionToken(mentionCandidates[mentionIdx] ?? mentionCandidates[0]);
                   return;
                 }
                 if (e.key === 'Escape') {
@@ -526,7 +675,7 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
                 void executePrompt(input);
               }
             }}
-            placeholder='Trim 5s to 12s, crop 9:16, or @reference...'
+            placeholder='Try "render ref 5", "apply ref 11", or @skill...'
             className="min-h-[42px] flex-1 resize-none bg-transparent px-2 py-1 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none disabled:opacity-50"
           />
           <button

@@ -1,10 +1,11 @@
 import type { Preset } from '../presets/schema';
 import type { AspectRatioOption, CursorSpeed } from '../store/useEditorStore';
 import { parseTime } from '../utils/time';
-import type { ProjectState } from '../vite-env';
+import type { ProjectState, ReelStyleInfo, SkillInfo } from '../vite-env';
 
 export type ChatAction =
   | { type: 'tool'; tool: string; args: Record<string, unknown>; label: string }
+  | { type: 'render_style'; styleId: string; styleName: string; title?: string; label: string }
   | { type: 'pick_video'; label: string }
   | { type: 'pick_reference'; label: string }
   | { type: 'pick_export'; label: string };
@@ -18,6 +19,8 @@ export interface ChatParserContext {
   presets: Preset[];
   project: ProjectState;
   playhead: number;
+  skills?: SkillInfo[];
+  reelStyles?: ReelStyleInfo[];
 }
 
 const ASPECT_RATIOS: AspectRatioOption[] = ['9:16', '1:1', '4:5', '16:9', 'free'];
@@ -79,6 +82,14 @@ export function splitPromptClauses(input: string): string[] {
   return clauses;
 }
 
+const STYLE_ALIASES: Array<{ regex: RegExp; id: string }> = [
+  { regex: /\b(?:ref(?:erence)?\s*5|ref5(?:-style)?)\b/i, id: 'ref-5-viral' },
+  { regex: /\b(?:ref(?:erence)?\s*3|ref3)\b/i, id: 'ref-3-kinetic' },
+  { regex: /\b(?:ref(?:erence)?\s*4|ref4|split[-\s]*screen)\b/i, id: 'ref-4-split' },
+  { regex: /\b(?:ref(?:erence)?\s*11|ref11|orange\s+banner)\b/i, id: 'ref-11-banner' },
+  { regex: /\b(?:dual\s+banner|header\s+banner)\b/i, id: 'ref-header-banner' },
+];
+
 export function matchPresetInText(text: string, presets: Preset[]): Preset | null {
   if (presets.length === 0) return null;
   const sorted = [...presets].sort((a, b) => b.name.length - a.name.length);
@@ -115,10 +126,21 @@ export function matchPresetInText(text: string, presets: Preset[]): Preset | nul
   );
   if (exactInText) return exactInText;
 
-  // 4. Stripped action verb + partial match (only if query is specific enough >= 3 chars)
+  // 4. Reel Editor style shorthand aliases ("ref 5", "ref 3", "ref 4", "ref 11")
+  for (const alias of STYLE_ALIASES) {
+    if (alias.regex.test(text)) {
+      const byAlias = sorted.find((p) => p.id === alias.id);
+      if (byAlias) return byAlias;
+    }
+  }
+
+  // 5. Stripped action verb + partial match (only if query is specific enough >= 3 chars)
   const stripped = lower
-    .replace(/^(?:please\s+)?(?:apply|use|run|preview|check|delete|remove)\s+(?:preset|ref|reference|pre-reference)?\s*/i, '')
-    .replace(/\b(?:preset|reference|pre-reference)\b/gi, '')
+    .replace(
+      /^(?:please\s+)?(?:apply|use|run|render|preview|check|delete|remove)\s+(?:style|preset|ref|reference|pre-reference)?\s*/i,
+      ''
+    )
+    .replace(/\b(?:style|preset|reference|pre-reference)\b/gi, '')
     .trim();
   if (stripped.length >= 3) {
     const partial = sorted.find((p) => p.name.toLowerCase().includes(stripped));
@@ -126,6 +148,27 @@ export function matchPresetInText(text: string, presets: Preset[]): Preset | nul
   }
 
   return null;
+}
+
+export function matchSkillInText(text: string, skills: SkillInfo[]): SkillInfo | null {
+  if (skills.length === 0) return null;
+  const sorted = [...skills].sort((a, b) => b.name.length - a.name.length);
+  const quoted = text.match(/@?"([^"]+)"|@?'([^']+)'/);
+  if (quoted) {
+    const cand = (quoted[1] ?? quoted[2] ?? '').trim().toLowerCase();
+    const exact = sorted.find((s) => s.name.toLowerCase() === cand || s.id.toLowerCase() === cand);
+    if (exact) return exact;
+  }
+  const atIdx = text.indexOf('@');
+  if (atIdx >= 0) {
+    const token = text.slice(atIdx + 1).trim().toLowerCase().split(/\s+/)[0] ?? '';
+    if (token) {
+      const byToken = sorted.find((s) => s.id.toLowerCase() === token || s.name.toLowerCase() === token);
+      if (byToken) return byToken;
+    }
+  }
+  const lower = text.toLowerCase();
+  return sorted.find((s) => lower.includes(s.id.toLowerCase())) ?? null;
 }
 
 function resolveClipIdFromText(text: string, project: ProjectState): string | null {
@@ -162,6 +205,14 @@ function extractPathArg(text: string): string | null {
   return pathMatch ? pathMatch[1].trim() : null;
 }
 
+function extractTitleOption(text: string): string | undefined {
+  const titleMatch = text.match(/\bwith\s+title\s+"([^"]+)"|\btitle\s+"([^"]+)"/i);
+  if (titleMatch) {
+    return (titleMatch[1] ?? titleMatch[2] ?? '').trim() || undefined;
+  }
+  return undefined;
+}
+
 function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction | null {
   const trimmed = clause.trim();
   const lower = trimmed.toLowerCase();
@@ -181,12 +232,12 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction |
 
   // List presets / pre-references
   if (
-    /^(?:list|show|what(?:'s| are)(?: my)?|get)\s+(?:all\s+)?(?:my\s+)?(?:presets?|pre-?references?|references?|refs?)\??$/i.test(
+    /^(?:list|show|what(?:'s| are)(?: my)?|get)\s+(?:all\s+)?(?:my\s+)?(?:presets?|pre-?references?|style\s*references?|references?|refs?|styles?)\??$/i.test(
       lower
     ) ||
-    /^(?:presets?|pre-?references?|references?)$/i.test(lower)
+    /^(?:presets?|pre-?references?|references?|styles?)$/i.test(lower)
   ) {
-    return { type: 'tool', tool: 'list_presets', args: {}, label: 'List pre-references & presets' };
+    return { type: 'tool', tool: 'list_presets', args: {}, label: 'List Reel style references' };
   }
 
   // Cursor speed
@@ -226,6 +277,33 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction |
       };
     }
     return { type: 'pick_video', label: 'Choose a video file' };
+  }
+
+  // Render in a Reel Editor Style Reference (e.g. "render ref 5", "render @Ref 11 with title \"...\"")
+  if (/^(?:please\s+)?render\b/i.test(lower)) {
+    const styles = ctx.reelStyles ?? [];
+    const matchedPreset = matchPresetInText(trimmed, ctx.presets);
+    const targetStyle =
+      (matchedPreset && styles.find((s) => s.id === matchedPreset.id)) ||
+      (() => {
+        for (const alias of STYLE_ALIASES) {
+          if (alias.regex.test(trimmed)) {
+            return styles.find((s) => s.id === alias.id) ?? null;
+          }
+        }
+        return null;
+      })();
+
+    if (targetStyle) {
+      const title = extractTitleOption(trimmed);
+      return {
+        type: 'render_style',
+        styleId: targetStyle.id,
+        styleName: targetStyle.name,
+        title,
+        label: `Render ${targetStyle.name}`,
+      };
+    }
   }
 
   // Export video
@@ -280,7 +358,9 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction |
   }
 
   // Trim: "trim 5s to 12s", "trim from 00:05 to 00:12", "cut first 15s"
-  const firstNMatch = lower.match(/\b(?:trim|keep|cut)\s+(?:the\s+)?first\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i);
+  const firstNMatch = lower.match(
+    /\b(?:trim|keep|cut)\s+(?:the\s+)?first\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i
+  );
   if (firstNMatch) {
     const end = parseChatTimeToken(firstNMatch[1]);
     if (end !== null && end > 0) {
@@ -389,16 +469,17 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction |
   return null;
 }
 
-export function buildHelpReply(presets: Preset[]): string {
-  const refNames = presets.slice(0, 6).map((p) => `@${p.name}`).join(', ');
+export function buildHelpReply(presets: Preset[], skills: SkillInfo[] = []): string {
+  const refNames = presets.slice(0, 5).map((p) => `@${p.name}`).join(', ');
+  const skillNames = skills.slice(0, 6).map((s) => s.name).join(', ');
   return [
     'Try commands like:',
-    '• "trim 5s to 12s" or "trim first 15s"',
-    '• "crop to 9:16" or "reset crop"',
-    '• "split at 8.5s" or "delete clip 2"',
-    '• "apply @Quick 15s Reel" or "preview @Instagram Reel 9:16"',
+    '• "apply ref 5" or "render ref 11 with title \\"My Hook\\""',
+    '• "trim 5s to 12s", "split at 8.5s", "crop to 9:16"',
+    '• "list styles", "list skills", "show @ref5-style"',
     '• "undo", "redo", "open", "export", "add reference"',
-    refNames ? `Available pre-references: ${refNames}` : '',
+    refNames ? `Style References: ${refNames}` : '',
+    skillNames ? `Installed Skills: ${skillNames}` : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -406,15 +487,30 @@ export function buildHelpReply(presets: Preset[]): string {
 
 export function parseChatCommand(input: string, ctx: ChatParserContext): ChatParseResult {
   const trimmed = input.trim();
-  if (!trimmed) {
-    return { kind: 'reply', text: buildHelpReply(ctx.presets) };
+  const skills = ctx.skills ?? [];
+
+  if (!trimmed || /^(?:help|\?|commands)$/i.test(trimmed)) {
+    return { kind: 'reply', text: buildHelpReply(ctx.presets, skills) };
   }
 
-  if (/^(?:help|\?|commands)$/i.test(trimmed)) {
-    return { kind: 'reply', text: buildHelpReply(ctx.presets) };
+  // List installed skills
+  if (/^(?:list|show|what(?:'s| are)(?: my)?|my)\s+(?:installed\s+)?skills?\??$/i.test(trimmed) || /^skills?$/i.test(trimmed)) {
+    if (skills.length === 0) {
+      return { kind: 'reply', text: 'No skills found in ~/.gemini/config/skills/.' };
+    }
+    const list = skills.map((s) => `• ${s.name}${s.description ? ` — ${s.description.slice(0, 90)}${s.description.length > 90 ? '…' : ''}` : ''}`).join('\n');
+    return { kind: 'reply', text: `Installed Skills (${skills.length}):\n${list}` };
   }
 
-  // Try whole input first if it matches a preset name directly (e.g. preset name containing "and")
+  // Inspect a specific skill ("@ref5-style", "show skill indic-viral-hooks", "use @color-correct")
+  const matchedSkill = matchSkillInText(trimmed, skills);
+  if (matchedSkill && !/^(?:render|apply|preview)\s+ref\b/i.test(trimmed)) {
+    const header = `Skill: ${matchedSkill.name}\n${matchedSkill.description || ''}`.trim();
+    const preview = matchedSkill.content.slice(0, 700) + (matchedSkill.content.length > 700 ? '\n…' : '');
+    return { kind: 'reply', text: `${header}\n\n${preview}` };
+  }
+
+  // Direct @PresetName
   const directWhole = parseSingleClause(trimmed, ctx);
   if (directWhole && trimmed.startsWith('@') && !trimmed.includes(',') && !trimmed.includes(';')) {
     return { kind: 'actions', actions: [directWhole] };
@@ -428,14 +524,14 @@ export function parseChatCommand(input: string, ctx: ChatParserContext): ChatPar
     if (!parsed) {
       return {
         kind: 'unknown',
-        text: `I didn't recognize "${clause}".\n\n${buildHelpReply(ctx.presets)}`,
+        text: `I didn't recognize "${clause}".\n\n${buildHelpReply(ctx.presets, skills)}`,
       };
     }
     actions.push(parsed);
   }
 
   if (actions.length === 0) {
-    return { kind: 'unknown', text: buildHelpReply(ctx.presets) };
+    return { kind: 'unknown', text: buildHelpReply(ctx.presets, skills) };
   }
 
   return { kind: 'actions', actions };

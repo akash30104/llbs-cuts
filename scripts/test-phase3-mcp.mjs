@@ -125,7 +125,7 @@ async function main() {
 
     // 1. list_presets
     let r = await call('list_presets');
-    assert(!r.isError && r.data.length >= 6);
+    assert(!r.isError && r.data.length >= 5);
     record('list_presets', true, `${r.data.length} presets`);
 
     // 2. create_preset_from_reference
@@ -192,7 +192,7 @@ async function main() {
     record('export_video', true, `${meta.width}x${meta.height}, ${meta.duration}s`);
 
     // 7. delete_preset protection + cleanup
-    const badDel = await call('delete_preset', { preset_id: 'builtin-quick-15s-reel' });
+    const badDel = await call('delete_preset', { preset_id: 'ref-5-viral' });
     assert(badDel.isError);
     const goodDel = await call('delete_preset', { preset_id: newPresetId });
     assert(!goodDel.isError);
