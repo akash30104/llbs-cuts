@@ -371,6 +371,9 @@ def _clean_whisper_token(tok: str) -> str:
     cleaned = re.sub(r"[^\x20-\x7E\u0B80-\u0BFF]+", "", tok)
     # Collapse Whisper repetition loops like HAPEHAPEHAPE -> HAPE
     cleaned = re.sub(r"([A-Za-z\u0B80-\u0BFF]{3,}?)\1{2,}", r"\1", cleaned)
+    # Drop garbled glued Latin noise attached inside a Tamil word (e.g. "கFANCIER")
+    if re.search(r"[\u0B80-\u0BFF]", cleaned) and re.search(r"[A-Za-z`]", cleaned):
+        cleaned = re.sub(r"[A-Za-z`]+", "", cleaned)
     return cleaned.strip()
 
 
