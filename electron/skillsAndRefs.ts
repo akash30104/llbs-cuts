@@ -460,7 +460,7 @@ export function buildReelStyleFfmpegArgs(options: {
       const fadeOutStart = Math.max(0, totalDuration - 2.0).toFixed(3);
       filterParts.push(
         `[1:a]atrim=0:${totalDuration.toFixed(3)},asetpts=PTS-STARTPTS,volume=${style.bgmDb}dB,afade=t=in:st=0:d=1.0,afade=t=out:st=${fadeOutStart}:d=2.0,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[bgm]`,
-        `[dialog][bgm]amix=inputs=2:duration=first:dropout_transition=2,alimiter=limit=0.95[aout]`
+        `[dialog][bgm]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[aout]`
       );
     } else {
       filterParts.push(`[dialog]acopy[aout]`);

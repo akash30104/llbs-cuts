@@ -127,7 +127,13 @@ def transcribe_with_whisper(wav_path: str, model_name: str = "base") -> Dict[str
     import whisper  # type: ignore
 
     model = whisper.load_model(model_name)
-    result = model.transcribe(wav_path, word_timestamps=True, fp16=False)
+    result = model.transcribe(
+        wav_path,
+        word_timestamps=True,
+        fp16=False,
+        condition_on_previous_text=False,
+        no_speech_threshold=0.8,
+    )
     return result
 
 
@@ -275,13 +281,23 @@ def pick_editorial_plan(
     }]
 
     total_acc = hook_end - hook_start
-    # Add remaining speech segments chronologically (skipping hook overlap & long silences)
-    merged_spans: List[Tuple[float, float]] = []
+    # Also include non-silent audio spans > 1.2s so active speech is never dropped
+    raw_spans: List[Tuple[float, float]] = []
     for i, s in enumerate(valid_segs):
         if i == hook_idx:
             continue
-        ss = max(0.0, float(s["start"]) - 0.06)
-        ee = min(duration, float(s["end"]) + 0.06)
+        raw_spans.append((max(0.0, float(s["start"]) - 0.06), min(duration, float(s["end"]) + 0.06)))
+
+    cur_ns = 0.0
+    for s_st, s_en in sorted(silences):
+        if s_st - cur_ns >= 1.2:
+            raw_spans.append((cur_ns, s_st))
+        cur_ns = max(cur_ns, s_en)
+    if duration - cur_ns >= 1.2:
+        raw_spans.append((cur_ns, duration))
+
+    merged_spans: List[Tuple[float, float]] = []
+    for ss, ee in sorted(raw_spans):
         # Skip overlap with hook
         if ee <= hook_end and ss >= hook_start:
             continue
@@ -763,7 +779,7 @@ def main() -> int:
                 filter_parts.append(
                     f"[{bgm_idx}:a]atrim=0:{total_timeline_dur:.3f},asetpts=PTS-STARTPTS,volume={bgm_db}dB,afade=t=in:st=0:d=1.0,afade=t=out:st={fade_out_st:.3f}:d=2.0,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[bgm]"
                 )
-                filter_parts.append("[dialog][bgm]amix=inputs=2:duration=first:dropout_transition=2,alimiter=limit=0.95[aout]")
+                filter_parts.append("[dialog][bgm]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[aout]")
             else:
                 filter_parts.append("[dialog]acopy[aout]")
 
