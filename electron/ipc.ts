@@ -1,0 +1,437 @@
+import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { clearAutosave, readRestorableAutosave, writeAutosave } from './autosave';
+import {
+  type ExportController,
+  type ProjectState,
+  type ThumbnailController,
+  probeVideo,
+  startFfmpegExport,
+  startThumbnailStripGeneration,
+} from './ffmpeg';
+import { logger } from './logger';
+import type { Preset } from './presetSchema';
+import {
+  deletePreset,
+  duplicatePreset,
+  exportPresetToFile,
+  getPresetAssetsDir,
+  importPresetsFromFile,
+  loadAllPresets,
+  savePreset,
+  touchPresetLastUsed,
+} from './presets';
+import { analyzeReferenceVideo, copyReferenceIntoPresetAssets } from './referenceAnalyzer';
+import { loadSettings, resetSettings, saveSettings } from './settings';
+import { type AppSettings, qualityToCrf } from './settingsSchema';
+import type { McpWebSocketBridge } from './wsBridge';
+
+const VIDEO_EXTENSIONS = ['mp4', 'mov', 'mkv', 'webm'];
+const allowedMediaPaths = new Set<string>();
+let activeExport: ExportController | null = null;
+let activeThumbs: ThumbnailController | null = null;
+
+function getThumbCacheRoot(): string {
+  return path.join(app.getPath('userData'), 'thumb-cache');
+}
+
+export function isExportActive(): boolean {
+  return activeExport !== null;
+}
+
+export function cancelActiveExport(): void {
+  activeExport?.cancel();
+}
+
+const MIME_BY_EXT: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.mkv': 'video/x-matroska',
+  '.webm': 'video/webm',
+  '.m4v': 'video/mp4',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+};
+
+export function allowMediaPath(filePath: string): string {
+  const resolved = path.resolve(filePath);
+  allowedMediaPaths.add(resolved);
+  return resolved;
+}
+
+function isInsidePresetAssets(resolvedPath: string): boolean {
+  const assetsRoot = path.resolve(getPresetAssetsDir());
+  return resolvedPath.startsWith(assetsRoot + path.sep);
+}
+
+function isInsideAllowedCache(resolvedPath: string): boolean {
+  const thumbRoot = path.resolve(getThumbCacheRoot());
+  return isInsidePresetAssets(resolvedPath) || resolvedPath.startsWith(thumbRoot + path.sep);
+}
+
+export function registerMediaProtocol(): void {
+  protocol.handle('media', async (request) => {
+    try {
+      const url = new URL(request.url);
+      const requestedPath = url.searchParams.get('path');
+      if (!requestedPath) {
+        return new Response('Missing path parameter', { status: 400 });
+      }
+
+      const resolved = path.resolve(requestedPath);
+      const allowed = allowedMediaPaths.has(resolved) || isInsideAllowedCache(resolved);
+      if (!allowed || !fs.existsSync(resolved)) {
+        return new Response('Forbidden or missing file', { status: 403 });
+      }
+
+      const stat = fs.statSync(resolved);
+      const totalSize = stat.size;
+      const ext = path.extname(resolved).toLowerCase();
+      const contentType = MIME_BY_EXT[ext] ?? 'application/octet-stream';
+      const rangeHeader = request.headers.get('range');
+
+      if (rangeHeader) {
+        const match = /bytes=(\d+)-(\d*)/.exec(rangeHeader);
+        if (!match) {
+          return new Response('Invalid Range header', { status: 416 });
+        }
+        const start = Number(match[1]);
+        const end = match[2] ? Math.min(Number(match[2]), totalSize - 1) : totalSize - 1;
+        if (start >= totalSize || start > end) {
+          return new Response('Range Not Satisfiable', {
+            status: 416,
+            headers: { 'Content-Range': `bytes */${totalSize}` },
+          });
+        }
+
+        const chunkSize = end - start + 1;
+        const nodeStream = fs.createReadStream(resolved, { start, end });
+        const webStream = Readable.toWeb(nodeStream) as unknown as ReadableStream;
+        return new Response(webStream, {
+          status: 206,
+          headers: {
+            'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': String(chunkSize),
+            'Content-Type': contentType,
+          },
+        });
+      }
+
+      const nodeStream = fs.createReadStream(resolved);
+      const webStream = Readable.toWeb(nodeStream) as unknown as ReadableStream;
+      return new Response(webStream, {
+        status: 200,
+        headers: {
+          'Accept-Ranges': 'bytes',
+          'Content-Length': String(totalSize),
+          'Content-Type': contentType,
+        },
+      });
+    } catch {
+      return new Response('Failed to load media', { status: 500 });
+    }
+  });
+}
+
+export function registerIpcHandlers(
+  getWindow: () => BrowserWindow | null,
+  bridge?: McpWebSocketBridge
+): void {
+  ipcMain.handle('app:ping', async () => 'pong');
+  ipcMain.handle('app:get-info', async () => ({
+    name: app.getName(),
+    version: app.getVersion(),
+    platform: process.platform,
+    arch: process.arch,
+  }));
+
+  ipcMain.handle('app:open-external', async (_event, targetUrl: string) => {
+    if (typeof targetUrl !== 'string') throw new Error('Invalid URL');
+    const parsed = new URL(targetUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'mailto:') {
+      throw new Error('Blocked unsafe external protocol.');
+    }
+    await shell.openExternal(targetUrl);
+  });
+
+  ipcMain.handle('mcp:get-config-info', async () => {
+    const serverPath = app.isPackaged
+      ? path.join(process.resourcesPath, 'dist-mcp', 'server.js')
+      : path.resolve(app.getAppPath(), 'dist-mcp', 'server.js');
+    const info = bridge?.getInfo() ?? { port: 0, connected: false };
+    return {
+      serverPath,
+      port: info.port,
+      connected: info.connected,
+    };
+  });
+
+  ipcMain.handle('mcp:test-connection', async () => {
+    if (!bridge) {
+      return { ok: false, message: 'MCP bridge is not running.' };
+    }
+    return bridge.testConnection();
+  });
+
+  ipcMain.handle('dialog:open-video', async () => {
+    const win = getWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Open Video',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Videos', extensions: VIDEO_EXTENSIONS },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+
+    if (result.canceled || result.filePaths.length === 0) {
+      return null;
+    }
+    return allowMediaPath(result.filePaths[0]);
+  });
+
+  ipcMain.handle('dialog:save-video', async (_event, defaultName?: string) => {
+    const win = getWindow();
+    const { settings } = loadSettings();
+    const fileName = defaultName || 'edited.mp4';
+    const initialPath =
+      settings.defaultExportFolder && !path.isAbsolute(fileName)
+        ? path.join(settings.defaultExportFolder, fileName)
+        : fileName;
+    const options: Electron.SaveDialogOptions = {
+      title: 'Export Video',
+      defaultPath: initialPath,
+      filters: [{ name: 'MP4 Video', extensions: ['mp4'] }],
+    };
+    const result = win
+      ? await dialog.showSaveDialog(win, options)
+      : await dialog.showSaveDialog(options);
+
+    if (result.canceled || !result.filePath) {
+      return null;
+    }
+    return path.resolve(result.filePath);
+  });
+
+  ipcMain.handle('video:probe', async (_event, filePath: string) => {
+    if (typeof filePath !== 'string' || !filePath.trim()) {
+      throw new Error('Invalid file path.');
+    }
+    const resolved = allowMediaPath(filePath);
+    const meta = await probeVideo(resolved);
+    logger.info(`Opened video: ${path.basename(resolved)} (${meta.width}x${meta.height}, ${meta.duration}s)`);
+    return meta;
+  });
+
+  ipcMain.handle('video:thumbnails-start', async (_event, filePath: string, duration: number) => {
+    activeThumbs?.cancel();
+    const hash = crypto.createHash('sha1').update(`${filePath}:${duration}`).digest('hex').slice(0, 12);
+    const outDir = path.join(getThumbCacheRoot(), hash);
+    const ctrl = startThumbnailStripGeneration(filePath, duration, outDir, 8);
+    activeThumbs = ctrl;
+    const files = await ctrl.promise;
+    if (activeThumbs === ctrl) activeThumbs = null;
+    return files;
+  });
+
+  ipcMain.handle('video:thumbnails-cancel', async () => {
+    activeThumbs?.cancel();
+    activeThumbs = null;
+  });
+
+  ipcMain.handle('video:export', async (_event, state: ProjectState, outputPath: string) => {
+    if (activeExport) {
+      throw new Error('An export is already in progress.');
+    }
+    const { settings } = loadSettings();
+    const controller = startFfmpegExport(
+      state,
+      outputPath,
+      (progress) => {
+        const win = getWindow();
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('video:export-progress', progress);
+        }
+      },
+      {
+        crf: qualityToCrf(settings.exportQuality),
+        hardwareAcceleration: settings.hardwareAcceleration,
+      }
+    );
+    activeExport = controller;
+    try {
+      await controller.promise;
+    } finally {
+      activeExport = null;
+    }
+  });
+
+  ipcMain.handle('video:export-cancel', async () => {
+    if (activeExport) {
+      logger.info('Export cancelled by user.');
+      activeExport.cancel();
+    }
+  });
+
+  // Settings & Logs IPC
+  ipcMain.handle('settings:get', async () => loadSettings());
+
+  ipcMain.handle('settings:update', async (_event, patch: Partial<AppSettings>) =>
+    saveSettings(patch)
+  );
+
+  ipcMain.handle('settings:reset', async () => resetSettings());
+
+  ipcMain.handle('settings:choose-export-folder', async () => {
+    const win = getWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Choose Default Export Folder',
+      properties: ['openDirectory', 'createDirectory'],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return null;
+    return path.resolve(result.filePaths[0]);
+  });
+
+  ipcMain.handle('logs:open-folder', async () => {
+    const dir = logger.getLogsDir();
+    fs.mkdirSync(dir, { recursive: true });
+    await shell.openPath(dir);
+  });
+
+  ipcMain.handle('logs:write', async (_event, level: 'INFO' | 'WARN' | 'ERROR', msg: string) => {
+    if (level === 'ERROR') logger.error(msg);
+    else if (level === 'WARN') logger.warn(msg);
+    else logger.info(msg);
+  });
+
+  ipcMain.handle('logs:recent', async () => logger.readRecentLogLines(100));
+
+  ipcMain.handle('video:check-exists', async (_event, filePath: string) => {
+    if (typeof filePath !== 'string' || !filePath) return false;
+    return fs.existsSync(path.resolve(filePath));
+  });
+
+  ipcMain.handle(
+    'autosave:write',
+    async (
+      _event,
+      project: ProjectState,
+      cropAspect: 'free' | '9:16' | '1:1' | '4:5' | '16:9'
+    ) => {
+      writeAutosave(project, cropAspect, false);
+    }
+  );
+
+  ipcMain.handle('autosave:clear', async () => {
+    clearAutosave();
+  });
+
+  ipcMain.handle('autosave:read-restorable', async () => {
+    const data = readRestorableAutosave();
+    if (data?.project.sourcePath) {
+      allowMediaPath(data.project.sourcePath);
+    }
+    return data;
+  });
+
+  // Preset library IPC handlers
+  ipcMain.handle('presets:load-all', async () => loadAllPresets());
+
+  ipcMain.handle(
+    'presets:save',
+    async (_event, preset: Preset, keepReferenceCopy?: boolean) => {
+      let toSave = preset;
+      if (
+        keepReferenceCopy &&
+        preset.reference.videoPath &&
+        fs.existsSync(preset.reference.videoPath) &&
+        !isInsidePresetAssets(path.resolve(preset.reference.videoPath))
+      ) {
+        const copied = copyReferenceIntoPresetAssets(preset.id, preset.reference.videoPath);
+        toSave = {
+          ...preset,
+          reference: {
+            ...preset.reference,
+            videoPath: copied,
+          },
+        };
+      }
+      return savePreset(toSave);
+    }
+  );
+
+  ipcMain.handle('presets:touch-used', async (_event, presetId: string) =>
+    touchPresetLastUsed(presetId)
+  );
+
+  ipcMain.handle('presets:duplicate', async (_event, presetId: string) =>
+    duplicatePreset(presetId)
+  );
+
+  ipcMain.handle('presets:delete', async (_event, presetId: string) => {
+    deletePreset(presetId);
+  });
+
+  ipcMain.handle('presets:export-dialog', async (_event, preset: Preset) => {
+    const win = getWindow();
+    const safeName = preset.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'preset';
+    const options: Electron.SaveDialogOptions = {
+      title: 'Export Preset',
+      defaultPath: `${safeName}.json`,
+      filters: [{ name: 'Preset JSON', extensions: ['json'] }],
+    };
+    const result = win
+      ? await dialog.showSaveDialog(win, options)
+      : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return null;
+    exportPresetToFile(preset.id, result.filePath);
+    return path.resolve(result.filePath);
+  });
+
+  ipcMain.handle('presets:import-dialog', async () => {
+    const win = getWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Import Preset or Preset Pack',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Preset JSON', extensions: ['json'] }],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) {
+      return { imported: [], warnings: [] };
+    }
+    const allImported: Preset[] = [];
+    const allWarnings: string[] = [];
+    for (const filePath of result.filePaths) {
+      const res = importPresetsFromFile(filePath);
+      allImported.push(...res.imported);
+      allWarnings.push(...res.warnings);
+    }
+    return { imported: allImported, warnings: allWarnings };
+  });
+
+  ipcMain.handle('presets:analyze-reference', async (_event, videoPath: string) => {
+    if (typeof videoPath !== 'string' || !videoPath.trim()) {
+      throw new Error('Reference video path is required.');
+    }
+    return analyzeReferenceVideo(videoPath, (progress) => {
+      const win = getWindow();
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('presets:analyze-progress', progress);
+      }
+    });
+  });
+}

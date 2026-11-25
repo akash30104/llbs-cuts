@@ -1,0 +1,590 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Copy,
+  Download,
+  Edit3,
+  Film,
+  FolderInput,
+  Play,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { editEngine } from '../editEngine';
+import { planPresetApplication } from '../presets/applyEngine';
+import type { Preset } from '../presets/schema';
+import { useEditorStore } from '../store/useEditorStore';
+import { ReviewPresetModal } from './ReviewPresetModal';
+
+interface PresetsPanelProps {
+  disabled?: boolean;
+}
+
+type SortMode = 'recent' | 'name' | 'newest';
+
+export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
+  const project = useEditorStore((s) => s.project);
+  const presets = useEditorStore((s) => s.presets);
+  const presetWarnings = useEditorStore((s) => s.presetWarnings);
+  const selectedPresetId = useEditorStore((s) => s.selectedPresetId);
+  const highlightedPresetId = useEditorStore((s) => s.highlightedPresetId);
+  const setSelectedPresetId = useEditorStore((s) => s.setSelectedPresetId);
+  const setToast = useEditorStore((s) => s.setToast);
+
+  const [search, setSearch] = useState('');
+  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<SortMode>('newest');
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [isDraggingRef, setIsDraggingRef] = useState(false);
+
+  const [analyzing, setAnalyzing] = useState<{ percent: number; stage: string } | null>(null);
+  const [reviewState, setReviewState] = useState<{
+    preset: Preset;
+    isNewReference: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!window.videoEditorAPI?.onAnalyzeProgress) return;
+    return window.videoEditorAPI.onAnalyzeProgress((p) => {
+      setAnalyzing(p);
+    });
+  }, []);
+
+  const refreshPresets = async () => {
+    const res = await window.videoEditorAPI.loadPresets();
+    useEditorStore.setState({ presets: res.presets, presetWarnings: res.warnings });
+  };
+
+  const allTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of presets) {
+      for (const t of p.tags) set.add(t);
+    }
+    return Array.from(set).sort();
+  }, [presets]);
+
+  const filteredPresets = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = presets.filter((p) => {
+      if (activeTag && !p.tags.includes(activeTag)) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      if (sortBy === 'recent') {
+        const ta = a.lastUsedAt ?? '';
+        const tb = b.lastUsedAt ?? '';
+        return tb.localeCompare(ta) || b.createdAt.localeCompare(a.createdAt);
+      }
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  }, [presets, search, activeTag, sortBy]);
+
+  const selectedPreset = useMemo(
+    () => presets.find((p) => p.id === selectedPresetId) ?? filteredPresets[0] ?? null,
+    [presets, filteredPresets, selectedPresetId]
+  );
+
+  const previewPlan = useMemo(() => {
+    if (!selectedPreset) return null;
+    return planPresetApplication(selectedPreset, project);
+  }, [selectedPreset, project]);
+
+  const analyzeFile = async (videoPath: string) => {
+    setAnalyzing({ percent: 5, stage: 'Starting analysis…' });
+    try {
+      const analyzed = await window.videoEditorAPI.analyzeReference(videoPath);
+      const baseName = videoPath.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || 'Custom Preset';
+      const draft: Preset = {
+        version: 1,
+        id: analyzed.id,
+        name: baseName,
+        description: `Analyzed from ${baseName} (${analyzed.width}x${analyzed.height})`,
+        createdAt: new Date().toISOString(),
+        builtIn: false,
+        reference: {
+          videoPath: analyzed.videoPath,
+          thumbnailPath: analyzed.thumbnailPath,
+          previewPath: analyzed.previewPath,
+          duration: analyzed.duration,
+          width: analyzed.width,
+          height: analyzed.height,
+        },
+        crop: {
+          aspect: analyzed.aspect,
+          anchor: 'center',
+        },
+        length: {
+          mode: 'exact',
+          seconds: Math.round(analyzed.duration * 10) / 10,
+        },
+        rhythm: {
+          mode: analyzed.rhythmMode,
+          shotLengths: analyzed.shotLengths,
+        },
+        tags: analyzed.shotLengths.length > 0 ? ['custom', 'cuts'] : ['custom'],
+      };
+      setReviewState({ preset: draft, isNewReference: true });
+    } catch (err) {
+      setToast({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to analyze reference video.',
+      });
+    } finally {
+      setAnalyzing(null);
+    }
+  };
+
+  const handleAddReference = async () => {
+    if (disabled || analyzing) return;
+    const picked = await window.videoEditorAPI.openVideoDialog();
+    if (picked) {
+      await analyzeFile(picked);
+    }
+  };
+
+  const handleImport = async () => {
+    if (disabled) return;
+    try {
+      const res = await window.videoEditorAPI.importPresetsDialog();
+      if (res.imported.length > 0) {
+        await refreshPresets();
+        setToast({
+          type: 'success',
+          text: `Imported ${res.imported.length} preset(s).`,
+        });
+      }
+      if (res.warnings.length > 0) {
+        setToast({ type: 'error', text: res.warnings[0] });
+      }
+    } catch (err) {
+      setToast({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Import failed.',
+      });
+    }
+  };
+
+  const handleApply = async (preset: Preset) => {
+    if (disabled || !project.sourcePath) return;
+    try {
+      const { warnings } = editEngine.applyPreset(preset);
+      await window.videoEditorAPI.touchPresetLastUsed(preset.id);
+      await refreshPresets();
+      if (warnings.length > 0) {
+        setToast({ type: 'info', text: warnings.join(' ') });
+      } else {
+        setToast({ type: 'success', text: `Applied "${preset.name}"` });
+      }
+    } catch (err) {
+      setToast({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to apply preset.',
+      });
+    }
+  };
+
+  const handleDuplicate = async (preset: Preset) => {
+    if (disabled) return;
+    try {
+      const copy = await window.videoEditorAPI.duplicatePreset(preset.id);
+      await refreshPresets();
+      setSelectedPresetId(copy.id);
+      setToast({ type: 'success', text: `Duplicated "${preset.name}"` });
+    } catch (err) {
+      setToast({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to duplicate preset.',
+      });
+    }
+  };
+
+  const handleDelete = async (preset: Preset) => {
+    if (disabled) return;
+    try {
+      await window.videoEditorAPI.deletePreset(preset.id);
+      await refreshPresets();
+      setToast({ type: 'info', text: `Deleted "${preset.name}"` });
+    } catch (err) {
+      setToast({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to delete preset.',
+      });
+    }
+  };
+
+  const handleExportPreset = async (preset: Preset) => {
+    if (disabled) return;
+    try {
+      const saved = await window.videoEditorAPI.exportPresetDialog(preset);
+      if (saved) {
+        setToast({ type: 'success', text: `Exported preset to ${saved}` });
+      }
+    } catch (err) {
+      setToast({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to export preset.',
+      });
+    }
+  };
+
+  const handleDropReference = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingRef(false);
+    if (disabled || analyzing) return;
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    const filePath = window.videoEditorAPI.getPathForFile(file);
+    if (filePath) {
+      await analyzeFile(filePath);
+    }
+  };
+
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col gap-3"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setIsDraggingRef(true);
+      }}
+      onDragLeave={() => setIsDraggingRef(false)}
+      onDrop={handleDropReference}
+    >
+      {/* Top actions */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          data-edit-id="add-reference-button"
+          disabled={disabled || Boolean(analyzing)}
+          onClick={handleAddReference}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>Add reference</span>
+        </button>
+        <button
+          type="button"
+          data-edit-id="import-presets-button"
+          disabled={disabled}
+          onClick={handleImport}
+          title="Import preset JSON or preset pack"
+          className="flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
+        >
+          <FolderInput className="h-3.5 w-3.5" />
+          <span>Import</span>
+        </button>
+      </div>
+
+      {/* Reference Analysis Progress */}
+      {analyzing && (
+        <div className="rounded-lg border border-indigo-500/40 bg-indigo-950/50 p-2.5 text-xs">
+          <div className="mb-1 flex justify-between text-indigo-200">
+            <span>{analyzing.stage}</span>
+            <span className="font-mono">{analyzing.percent}%</span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+            <div
+              className="h-full bg-indigo-500 transition-all"
+              style={{ width: `${analyzing.percent}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Corrupt/Invalid preset warning */}
+      {presetWarnings.length > 0 && (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-950/50 p-2 text-[11px] text-amber-200">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+          <span>{presetWarnings[0]}</span>
+        </div>
+      )}
+
+      {/* Search + Sort */}
+      <div className="flex gap-1.5">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-zinc-500" />
+          <input
+            type="text"
+            data-edit-id="preset-search-input"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search presets..."
+            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 py-1.5 pl-8 pr-2.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none"
+          />
+        </div>
+        <select
+          data-edit-id="preset-sort-select"
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as SortMode)}
+          className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-200 focus:border-indigo-500 focus:outline-none"
+        >
+          <option value="newest">Newest</option>
+          <option value="recent">Recent</option>
+          <option value="name">Name</option>
+        </select>
+      </div>
+
+      {/* Tag filter chips */}
+      {allTags.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          <button
+            type="button"
+            onClick={() => setActiveTag(null)}
+            className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
+              activeTag === null
+                ? 'bg-indigo-600 text-white'
+                : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            All
+          </button>
+          {allTags.map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              data-edit-id={`preset-tag-${tag}`}
+              onClick={() => setActiveTag(activeTag === tag ? null : tag)}
+              className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
+                activeTag === tag
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              #{tag}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Cards Grid */}
+      <div
+        className={`min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1 ${
+          isDraggingRef ? 'rounded-xl ring-2 ring-indigo-400 ring-offset-2 ring-offset-zinc-900' : ''
+        }`}
+      >
+        {filteredPresets.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-zinc-700 bg-zinc-950/50 p-6 text-center">
+            <Film className="mb-2 h-7 w-7 text-zinc-500" />
+            <p className="text-xs text-zinc-400">No matching presets.</p>
+            <button
+              type="button"
+              onClick={handleAddReference}
+              className="mt-3 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+            >
+              Add reference
+            </button>
+          </div>
+        ) : (
+          filteredPresets.map((preset) => {
+            const isSelected = selectedPreset?.id === preset.id;
+            const isHighlighted = highlightedPresetId === preset.id;
+            const isHovering = hoveredId === preset.id;
+            const thumbUrl = preset.reference.thumbnailPath
+              ? `media://video/stream?path=${encodeURIComponent(preset.reference.thumbnailPath)}`
+              : undefined;
+            const previewUrl = preset.reference.previewPath
+              ? `media://video/stream?path=${encodeURIComponent(preset.reference.previewPath)}`
+              : undefined;
+
+            const lengthBadge =
+              preset.length.mode === 'keep'
+                ? 'Keep'
+                : `${preset.length.mode === 'max' ? '≤' : ''}${preset.length.seconds}s`;
+            const rhythmBadge =
+              preset.rhythm.mode === 'none'
+                ? 'No cuts'
+                : preset.rhythm.mode === 'even'
+                  ? 'Even cuts'
+                  : `${preset.rhythm.shotLengths.length} cuts`;
+
+            return (
+              <div
+                key={preset.id}
+                data-edit-id={`preset-${preset.id}`}
+                onClick={() => setSelectedPresetId(preset.id)}
+                onMouseEnter={() => setHoveredId(preset.id)}
+                onMouseLeave={() => setHoveredId(null)}
+                className={`cursor-pointer overflow-hidden rounded-xl border transition ${
+                  isHighlighted
+                    ? 'border-emerald-400 bg-emerald-950/30 ring-2 ring-emerald-400/70'
+                    : isSelected
+                      ? 'border-indigo-500 bg-zinc-900'
+                      : 'border-zinc-800 bg-zinc-950/80 hover:border-zinc-700'
+                }`}
+              >
+                {/* Thumbnail / Hover preview */}
+                <div className="relative aspect-video w-full overflow-hidden bg-zinc-900">
+                  {isHovering && previewUrl ? (
+                    <video
+                      src={previewUrl}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      className="h-full w-full object-cover"
+                    />
+                  ) : thumbUrl ? (
+                    <img
+                      src={thumbUrl}
+                      alt={preset.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-xs text-zinc-500">
+                      {preset.crop.aspect}
+                    </div>
+                  )}
+
+                  <div className="absolute left-2 top-2 flex flex-wrap gap-1">
+                    <span className="rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
+                      {preset.crop.aspect}
+                    </span>
+                    <span className="rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] text-zinc-200">
+                      {lengthBadge}
+                    </span>
+                    <span className="rounded bg-black/75 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                      {rhythmBadge}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="truncate text-xs font-semibold text-zinc-100">
+                        {preset.name}
+                      </h4>
+                      {preset.description && (
+                        <p className="mt-0.5 truncate text-[11px] text-zinc-400">
+                          {preset.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Card actions */}
+                  <div className="mt-2 flex items-center justify-between gap-1 border-t border-zinc-800/80 pt-2">
+                    <button
+                      type="button"
+                      data-edit-id={`preset-apply-${preset.id}`}
+                      disabled={disabled || !project.sourcePath}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedPresetId(preset.id);
+                        void handleApply(preset);
+                      }}
+                      className="flex items-center gap-1 rounded-md bg-indigo-600/90 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Play className="h-3 w-3" />
+                      <span>Apply</span>
+                    </button>
+
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        data-edit-id={`preset-edit-${preset.id}`}
+                        disabled={disabled}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setReviewState({ preset, isNewReference: false });
+                        }}
+                        title="Edit preset"
+                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-40"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        data-edit-id={`preset-duplicate-${preset.id}`}
+                        disabled={disabled}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDuplicate(preset);
+                        }}
+                        title="Duplicate preset"
+                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-40"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        data-edit-id={`preset-export-${preset.id}`}
+                        disabled={disabled}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleExportPreset(preset);
+                        }}
+                        title="Export preset JSON"
+                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-40"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </button>
+                      {!preset.builtIn && (
+                        <button
+                          type="button"
+                          data-edit-id={`preset-delete-${preset.id}`}
+                          disabled={disabled}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDelete(preset);
+                          }}
+                          title="Delete preset"
+                          className="rounded p-1 text-zinc-400 hover:bg-red-950 hover:text-red-300 disabled:opacity-40"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Bottom plan preview line + Apply Selected button */}
+      {selectedPreset && previewPlan && (
+        <div
+          data-edit-id="preset-preview-bar"
+          className="rounded-xl border border-zinc-800 bg-zinc-950/90 p-2.5 text-[11px]"
+        >
+          <p className="font-medium text-zinc-200">{previewPlan.summary}</p>
+          {previewPlan.warnings.length > 0 && (
+            <p className="mt-1 text-amber-300">{previewPlan.warnings[0]}</p>
+          )}
+          <button
+            type="button"
+            data-edit-id="apply-selected-preset-button"
+            disabled={disabled || !project.sourcePath}
+            onClick={() => void handleApply(selectedPreset)}
+            className="mt-2 w-full rounded-lg bg-indigo-600 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {project.sourcePath ? `Apply "${selectedPreset.name}"` : 'Open a video to apply'}
+          </button>
+        </div>
+      )}
+
+      <ReviewPresetModal
+        open={Boolean(reviewState)}
+        initialPreset={reviewState?.preset ?? null}
+        isNewReference={reviewState?.isNewReference}
+        onCancel={() => setReviewState(null)}
+        onSave={async (savedPreset, keepCopy) => {
+          const saved = await window.videoEditorAPI.savePreset(savedPreset, keepCopy);
+          await refreshPresets();
+          setSelectedPresetId(saved.id);
+          setReviewState(null);
+          setToast({ type: 'success', text: `Saved preset "${saved.name}"` });
+        }}
+      />
+    </div>
+  );
+}

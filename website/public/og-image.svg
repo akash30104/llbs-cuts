@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#09090b" />
+      <stop offset="100%" stop-color="#1e1b4b" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)" />
+  <rect x="90" y="96" width="84" height="84" rx="20" fill="#4f46e5" />
+  <polygon points="122,120 122,156 152,138" fill="#ffffff" />
+  <text x="90" y="270" fill="#ffffff" font-family="system-ui, sans-serif" font-size="72" font-weight="800">LLBS Cuts</text>
+  <text x="90" y="340" fill="#c7d2fe" font-family="system-ui, sans-serif" font-size="34" font-weight="500">Edit videos by clicking, or let AI do it while you watch.</text>
+  <text x="90" y="420" fill="#a1a1aa" font-family="system-ui, sans-serif" font-size="24">100% Local • Timestamps • Cut • Crop • Presets • Antigravity MCP • macOS &amp; Windows</text>
+</svg>

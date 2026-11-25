@@ -1,0 +1,159 @@
+import { create } from 'zustand';
+import { type AppSettings, createDefaultSettings } from '../../electron/settingsSchema';
+import type { AppErrorInfo } from '../components/ErrorModal';
+import type { Preset } from '../presets/schema';
+import type { ProjectState } from '../vite-env';
+
+export type AspectRatioOption = 'free' | '9:16' | '1:1' | '4:5' | '16:9';
+export type CursorSpeed = 'slow' | 'normal' | 'fast' | 'instant';
+export type InspectorTab = 'edit' | 'presets';
+
+export interface HistoryEntry {
+  project: ProjectState;
+  cropAspect: AspectRatioOption;
+}
+
+export interface ActivityLogItem {
+  id: string;
+  timestamp: string;
+  toolName: string;
+  args: Record<string, unknown>;
+  status: 'running' | 'success' | 'error';
+  message?: string;
+}
+
+export interface ToastMessage {
+  type: 'success' | 'error' | 'info';
+  text: string;
+}
+
+export const INITIAL_PROJECT_STATE: ProjectState = {
+  sourcePath: null,
+  duration: 0,
+  width: 0,
+  height: 0,
+  fps: 0,
+  clips: [],
+  crop: null,
+};
+
+export interface EditorStoreState {
+  project: ProjectState;
+  hasAudio: boolean;
+  playhead: number;
+  isPlaying: boolean;
+  selectedClipId: string | null;
+  cropAspect: AspectRatioOption;
+  isLoadingVideo: boolean;
+  isExporting: boolean;
+  exportProgress: number;
+  toast: ToastMessage | null;
+
+  // Phase 2: Undo / Redo history
+  historyPast: HistoryEntry[];
+  historyFuture: HistoryEntry[];
+
+  // Phase 2: AI execution & cursor state
+  aiActionRunning: boolean;
+  aiActionLabel: string | null;
+  aiPaused: boolean;
+  aiPauseReason: string | null;
+  cursorSpeed: CursorSpeed;
+  mcpConnected: boolean;
+  activityLog: ActivityLogItem[];
+
+  // Phase 3: Presets state
+  inspectorTab: InspectorTab;
+  presets: Preset[];
+  presetWarnings: string[];
+  selectedPresetId: string | null;
+  highlightedPresetId: string | null;
+
+  // Phase 4: Settings & Reliability
+  settings: AppSettings;
+  videoWarnings: string[];
+  appError: AppErrorInfo | null;
+  welcomeOpen: boolean;
+  tutorialOpen: boolean;
+  shortcutsOpen: boolean;
+  aboutOpen: boolean;
+  settingsOpen: boolean;
+  feedbackOpen: boolean;
+  feedbackInitialMessage: string;
+
+  setPlayhead: (time: number) => void;
+  setIsPlaying: (playing: boolean) => void;
+  setSelectedClipId: (id: string | null) => void;
+  setToast: (toast: ToastMessage | null) => void;
+  setCursorSpeed: (speed: CursorSpeed) => void;
+  setInspectorTab: (tab: InspectorTab) => void;
+  setSelectedPresetId: (id: string | null) => void;
+  setSettings: (settings: AppSettings) => void;
+  setAppError: (err: AppErrorInfo | null) => void;
+  setWelcomeOpen: (open: boolean) => void;
+  setTutorialOpen: (open: boolean) => void;
+  setShortcutsOpen: (open: boolean) => void;
+  setAboutOpen: (open: boolean) => void;
+  setSettingsOpen: (open: boolean) => void;
+  openFeedback: (initialMessage?: string) => void;
+  closeFeedback: () => void;
+}
+
+export const useEditorStore = create<EditorStoreState>((set) => ({
+  project: { ...INITIAL_PROJECT_STATE },
+  hasAudio: true,
+  playhead: 0,
+  isPlaying: false,
+  selectedClipId: null,
+  cropAspect: 'free',
+  isLoadingVideo: false,
+  isExporting: false,
+  exportProgress: 0,
+  toast: null,
+
+  historyPast: [],
+  historyFuture: [],
+
+  aiActionRunning: false,
+  aiActionLabel: null,
+  aiPaused: false,
+  aiPauseReason: null,
+  cursorSpeed: 'normal',
+  mcpConnected: false,
+  activityLog: [],
+
+  inspectorTab: 'edit',
+  presets: [],
+  presetWarnings: [],
+  selectedPresetId: null,
+  highlightedPresetId: null,
+
+  settings: createDefaultSettings(),
+  videoWarnings: [],
+  appError: null,
+  welcomeOpen: false,
+  tutorialOpen: false,
+  shortcutsOpen: false,
+  aboutOpen: false,
+  settingsOpen: false,
+  feedbackOpen: false,
+  feedbackInitialMessage: '',
+
+  setPlayhead: (time) => set({ playhead: time }),
+  setIsPlaying: (playing) => set({ isPlaying: playing }),
+  setSelectedClipId: (id) => set({ selectedClipId: id }),
+  setToast: (toast) => set({ toast }),
+  setCursorSpeed: (speed) => set({ cursorSpeed: speed }),
+  setInspectorTab: (tab) => set({ inspectorTab: tab }),
+  setSelectedPresetId: (id) => set({ selectedPresetId: id }),
+  setSettings: (settings) => set({ settings, cursorSpeed: settings.cursorSpeed }),
+  setAppError: (appError) => set({ appError }),
+  setWelcomeOpen: (welcomeOpen) => set({ welcomeOpen }),
+  setTutorialOpen: (tutorialOpen) => set({ tutorialOpen }),
+  setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
+  setAboutOpen: (aboutOpen) => set({ aboutOpen }),
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  openFeedback: (initialMessage = '') =>
+    set({ feedbackOpen: true, feedbackInitialMessage: initialMessage }),
+  closeFeedback: () => set({ feedbackOpen: false, feedbackInitialMessage: '' }),
+}));

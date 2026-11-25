@@ -1,0 +1,129 @@
+export interface VideoMetadata {
+  sourcePath: string;
+  duration: number;
+  width: number;
+  height: number;
+  fps: number;
+  hasAudio: boolean;
+  fileSizeBytes?: number;
+  isVfr?: boolean;
+}
+
+export interface ExportProgress {
+  percent: number;
+  timeSeconds: number;
+}
+
+export interface Clip {
+  id: string;
+  start: number;
+  end: number;
+}
+
+export interface CropRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ProjectState {
+  sourcePath: string | null;
+  duration: number;
+  width: number;
+  height: number;
+  fps: number;
+  hasAudio?: boolean;
+  clips: Clip[];
+  crop: CropRect | null;
+}
+
+export interface McpToolRequest {
+  id: string;
+  tool: string;
+  args: Record<string, unknown>;
+}
+
+export interface McpToolResponse {
+  id: string;
+  ok: boolean;
+  result?: unknown;
+  error?: string;
+}
+
+export interface McpConfigInfo {
+  serverPath: string;
+  port: number;
+  connected: boolean;
+}
+
+import type { AutosaveData } from '../electron/autosave';
+import type { AppSettings } from '../electron/settingsSchema';
+import type { Preset, PresetLoadResult } from './presets/schema';
+
+export interface AnalyzedReference {
+  id: string;
+  videoPath: string;
+  thumbnailPath: string;
+  previewPath: string;
+  duration: number;
+  width: number;
+  height: number;
+  fps: number;
+  aspect: string;
+  rhythmMode: 'none' | 'pattern';
+  shotLengths: number[];
+}
+
+export interface VideoEditorAPI {
+  ping: () => Promise<string>;
+  getAppInfo: () => Promise<{ name: string; version: string; platform: string; arch: string }>;
+  openExternal: (url: string) => Promise<void>;
+  onMenuAction: (cb: (payload: { action: string; payload?: unknown }) => void) => () => void;
+  openVideoDialog: () => Promise<string | null>;
+  saveVideoDialog: (defaultName?: string) => Promise<string | null>;
+  probeVideo: (filePath: string) => Promise<VideoMetadata>;
+  getPathForFile: (file: File) => string;
+  exportVideo: (state: ProjectState, outputPath: string) => Promise<void>;
+  cancelExport: () => Promise<void>;
+  onExportProgress: (cb: (progress: ExportProgress) => void) => () => void;
+  getMcpConfigInfo: () => Promise<McpConfigInfo>;
+  testMcpConnection: () => Promise<{ ok: boolean; message: string }>;
+  onMcpExecuteTool: (cb: (req: McpToolRequest) => void) => () => void;
+  sendMcpToolResult: (res: McpToolResponse) => void;
+  onMcpConnectionStatus: (cb: (status: { connected: boolean }) => void) => () => void;
+  loadPresets: () => Promise<PresetLoadResult>;
+  savePreset: (preset: Preset, keepReferenceCopy?: boolean) => Promise<Preset>;
+  touchPresetLastUsed: (presetId: string) => Promise<Preset | null>;
+  duplicatePreset: (presetId: string) => Promise<Preset>;
+  deletePreset: (presetId: string) => Promise<void>;
+  exportPresetDialog: (preset: Preset) => Promise<string | null>;
+  importPresetsDialog: () => Promise<{ imported: Preset[]; warnings: string[] }>;
+  analyzeReference: (videoPath: string) => Promise<AnalyzedReference>;
+  onAnalyzeProgress: (cb: (progress: { percent: number; stage: string }) => void) => () => void;
+  getSettings: () => Promise<{ settings: AppSettings; wasReset: boolean }>;
+  updateSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>;
+  resetSettings: () => Promise<AppSettings>;
+  chooseExportFolder: () => Promise<string | null>;
+  openLogsFolder: () => Promise<void>;
+  writeLog: (level: 'INFO' | 'WARN' | 'ERROR', message: string) => Promise<void>;
+  getRecentLogs: () => Promise<string[]>;
+  checkFileExists: (filePath: string) => Promise<boolean>;
+  generateThumbnails: (filePath: string, duration: number) => Promise<string[]>;
+  cancelThumbnails: () => Promise<void>;
+  writeAutosave: (
+    project: ProjectState,
+    cropAspect: 'free' | '9:16' | '1:1' | '4:5' | '16:9'
+  ) => Promise<void>;
+  clearAutosave: () => Promise<void>;
+  readRestorableAutosave: () => Promise<AutosaveData | null>;
+  onAppError: (
+    cb: (err: { title: string; message: string; details?: string }) => void
+  ) => () => void;
+}
+
+declare global {
+  interface Window {
+    videoEditorAPI: VideoEditorAPI;
+  }
+}
