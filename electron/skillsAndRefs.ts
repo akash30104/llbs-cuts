@@ -42,9 +42,23 @@ export interface SkillsAndStylesPayload {
 export interface RenderReelStyleRequest {
   styleId: string;
   project: ProjectState;
-  outputPath: string;
+  outputPath?: string;
   title?: string;
   includeBgm?: boolean;
+  whisperModel?: string;
+}
+
+export interface RenderReelStyleResult {
+  outputPath: string;
+  styleId: string;
+  styleName: string;
+  title?: string;
+  duration?: number;
+  clips?: Array<{ start: number; end: number; role: string }>;
+  wordCount?: number;
+  brollCount?: number;
+  usedWhisper?: boolean;
+  usedBgm?: boolean;
 }
 
 export function getSkillsRootDir(): string {
@@ -486,34 +500,160 @@ export function buildReelStyleFfmpegArgs(options: {
   return { args, totalDuration };
 }
 
+function resolvePipelineScriptPath(): string | null {
+  const candidates = [
+    path.resolve(__dirname, '..', 'scripts', 'auto_reel_pipeline.py'),
+    path.resolve(process.cwd(), 'scripts', 'auto_reel_pipeline.py'),
+    path.join(process.resourcesPath ?? '', 'scripts', 'auto_reel_pipeline.py'),
+  ];
+  for (const c of candidates) {
+    if (c && fs.existsSync(c)) return c;
+  }
+  return null;
+}
+
 export function startReelStyleRender(
   req: RenderReelStyleRequest,
-  onProgress: (percent: number) => void
-): { cancel: () => void; promise: Promise<{ outputPath: string; styleName: string }> } {
+  onProgress: (info: { percent: number; stage: string }) => void
+): { cancel: () => void; promise: Promise<RenderReelStyleResult> } {
   const styles = loadReelEditorStyles();
   const style = styles.find((s) => s.id === req.styleId);
   if (!style) {
     throw new Error(`Reel style "${req.styleId}" not found.`);
   }
+  if (!req.project.sourcePath || req.project.clips.length === 0) {
+    throw new Error('Open a video first before editing in a style.');
+  }
 
-  const fontsDir = path.join(getReelEditorDir(), 'assets', 'fonts');
+  const reelDir = getReelEditorDir();
+  const sourceStem =
+    path.basename(req.project.sourcePath, path.extname(req.project.sourcePath)) || 'reel';
+  const defaultOutDir = fs.existsSync(path.join(reelDir, 'EXPORT'))
+    ? path.join(reelDir, 'EXPORT')
+    : path.dirname(path.resolve(req.project.sourcePath));
+  const resolvedOut = path.resolve(
+    req.outputPath?.trim() || path.join(defaultOutDir, `${sourceStem}-${style.id}.mp4`)
+  );
+  fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
+
+  const ffmpegBin = getFfmpegPath();
+  const venvPython = path.join(reelDir, '.venv', 'bin', 'python');
+  const scriptPath = resolvePipelineScriptPath();
+
+  let cancelled = false;
+  let proc: ReturnType<typeof spawn> | null = null;
+
+  // Prefer full Python + Whisper + Indic Viral Hooks + B-roll + ASS Subtitles pipeline when available
+  if (fs.existsSync(venvPython) && scriptPath) {
+    const promise = new Promise<RenderReelStyleResult>((resolve, reject) => {
+      logger.info(`Auto-analyzing & editing "${style.name}" via Whisper pipeline -> ${path.basename(resolvedOut)}`);
+      onProgress({ percent: 3, stage: `Starting ${style.shortLabel} analysis...` });
+      proc = spawn(
+        venvPython,
+        [
+          scriptPath,
+          '--input',
+          path.resolve(req.project.sourcePath!),
+          '--style',
+          style.id,
+          '--output',
+          resolvedOut,
+          '--ffmpeg-bin',
+          ffmpegBin,
+          '--reel-dir',
+          reelDir,
+          '--title',
+          req.title ?? '',
+          '--clips-json',
+          JSON.stringify(req.project.clips),
+          '--crop-json',
+          JSON.stringify(req.project.crop),
+          '--whisper-model',
+          req.whisperModel || 'base',
+        ],
+        {
+          env: {
+            ...process.env,
+            PATH: `${path.dirname(ffmpegBin)}${path.delimiter}${process.env.PATH ?? ''}`,
+          },
+        }
+      );
+
+      let stdoutBuf = '';
+      let stderr = '';
+      let parsedSummary: Partial<RenderReelStyleResult> | null = null;
+
+      proc.stdout?.on('data', (chunk: Buffer) => {
+        stdoutBuf += chunk.toString();
+        const lines = stdoutBuf.split(/\r?\n/);
+        stdoutBuf = lines.pop() ?? '';
+        for (const line of lines) {
+          const progMatch = line.match(/^PROGRESS\s+(\d+)\s+(.+)$/);
+          if (progMatch) {
+            onProgress({ percent: Number(progMatch[1]), stage: progMatch[2].trim() });
+          } else if (line.startsWith('RESULT ')) {
+            try {
+              parsedSummary = JSON.parse(line.slice(7)) as Partial<RenderReelStyleResult>;
+            } catch {
+              // ignore malformed summary
+            }
+          }
+        }
+      });
+
+      proc.stderr?.on('data', (chunk: Buffer) => {
+        stderr += chunk.toString();
+      });
+
+      proc.on('error', (err) => reject(err));
+      proc.on('close', (code) => {
+        if (cancelled) {
+          reject(new Error('Reel edit cancelled.'));
+          return;
+        }
+        if (code !== 0) {
+          reject(new Error(`Reel edit failed (code ${code}): ${stderr.slice(-500).trim()}`));
+          return;
+        }
+        onProgress({ percent: 100, stage: 'Complete' });
+        resolve({
+          outputPath: resolvedOut,
+          styleId: style.id,
+          styleName: style.name,
+          title: parsedSummary?.title,
+          duration: parsedSummary?.duration,
+          clips: parsedSummary?.clips,
+          wordCount: parsedSummary?.wordCount,
+          brollCount: parsedSummary?.brollCount,
+          usedWhisper: parsedSummary?.usedWhisper,
+          usedBgm: parsedSummary?.usedBgm,
+        });
+      });
+    });
+
+    const cancel = () => {
+      cancelled = true;
+      if (proc && !proc.killed) {
+        proc.kill('SIGTERM');
+      }
+    };
+
+    return { cancel, promise };
+  }
+
+  // Fallback FFmpeg-only style render when Python venv is unavailable
+  const fontsDir = path.join(reelDir, 'assets', 'fonts');
   const { args, totalDuration } = buildReelStyleFfmpegArgs({
     style,
     project: req.project,
-    outputPath: req.outputPath,
+    outputPath: resolvedOut,
     title: req.title,
     includeBgm: req.includeBgm ?? true,
     fontsDir,
   });
 
-  fs.mkdirSync(path.dirname(path.resolve(req.outputPath)), { recursive: true });
-  const ffmpegBin = getFfmpegPath();
-
-  let cancelled = false;
-  let proc: ReturnType<typeof spawn> | null = null;
-
-  const promise = new Promise<{ outputPath: string; styleName: string }>((resolve, reject) => {
-    logger.info(`Rendering Reel style "${style.name}" -> ${path.basename(req.outputPath)}`);
+  const promise = new Promise<RenderReelStyleResult>((resolve, reject) => {
+    logger.info(`Rendering Reel style "${style.name}" -> ${path.basename(resolvedOut)}`);
     proc = spawn(ffmpegBin, args);
     let stderr = '';
     let stdoutBuf = '';
@@ -527,7 +667,7 @@ export function startReelStyleRender(
         if (m && totalDuration > 0) {
           const outSec = Number(m[1]) / 1_000_000;
           const pct = Math.max(0, Math.min(99, Math.round((outSec / totalDuration) * 100)));
-          onProgress(pct);
+          onProgress({ percent: pct, stage: `Rendering ${style.shortLabel}...` });
         }
       }
     });
@@ -546,8 +686,14 @@ export function startReelStyleRender(
         reject(new Error(`Reel render failed (code ${code}): ${stderr.slice(-400).trim()}`));
         return;
       }
-      onProgress(100);
-      resolve({ outputPath: path.resolve(req.outputPath), styleName: style.name });
+      onProgress({ percent: 100, stage: 'Complete' });
+      resolve({
+        outputPath: resolvedOut,
+        styleId: style.id,
+        styleName: style.name,
+        usedWhisper: false,
+        usedBgm: style.hasBgmAsset,
+      });
     });
   });
 

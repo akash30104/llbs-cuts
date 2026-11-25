@@ -449,10 +449,10 @@ export function registerIpcHandlers(
     if (activeReelRender) {
       throw new Error('A reel style render is already in progress.');
     }
-    const ctrl = startReelStyleRender(req, (percent) => {
+    const ctrl = startReelStyleRender(req, (progress) => {
       const win = getWindow();
       if (win && !win.isDestroyed()) {
-        win.webContents.send('skills:render-progress', { percent });
+        win.webContents.send('skills:render-progress', progress);
       }
     });
     activeReelRender = ctrl;

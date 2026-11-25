@@ -63,6 +63,7 @@ import type { AppSettings } from '../electron/settingsSchema';
 import type {
   ReelStyleInfo,
   RenderReelStyleRequest,
+  RenderReelStyleResult,
   SkillInfo,
   SkillsAndStylesPayload,
 } from '../electron/skillsAndRefs';
@@ -73,6 +74,7 @@ export type {
   AiChatResponse,
   ReelStyleInfo,
   RenderReelStyleRequest,
+  RenderReelStyleResult,
   SkillInfo,
   SkillsAndStylesPayload,
 };
@@ -118,9 +120,9 @@ export interface VideoEditorAPI {
   analyzeReference: (videoPath: string) => Promise<AnalyzedReference>;
   onAnalyzeProgress: (cb: (progress: { percent: number; stage: string }) => void) => () => void;
   getSkillsAndStyles: () => Promise<SkillsAndStylesPayload>;
-  renderReelStyle: (req: RenderReelStyleRequest) => Promise<{ outputPath: string; styleName: string }>;
+  renderReelStyle: (req: RenderReelStyleRequest) => Promise<RenderReelStyleResult>;
   cancelReelStyleRender: () => Promise<void>;
-  onReelStyleProgress: (cb: (progress: { percent: number }) => void) => () => void;
+  onReelStyleProgress: (cb: (progress: { percent: number; stage: string }) => void) => () => void;
   runAiChatTurn: (req: AiChatRequest) => Promise<AiChatResponse>;
   getSettings: () => Promise<{ settings: AppSettings; wasReset: boolean }>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>;

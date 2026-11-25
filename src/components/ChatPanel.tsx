@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { Preset } from '../presets/schema';
+import { editEngine } from '../editEngine';
 import { type ChatAction, parseChatCommand } from '../mcp/chatCommandEngine';
 import { handleMcpToolRequest } from '../mcp/executor';
 import { useEditorStore } from '../store/useEditorStore';
@@ -304,32 +305,42 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
             stepResults.push({ label: action.label, ok: false, detail: 'Open a video first' });
             addChatMessage({
               role: 'assistant',
-              text: 'Open a video first before rendering a Reel style.',
+              text: 'Open a raw video first, then click or chat any style reference.',
               status: 'error',
               steps: stepResults,
             });
             return;
           }
-          const base =
-            curProject.sourcePath.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || 'reel';
-          const outPath = await window.videoEditorAPI.saveVideoDialog(`${base}-${action.styleId}.mp4`);
-          if (!outPath) {
-            stepResults.push({ label: action.label, ok: false, detail: 'Cancelled' });
-            break;
-          }
-          useEditorStore.setState({ isRenderingStyle: true, styleRenderProgress: 0 });
+          useEditorStore.setState({
+            isRenderingStyle: true,
+            styleRenderProgress: 3,
+            styleRenderStage: `Analyzing video in ${action.styleName}...`,
+          });
           try {
             const res = await window.videoEditorAPI.renderReelStyle({
               styleId: action.styleId,
               project: curProject,
-              outputPath: outPath,
               title: action.title,
               includeBgm: true,
             });
+            await editEngine.loadVideo(res.outputPath);
             stepResults.push({ label: action.label, ok: true });
-            notes.push(`Rendered "${res.styleName}" -> ${res.outputPath}`);
+            const stats = [
+              res.usedWhisper ? `${res.wordCount ?? 0} Whisper words subtitled` : 'Visual cuts applied',
+              res.brollCount ? `${res.brollCount} B-roll cutaways` : null,
+              res.usedBgm ? '-14 LUFS + BGM' : '-14 LUFS audio',
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            notes.push(
+              `Full edit complete in ${res.styleName} (${stats}).\nLoaded preview: ${res.outputPath}`
+            );
           } finally {
-            useEditorStore.setState({ isRenderingStyle: false, styleRenderProgress: 0 });
+            useEditorStore.setState({
+              isRenderingStyle: false,
+              styleRenderProgress: 0,
+              styleRenderStage: '',
+            });
           }
           continue;
         }

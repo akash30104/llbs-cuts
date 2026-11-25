@@ -343,6 +343,7 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
   // Preview or apply or delete preset / pre-reference by name or @mention
   const wantsPreview = /\b(?:preview|plan|inspect|describe|show)\b/i.test(lower);
   const wantsDeletePreset = /\b(?:delete|remove)\b/i.test(lower) && !/\bclip\b/i.test(lower);
+  const wantsCutsOnly = /\b(?:cuts?\s*only|crop\s*only|trim\s*only|framing\s*only)\b/i.test(lower);
   const matchedPreset = matchPresetInText(trimmed, ctx.presets);
   if (matchedPreset) {
     if (wantsDeletePreset) {
@@ -359,6 +360,16 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
         tool: 'preview_preset',
         args: { preset_id: matchedPreset.id },
         label: `Preview "${matchedPreset.name}"`,
+      });
+    }
+    const matchedStyle = (ctx.reelStyles ?? []).find((s) => s.id === matchedPreset.id);
+    if (matchedStyle && !wantsCutsOnly) {
+      return single({
+        type: 'render_style',
+        styleId: matchedStyle.id,
+        styleName: matchedStyle.name,
+        title: extractTitleOption(trimmed),
+        label: `Analyze & Full Edit (${matchedStyle.name})`,
       });
     }
     return single({
@@ -569,6 +580,20 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
       ctx.presets.find((p) => !p.builtIn) ??
       ctx.presets.find((p) => p.id === 'ref-5-viral') ??
       ctx.presets[0];
+    const styles = ctx.reelStyles ?? [];
+    const targetStyle =
+      (preferred && styles.find((s) => s.id === preferred.id)) ??
+      styles.find((s) => s.id === 'ref-5-viral') ??
+      styles[0];
+    if (targetStyle) {
+      return single({
+        type: 'render_style',
+        styleId: targetStyle.id,
+        styleName: targetStyle.name,
+        title: extractTitleOption(trimmed),
+        label: `Analyze & Full Edit (${targetStyle.name})`,
+      });
+    }
     if (preferred) {
       return single({
         type: 'tool',

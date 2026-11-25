@@ -126,26 +126,42 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
 
   const handleRenderStyle = async (styleId: string) => {
     if (disabled || !project.sourcePath) return;
-    const base = project.sourcePath.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || 'reel';
-    const outPath = await window.videoEditorAPI.saveVideoDialog(`${base}-${styleId}.mp4`);
-    if (!outPath) return;
-    useEditorStore.setState({ isRenderingStyle: true, styleRenderProgress: 0 });
+    const styleObj = styleById.get(styleId);
+    useEditorStore.setState({
+      isRenderingStyle: true,
+      styleRenderProgress: 3,
+      styleRenderStage: `Analyzing raw video for ${styleObj?.shortLabel ?? styleId}...`,
+    });
     try {
       const res = await window.videoEditorAPI.renderReelStyle({
         styleId,
         project,
-        outputPath: outPath,
         title: renderTitle.trim() || undefined,
         includeBgm: true,
       });
-      setToast({ type: 'success', text: `Rendered "${res.styleName}" to ${res.outputPath}` });
+      await window.videoEditorAPI.touchPresetLastUsed(styleId);
+      await refreshPresets();
+      await editEngine.loadVideo(res.outputPath);
+      const summaryParts = [
+        res.usedWhisper ? `${res.wordCount ?? 0} words subtitled` : null,
+        res.brollCount ? `${res.brollCount} B-rolls` : null,
+        res.usedBgm ? '-14 LUFS + BGM' : null,
+      ].filter(Boolean);
+      setToast({
+        type: 'success',
+        text: `Full ${res.styleName} edit loaded (${summaryParts.join(' · ') || 'ready'}) -> ${res.outputPath}`,
+      });
     } catch (err) {
       setToast({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Reel render failed.',
+        text: err instanceof Error ? err.message : 'Full style edit failed.',
       });
     } finally {
-      useEditorStore.setState({ isRenderingStyle: false, styleRenderProgress: 0 });
+      useEditorStore.setState({
+        isRenderingStyle: false,
+        styleRenderProgress: 0,
+        styleRenderStage: '',
+      });
     }
   };
 
@@ -561,7 +577,12 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
               <div
                 key={preset.id}
                 data-edit-id={`preset-${preset.id}`}
-                onClick={() => setSelectedPresetId(preset.id)}
+                onClick={() => {
+                  setSelectedPresetId(preset.id);
+                  if (project.sourcePath && styleById.has(preset.id) && !disabled) {
+                    void handleRenderStyle(preset.id);
+                  }
+                }}
                 onMouseEnter={() => setHoveredId(preset.id)}
                 onMouseLeave={() => setHoveredId(null)}
                 className={`cursor-pointer overflow-hidden rounded-xl border transition ${
@@ -664,11 +685,11 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                             setSelectedPresetId(preset.id);
                             void handleRenderStyle(preset.id);
                           }}
-                          title="Render styled 9:16 MP4 using this Reel Editor reference"
+                          title="Analyze uploaded video with Whisper & render full Reel Editor edit"
                           className="flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <Sparkles className="h-3 w-3" />
-                          <span>Render</span>
+                          <span>Full Edit</span>
                         </button>
                       )}
                     </div>
@@ -781,7 +802,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                 onClick={() => void handleRenderStyle(selectedStyle.id)}
                 className="flex-1 rounded-lg border border-amber-500/40 bg-amber-500/20 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {`Render ${selectedStyle.shortLabel}`}
+                {`Full Edit (${selectedStyle.shortLabel})`}
               </button>
             )}
           </div>

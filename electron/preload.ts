@@ -137,9 +137,13 @@ const api = {
   getSkillsAndStyles: () => ipcRenderer.invoke('skills:load-all'),
   renderReelStyle: (req: unknown) => ipcRenderer.invoke('skills:render-style', req),
   cancelReelStyleRender: () => ipcRenderer.invoke('skills:render-cancel'),
-  onReelStyleProgress: (cb: (progress: { percent: number }) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, progress: { percent: number }) =>
-      cb(progress);
+  onReelStyleProgress: (
+    cb: (progress: { percent: number; stage: string }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      progress: { percent: number; stage: string }
+    ) => cb(progress);
     ipcRenderer.on('skills:render-progress', listener);
     return () => ipcRenderer.removeListener('skills:render-progress', listener);
   },

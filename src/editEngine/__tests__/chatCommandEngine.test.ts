@@ -219,6 +219,20 @@ describe('chatCommandEngine', () => {
     if (inspectSkillRes.kind === 'reply') {
       expect(inspectSkillRes.text).toContain('# Ref 5 Rules');
     }
+
+    const fullAutoFromReel = parseChatCommand('edit any one reel in this video', skillCtx);
+    expect(fullAutoFromReel).toEqual({
+      kind: 'actions',
+      actions: [
+        {
+          type: 'render_style',
+          styleId: 'ref-11-banner',
+          styleName: 'Ref 11 — Orange Banner Word',
+          title: undefined,
+          label: 'Analyze & Full Edit (Ref 11 — Orange Banner Word)',
+        },
+      ],
+    });
   });
 
   it('handles free-form reel edit requests, relative trims, and split counts offline', () => {

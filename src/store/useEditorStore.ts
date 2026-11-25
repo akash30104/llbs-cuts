@@ -83,6 +83,7 @@ export interface EditorStoreState {
   reelStyles: ReelStyleInfo[];
   isRenderingStyle: boolean;
   styleRenderProgress: number;
+  styleRenderStage: string;
 
   // Phase 4: Settings & Reliability
   settings: AppSettings;
@@ -152,6 +153,7 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   reelStyles: [],
   isRenderingStyle: false,
   styleRenderProgress: 0,
+  styleRenderStage: '',
 
   settings: createDefaultSettings(),
   videoWarnings: [],

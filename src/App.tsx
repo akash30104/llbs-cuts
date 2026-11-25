@@ -23,6 +23,7 @@ export default function App() {
   const isExporting = useEditorStore((s) => s.isExporting);
   const isRenderingStyle = useEditorStore((s) => s.isRenderingStyle);
   const styleRenderProgress = useEditorStore((s) => s.styleRenderProgress);
+  const styleRenderStage = useEditorStore((s) => s.styleRenderStage);
   const aiActionRunning = useEditorStore((s) => s.aiActionRunning);
   const exportProgress = useEditorStore((s) => s.exportProgress);
   const theme = useEditorStore((s) => s.settings.theme);
@@ -104,7 +105,7 @@ export default function App() {
         .catch(() => {});
     }
     const unsubStyleProg = window.videoEditorAPI?.onReelStyleProgress?.((p) => {
-      useEditorStore.setState({ styleRenderProgress: p.percent });
+      useEditorStore.setState({ styleRenderProgress: p.percent, styleRenderStage: p.stage });
     });
     return () => unsubStyleProg?.();
   }, []);
@@ -397,8 +398,8 @@ export default function App() {
           data-edit-id="style-render-progress-banner"
           className="flex items-center gap-4 border-b border-amber-500/30 bg-amber-950/40 px-4 py-2"
         >
-          <span className="text-xs font-medium text-amber-200">
-            Rendering Reel Style… {styleRenderProgress}%
+          <span className="truncate text-xs font-medium text-amber-200">
+            {styleRenderStage || 'Analyzing & editing Reel…'} ({styleRenderProgress}%)
           </span>
           <div className="h-2 flex-1 overflow-hidden rounded-full bg-zinc-800">
             <div
