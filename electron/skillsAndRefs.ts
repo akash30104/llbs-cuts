@@ -820,23 +820,6 @@ export function startReelStyleRender(
           env: {
             ...process.env,
             LLBS_VENDOR_REPOS_DIR: vendorReposDir,
-            PYTHONPATH: [
-              reelDir,
-              path.join(vendorReposDir, 'reel-editor'),
-              path.join(vendorReposDir, 'demucs'),
-              path.join(vendorReposDir, 'whisper'),
-              path.join(vendorReposDir, 'IndicTrans2'),
-              path.join(vendorReposDir, 'INDIC-LANGUAGE-SUITE'),
-              path.join(vendorReposDir, 'pyannote-audio'),
-              path.join(vendorReposDir, 'tamil-nlp-catalog', 'src'),
-              path.join(vendorReposDir, 'tamil-nlp-catalog'),
-              path.join(vendorReposDir, 'video-editor-skill'),
-              path.join(vendorReposDir, 'video-Kit', 'scripts'),
-              path.join(vendorReposDir, 'color-correct', 'scripts'),
-              process.env.PYTHONPATH ?? '',
-            ]
-              .filter((p) => Boolean(p) && fs.existsSync(p))
-              .join(path.delimiter),
             PATH: `${path.dirname(ffmpegBin)}${path.delimiter}${process.env.PATH ?? ''}`,
           },
         }

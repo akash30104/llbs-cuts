@@ -366,6 +366,14 @@ def detect_silences(ffmpeg_bin: str, video_path: str, duration: float) -> List[T
     return silences
 
 
+def _clean_whisper_token(tok: str) -> str:
+    # Remove stray non-ASCII/non-Tamil Whisper hallucinations (e.g. CJK chars from code-switched audio)
+    cleaned = re.sub(r"[^\x20-\x7E\u0B80-\u0BFF]+", "", tok)
+    # Collapse Whisper repetition loops like HAPEHAPEHAPE -> HAPE
+    cleaned = re.sub(r"([A-Za-z\u0B80-\u0BFF]{3,}?)\1{2,}", r"\1", cleaned)
+    return cleaned.strip()
+
+
 def transcribe_with_whisper(wav_path: str, model_name: str = "base") -> Dict[str, Any]:
     import whisper  # type: ignore
 
@@ -376,8 +384,19 @@ def transcribe_with_whisper(wav_path: str, model_name: str = "base") -> Dict[str
         fp16=False,
         condition_on_previous_text=False,
         no_speech_threshold=0.8,
+        compression_ratio_threshold=2.2,
     )
     segs = result.get("segments") or []
+    for s in segs:
+        s["text"] = " ".join(filter(None, (_clean_whisper_token(t) for t in str(s.get("text", "")).split())))
+        cleaned_words = []
+        for w in s.get("words") or []:
+            cw = _clean_whisper_token(str(w.get("word", "")))
+            if cw:
+                w["word"] = cw
+                cleaned_words.append(w)
+        s["words"] = cleaned_words
+
     full_txt = " ".join(str(s.get("text", "")) for s in segs)
     has_indic = bool(re.search(r"[\u0900-\u0DFF]", full_txt))
     # If Whisper emitted Tamil/Indic script, get an English translation pass for accurate semantic B-roll matching
@@ -390,16 +409,17 @@ def transcribe_with_whisper(wav_path: str, model_name: str = "base") -> Dict[str
                 fp16=False,
                 condition_on_previous_text=False,
                 no_speech_threshold=0.8,
+                compression_ratio_threshold=2.2,
             )
             en_segs = tr_en.get("segments") or []
             for s in segs:
                 s0, s1 = float(s.get("start", 0)), float(s.get("end", 0))
                 en_parts = [
-                    str(es.get("text", "")).strip()
+                    _clean_whisper_token(str(es.get("text", "")))
                     for es in en_segs
                     if float(es.get("end", 0)) > s0 and float(es.get("start", 0)) < s1
                 ]
-                s["en_text"] = " ".join(en_parts).strip()
+                s["en_text"] = " ".join(p for p in en_parts if p).strip()
         except Exception:
             pass
     return result
@@ -620,10 +640,17 @@ def derive_hook_title(hook_text: str, fallback: str) -> str:
     clean = re.sub(r"\s+", " ", hook_text).strip()
     if not clean:
         return fallback
-    words = clean.split(" ")
-    snippet = " ".join(words[:5]).strip(",.;:")
-    if len(snippet) > 30:
-        snippet = snippet[:27].rstrip() + "..."
+    words = [w for w in clean.split(" ") if w]
+    chosen = words[:5]
+    # Avoid leaving a dangling article/preposition like "We have to do a"
+    dangling = {"a", "an", "the", "to", "of", "in", "on", "for", "and", "or", "is", "are", "with"}
+    while len(chosen) < min(len(words), 7) and chosen and chosen[-1].lower().strip(",.;:") in dangling:
+        chosen.append(words[len(chosen)])
+    while len(chosen) > 2 and chosen[-1].lower().strip(",.;:") in dangling:
+        chosen.pop()
+    snippet = " ".join(chosen).strip(",.;:")
+    if len(snippet) > 34:
+        snippet = " ".join(chosen[:4]).strip(",.;:")
     return snippet or fallback
 
 
@@ -1370,7 +1397,7 @@ def render_single_reel(
     for idx, seg in enumerate(ordered_segs):
         use_punch = style_id in ("ref-5-viral", "ref-11-banner", "ref-header-banner") and (idx % 2 == 0) and not crop_chain
         zoom_val = 1.15 if use_punch else 1.0
-        bw_beat = ",hue=s=0" if (style_id == "ref-5-viral" and idx == 1 and len(ordered_segs) >= 3) else ""
+        bw_beat = ",hue=s=0:enable='lt(t,3.5)'" if (style_id == "ref-5-viral" and idx == 1 and len(ordered_segs) >= 3) else ""
 
         if is_dual_split:
             if two_speakers:
@@ -1444,22 +1471,17 @@ def render_single_reel(
         ts = slot["timeline_start"]
         te = slot["timeline_end"]
         bd = slot["dur"]
-        if transitions_on:
-            fade_out_b = max(0.2, bd - 0.18)
-            filter_parts.append(
-                f"[{in_idx}:v]trim=0:{bd:.3f},setpts=PTS-STARTPTS,fps=30,{broll_v_fmt},format=yuva420p,"
-                f"fade=t=in:st=0:d=0.18:alpha=1,fade=t=out:st={fade_out_b:.3f}:d=0.18:alpha=1,"
-                f"setpts=PTS+{ts:.3f}/TB[vb{b_idx}]"
-            )
-            x_expr = f"if(lt(t-{ts:.3f}\\,0.20)\\,round((1-(t-{ts:.3f})/0.20)*160)\\,0)" if (b_idx % 2 == 1) else "0"
+        # Keep B-roll 100% opaque (yuv420p) so it never ghosts over the speaker/wall
+        filter_parts.append(
+            f"[{in_idx}:v]trim=0:{bd:.3f},setpts=PTS-STARTPTS+{ts:.3f}/TB,fps=30,{broll_v_fmt},format=yuv420p[vb{b_idx}]"
+        )
+        if transitions_on and (b_idx % 2 == 1):
+            x_expr = f"if(lt(t-{ts:.3f}\\,0.16)\\,round((1-(t-{ts:.3f})/0.16)*220)\\,0)"
         else:
-            filter_parts.append(
-                f"[{in_idx}:v]trim=0:{bd:.3f},setpts=PTS-STARTPTS+{ts:.3f}/TB,fps=30,{broll_v_fmt}[vb{b_idx}]"
-            )
             x_expr = "0"
         next_v = f"[vov{b_idx}]"
         filter_parts.append(
-            f"{cur_v}[vb{b_idx}]overlay=x='{x_expr}':y={broll_y}:enable='between(t,{ts:.3f},{te:.3f})'{next_v}"
+            f"{cur_v}[vb{b_idx}]overlay=x='{x_expr}':y={broll_y}:eof_action=pass:enable='between(t,{ts:.3f},{te:.3f})'{next_v}"
         )
         cur_v = next_v
 
@@ -1708,8 +1730,8 @@ def discover_windows_for_reels(
     import whisper  # type: ignore
 
     tiny_model = whisper.load_model("tiny")
-    num_samples = max(count * 3, 6)
-    scan_len = min(target_win, 55.0)
+    num_samples = max(count * 2 + 1, 5)
+    scan_len = min(target_win, 25.0)
     usable_span = max(scan_len, avail_dur - scan_len)
     scored_windows: List[Tuple[float, float, float]] = []
 
@@ -1787,18 +1809,12 @@ def main() -> int:
             vendor_dir = fallback_vd
     if vendor_dir and vendor_dir.exists():
         os.environ["LLBS_VENDOR_REPOS_DIR"] = str(vendor_dir)
+        # Only append pure library roots AFTER venv site-packages/stdlib so scripts like
+        # video-Kit/scripts/queue.py never shadow Python built-ins (e.g., queue.Queue).
         for sub in (
+            reel_dir,
             vendor_dir / "reel-editor",
-            vendor_dir / "demucs",
-            vendor_dir / "whisper",
-            vendor_dir / "IndicTrans2",
-            vendor_dir / "INDIC-LANGUAGE-SUITE",
-            vendor_dir / "pyannote-audio",
             vendor_dir / "tamil-nlp-catalog" / "src",
-            vendor_dir / "tamil-nlp-catalog",
-            vendor_dir / "video-editor-skill",
-            vendor_dir / "video-Kit" / "scripts",
-            vendor_dir / "color-correct" / "scripts",
         ):
             if sub.exists() and str(sub) not in sys.path:
                 sys.path.append(str(sub))
