@@ -11,7 +11,8 @@ body,
   user-select: none;
 }
 
-input {
+input,
+textarea {
   user-select: text;
 }
 

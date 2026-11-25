@@ -461,6 +461,11 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                       <h4 className="truncate text-xs font-semibold text-zinc-100">
                         {preset.name}
                       </h4>
+                      {preset.reference.videoPath && (
+                        <p className="mt-0.5 truncate font-mono text-[10px] text-emerald-300">
+                          Ref: {preset.reference.videoPath.split(/[\\/]/).pop()}
+                        </p>
+                      )}
                       {preset.description && (
                         <p className="mt-0.5 truncate text-[11px] text-zinc-400">
                           {preset.description}

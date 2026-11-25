@@ -6,7 +6,16 @@ import type { ProjectState } from '../vite-env';
 
 export type AspectRatioOption = 'free' | '9:16' | '1:1' | '4:5' | '16:9';
 export type CursorSpeed = 'slow' | 'normal' | 'fast' | 'instant';
-export type InspectorTab = 'edit' | 'presets';
+export type InspectorTab = 'edit' | 'presets' | 'chat';
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  timestamp: string;
+  status?: 'ok' | 'error' | 'info';
+  steps?: Array<{ label: string; ok: boolean; detail?: string }>;
+}
 
 export interface HistoryEntry {
   project: ProjectState;
@@ -81,6 +90,9 @@ export interface EditorStoreState {
   feedbackOpen: boolean;
   feedbackInitialMessage: string;
 
+  // In-app Chat state
+  chatMessages: ChatMessage[];
+
   setPlayhead: (time: number) => void;
   setIsPlaying: (playing: boolean) => void;
   setSelectedClipId: (id: string | null) => void;
@@ -97,6 +109,8 @@ export interface EditorStoreState {
   setSettingsOpen: (open: boolean) => void;
   openFeedback: (initialMessage?: string) => void;
   closeFeedback: () => void;
+  addChatMessage: (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
+  clearChatMessages: () => void;
 }
 
 export const useEditorStore = create<EditorStoreState>((set) => ({
@@ -139,6 +153,16 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   feedbackOpen: false,
   feedbackInitialMessage: '',
 
+  chatMessages: [
+    {
+      id: 'chat-welcome',
+      role: 'assistant',
+      text: 'Type an edit command (e.g. "trim 5s to 12s, crop 9:16") or click/type @ to apply any saved Pre-Reference by name.',
+      timestamp: '',
+      status: 'info',
+    },
+  ],
+
   setPlayhead: (time) => set({ playhead: time }),
   setIsPlaying: (playing) => set({ isPlaying: playing }),
   setSelectedClipId: (id) => set({ selectedClipId: id }),
@@ -156,4 +180,19 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   openFeedback: (initialMessage = '') =>
     set({ feedbackOpen: true, feedbackInitialMessage: initialMessage }),
   closeFeedback: () => set({ feedbackOpen: false, feedbackInitialMessage: '' }),
+  addChatMessage: (msg) =>
+    set((state) => ({
+      chatMessages: [
+        ...state.chatMessages,
+        {
+          ...msg,
+          id: `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ].slice(-100),
+    })),
+  clearChatMessages: () =>
+    set((state) => ({
+      chatMessages: state.chatMessages.slice(0, 1),
+    })),
 }));
