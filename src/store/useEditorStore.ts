@@ -10,6 +10,7 @@ import type {
   ProjectState,
   ReelStyleInfo,
   SkillInfo,
+  VendorRepoInfo,
 } from '../vite-env';
 
 export type AspectRatioOption = 'free' | '9:16' | '1:1' | '4:5' | '16:9';
@@ -100,6 +101,7 @@ export interface EditorStoreState {
   skills: SkillInfo[];
   reelStyles: ReelStyleInfo[];
   colorLuts: ColorLutInfo[];
+  vendorRepos: VendorRepoInfo[];
   isRenderingStyle: boolean;
   styleRenderProgress: number;
   styleRenderStage: string;
@@ -180,6 +182,7 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   skills: [],
   reelStyles: [],
   colorLuts: [],
+  vendorRepos: [],
   isRenderingStyle: false,
   styleRenderProgress: 0,
   styleRenderStage: '',

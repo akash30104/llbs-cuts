@@ -104,6 +104,7 @@ export default function App() {
             skills: res.skills,
             reelStyles: res.styles,
             colorLuts: res.luts ?? [],
+            vendorRepos: res.repos ?? [],
           });
         })
         .catch(() => {});

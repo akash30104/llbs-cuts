@@ -1,0 +1,44 @@
+# Environments
+.venv/
+env/
+venv/
+__pycache__/
+*.pyc
+
+# Heavy media assets and temporary renders
+*.mp4
+*.mov
+*.wav
+*.mkv
+*.m4a
+*.avi
+*.raw
+
+# Temporary frames, test images, QA renders
+*.png
+*.jpg
+*.jpeg
+referance_frames/
+
+# Cache and demucs output
+demucs_run_1/
+demucs_runs/
+.cache/
+EXPORT/
+RAW_VIDEOS/
+assets/brolls/
+assets/audio/*.wav
+
+# Temp text files
+*.txt
+*.log
+.DS_Store
+
+# Scratch Whisper dumps & test files
+check_raw_tamil.*
+clip_15_40.*
+test_audio_*
+raw_first60.json
+whisper_raw_0_45_ta.json
+my-video/
+tools/

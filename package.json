@@ -83,6 +83,11 @@
         "from": "reel-engine",
         "to": "reel-engine",
         "filter": ["**/*"]
+      },
+      {
+        "from": "vendor-repos",
+        "to": "vendor-repos",
+        "filter": ["**/*"]
       }
     ],
     "asarUnpack": [

@@ -1,0 +1,119 @@
+[
+  {
+    "id": "FFmpeg",
+    "name": "FFmpeg Source & Filters",
+    "url": "https://github.com/FFmpeg/FFmpeg",
+    "commit": "35ef294",
+    "category": "transitions-audio",
+    "purpose": "Complete upstream FFmpeg source reference for xfade transitions, audio mixing & curves",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "INDIC-LANGUAGE-SUITE",
+    "name": "Indic Language Suite",
+    "url": "https://github.com/SatadruNoob/INDIC-LANGUAGE-SUITE",
+    "commit": "70a8557",
+    "category": "indic-nlp",
+    "purpose": "Indic speech and language processing tools",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "IndicTrans2",
+    "name": "AI4Bharat IndicTrans2",
+    "url": "https://github.com/AI4Bharat/IndicTrans2",
+    "commit": "4f08e39",
+    "category": "indic-nlp",
+    "purpose": "Neural cross-lingual Tamil <-> English translation engine",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "color-correct",
+    "name": "Color Correct",
+    "url": "https://github.com/louisedesadeleer/color-correct",
+    "commit": "4c38e5c",
+    "category": "color",
+    "purpose": "Nine creator-matched .cube LUTs (Golden Hour, Oat Milk, Super 8, Honey, etc.) + skin check scripts",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "content-skills",
+    "name": "Vyral Content Skills",
+    "url": "https://github.com/vyralcontent/content-skills",
+    "commit": "349e495",
+    "category": "growth-hooks",
+    "purpose": "3-layer viral hook frameworks (Hooks, Reels, Shorts, TikTok, Captions, Ideas)",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "demucs",
+    "name": "Demucs (Meta Research)",
+    "url": "https://github.com/facebookresearch/demucs",
+    "commit": "e976d93",
+    "category": "audio-separation",
+    "purpose": "AI source separation to isolate clean speech vocals from music & background noise",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "openclaudia-skills",
+    "name": "OpenClaudia Skills (Podcast Edit)",
+    "url": "https://github.com/OpenClaudia/openclaudia-skills",
+    "commit": "03557e3",
+    "category": "audio-video",
+    "purpose": "Podcast filler-word removal (filler_removal.py), jump-cut & audio polish automation",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "pyannote-audio",
+    "name": "Pyannote Audio",
+    "url": "https://github.com/pyannote/pyannote-audio",
+    "commit": "c2b12c5",
+    "category": "diarization",
+    "purpose": "Speaker detection & conversational diarization toolkit",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "reel-editor",
+    "name": "Reel Editor (Core Engine)",
+    "url": "https://github.com/akash30104/reel-editor",
+    "commit": "2720857",
+    "category": "style-engine",
+    "purpose": "Master 9:16 reel pipelines, Ref3/Ref4/Ref5/Ref11 renderers, banners, subtitles & hook analyzer",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "tamil-nlp-catalog",
+    "name": "Tamil NLP Catalog",
+    "url": "https://github.com/narVidhai/tamil-nlp-catalog",
+    "commit": "bb2dde4",
+    "category": "indic-nlp",
+    "purpose": "Tamil & Tanglish emotional trigger lexicons and linguistic resources",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "video-Kit",
+    "name": "Video Kit",
+    "url": "https://github.com/antoniocostalopes/video-Kit",
+    "commit": "0073e6a",
+    "category": "video-editing",
+    "purpose": "Autonomous FFmpeg editing suite, 13 .cube LUTs, ASS subtitle templates, B-roll & diarization helpers",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "video-editor-skill",
+    "name": "Video Editor Skill",
+    "url": "https://github.com/genchebur90-debug/video-editor-skill",
+    "commit": "e7b2c0d",
+    "category": "video-editing",
+    "purpose": "Programmatic montage, subject tracking, EBU R128 loudness, rhythm cuts & pre-publish QC scripts",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "whisper",
+    "name": "OpenAI Whisper",
+    "url": "https://github.com/openai/whisper",
+    "commit": "8609812",
+    "category": "transcription",
+    "purpose": "Multilingual Tamil / Tanglish / English speech recognition with word timestamps & translation",
+    "readmeFile": "README.md"
+  }
+]

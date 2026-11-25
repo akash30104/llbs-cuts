@@ -7,6 +7,8 @@ import {
   copyReelToDestination,
   loadInstalledSkills,
   loadReelEditorStyles,
+  loadSkillsAndStyles,
+  loadVendorRepos,
   parseSkillMarkdown,
 } from '../../../electron/skillsAndRefs';
 
@@ -111,5 +113,29 @@ description: >-
     await expect(
       copyReelToDestination(path.join(tmpRoot, 'nonexistent.mp4'), dstFile)
     ).rejects.toThrow(/not found/i);
+  });
+
+  it('loads all 13 bundled GitHub repos and color LUTs from app directory', () => {
+    const repos = loadVendorRepos();
+    const ids = repos.map((r) => r.id);
+    expect(ids).toContain('reel-editor');
+    expect(ids).toContain('demucs');
+    expect(ids).toContain('whisper');
+    expect(ids).toContain('FFmpeg');
+    expect(ids).toContain('color-correct');
+    expect(ids).toContain('video-Kit');
+    expect(ids).toContain('video-editor-skill');
+    expect(ids).toContain('openclaudia-skills');
+    expect(ids).toContain('content-skills');
+    expect(ids).toContain('IndicTrans2');
+    expect(ids).toContain('INDIC-LANGUAGE-SUITE');
+    expect(ids).toContain('tamil-nlp-catalog');
+    expect(ids).toContain('pyannote-audio');
+    expect(repos.length).toBeGreaterThanOrEqual(13);
+
+    const payload = loadSkillsAndStyles();
+    expect(payload.repos).toHaveLength(repos.length);
+    expect(payload.luts.length).toBeGreaterThanOrEqual(9);
+    expect(payload.skills.length).toBeGreaterThanOrEqual(17);
   });
 });

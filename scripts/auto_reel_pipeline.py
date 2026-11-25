@@ -94,12 +94,29 @@ def load_indic_hook_engine(reel_dir: Path) -> Any:
         return None
 
 
-def resolve_lut_path(skills_dir: Optional[Path], lut_id: str) -> Optional[Path]:
-    if not skills_dir or not lut_id or lut_id == "none":
+def resolve_lut_path(skills_dir: Optional[Path], lut_id: str, vendor_dir: Optional[Path] = None) -> Optional[Path]:
+    if not lut_id or lut_id == "none":
         return None
     slug = lut_id.strip().lower().replace(" ", "-")
-    for tier in ("subtle", "full"):
-        cand = skills_dir / "color-correct" / "luts" / tier / f"{slug}.cube"
+    vdir = vendor_dir
+    if vdir is None:
+        env_v = os.environ.get("LLBS_VENDOR_REPOS_DIR", "").strip()
+        if env_v:
+            vdir = Path(env_v)
+    candidates: List[Path] = []
+    if skills_dir:
+        candidates.extend([
+            skills_dir / "color-correct" / "luts" / "subtle" / f"{slug}.cube",
+            skills_dir / "color-correct" / "luts" / "full" / f"{slug}.cube",
+            skills_dir / "video-kit" / "assets" / "luts" / f"{slug}.cube",
+        ])
+    if vdir and vdir.exists():
+        candidates.extend([
+            vdir / "color-correct" / "luts" / "subtle" / f"{slug}.cube",
+            vdir / "color-correct" / "luts" / "full" / f"{slug}.cube",
+            vdir / "video-Kit" / "assets" / "luts" / f"{slug}.cube",
+        ])
+    for cand in candidates:
         if cand.exists():
             return cand
     return None
@@ -1753,6 +1770,7 @@ def main() -> int:
     parser.add_argument("--transitions", default="on", choices=["on", "off"])
     parser.add_argument("--person-focus", default="auto", choices=["auto", "left", "right", "center"])
     parser.add_argument("--skills-dir", default="")
+    parser.add_argument("--vendor-dir", default="")
     parser.add_argument("--broll-dirs", default="[]")
     parser.add_argument("--lut", default="none")
     parser.add_argument("--clean-vocals", action="store_true")
@@ -1762,6 +1780,28 @@ def main() -> int:
     output_path = Path(args.output).resolve()
     reel_dir = Path(args.reel_dir).resolve()
     skills_dir = Path(args.skills_dir).resolve() if args.skills_dir else None
+    vendor_dir = Path(args.vendor_dir).resolve() if args.vendor_dir else None
+    if vendor_dir is None:
+        fallback_vd = reel_dir.parent / "vendor-repos"
+        if fallback_vd.exists():
+            vendor_dir = fallback_vd
+    if vendor_dir and vendor_dir.exists():
+        os.environ["LLBS_VENDOR_REPOS_DIR"] = str(vendor_dir)
+        for sub in (
+            vendor_dir / "reel-editor",
+            vendor_dir / "demucs",
+            vendor_dir / "whisper",
+            vendor_dir / "IndicTrans2",
+            vendor_dir / "INDIC-LANGUAGE-SUITE",
+            vendor_dir / "pyannote-audio",
+            vendor_dir / "tamil-nlp-catalog" / "src",
+            vendor_dir / "tamil-nlp-catalog",
+            vendor_dir / "video-editor-skill",
+            vendor_dir / "video-Kit" / "scripts",
+            vendor_dir / "color-correct" / "scripts",
+        ):
+            if sub.exists() and str(sub) not in sys.path:
+                sys.path.append(str(sub))
     broll_dir_list: List[Path] = []
     try:
         for bd in json.loads(args.broll_dirs or "[]"):

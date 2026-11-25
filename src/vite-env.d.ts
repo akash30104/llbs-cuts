@@ -69,6 +69,7 @@ import type {
   RenderReelStyleResult,
   SkillInfo,
   SkillsAndStylesPayload,
+  VendorRepoInfo,
 } from '../electron/skillsAndRefs';
 import type { Preset, PresetLoadResult } from './presets/schema';
 
@@ -82,6 +83,7 @@ export type {
   RenderReelStyleResult,
   SkillInfo,
   SkillsAndStylesPayload,
+  VendorRepoInfo,
 };
 
 export interface AnalyzedReference {

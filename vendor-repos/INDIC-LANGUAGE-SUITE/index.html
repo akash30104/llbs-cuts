@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Indic Speech &amp; Text-to-Speech Demo</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-border: #334155;
+    --accent: #f97316;
+    --accent-dim: #7c2d12;
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+    --live: #22c55e;
+    --danger: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .card {
+    width: 100%;
+    max-width: 680px;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 16px;
+    padding: 28px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+  }
+  h1 {
+    font-size: 1.35rem;
+    margin: 0 0 4px;
+  }
+  .subtitle {
+    color: var(--text-dim);
+    font-size: 0.9rem;
+    margin: 0 0 20px;
+  }
+  .tabs {
+    display: flex;
+    gap: 6px;
+    background: #0f172a;
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 4px;
+    margin-bottom: 22px;
+  }
+  .tab-btn {
+    flex: 1;
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 0.9rem;
+    font-weight: 600;
+    padding: 10px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .tab-btn.active {
+    background: var(--accent);
+    color: #1a0e00;
+  }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .lang-pair {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .lang-field {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .lang-field label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
+  }
+  .arrow {
+    color: var(--accent);
+    font-size: 1.2rem;
+    padding-bottom: 9px;
+  }
+  .controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  select, textarea {
+    background: #0f172a;
+    color: var(--text);
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 0.95rem;
+    font-family: inherit;
+    width: 100%;
+  }
+  textarea {
+    min-height: 120px;
+    resize: vertical;
+    font-size: 1.1rem;
+    line-height: 1.6;
+    margin-bottom: 14px;
+  }
+  button.primary-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--accent);
+    color: #1a0e00;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+  }
+  button.primary-btn:hover { background: #fb923c; }
+  button.primary-btn:active { transform: scale(0.97); }
+  button.primary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.primary-btn.recording,
+  button.primary-btn.speaking {
+    background: var(--danger);
+    color: white;
+    animation: pulse 1.4s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(239,68,68,0.5); }
+    70% { box-shadow: 0 0 0 12px rgba(239,68,68,0); }
+    100% { box-shadow: 0 0 0 0 rgba(239,68,68,0); }
+  }
+  .status {
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    margin-bottom: 12px;
+    min-height: 18px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-dim);
+  }
+  .status.live .dot {
+    background: var(--live);
+    box-shadow: 0 0 6px var(--live);
+    animation: blink 1s infinite;
+  }
+  @keyframes blink { 50% { opacity: 0.3; } }
+  .status.busy .dot {
+    background: var(--accent);
+    box-shadow: 0 0 6px var(--accent);
+    animation: blink 1s infinite;
+  }
+  .transcript-box {
+    background: #0f172a;
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 18px;
+    min-height: 140px;
+    font-size: 1.3rem;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .final { color: var(--text); }
+  .placeholder { color: var(--text-dim); font-size: 0.95rem; font-style: normal; }
+  .original-box {
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    margin-top: 8px;
+    line-height: 1.5;
+    min-height: 14px;
+  }
+  .original-box .label {
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-size: 0.68rem;
+    margin-right: 6px;
+  }
+  .footer-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 14px;
+    gap: 12px;
+  }
+  .clear-btn {
+    background: none;
+    border: 1px solid var(--panel-border);
+    color: var(--text-dim);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .clear-btn:hover { color: var(--text); border-color: var(--text-dim); }
+  .hint {
+    font-size: 0.78rem;
+    color: var(--text-dim);
+  }
+  .warning {
+    background: #451a03;
+    border: 1px solid #92400e;
+    color: #fdba74;
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 0.85rem;
+    margin-bottom: 18px;
+    display: none;
+  }
+  .preview-note {
+    font-size: 0.85rem;
+    color: var(--accent);
+    margin-bottom: 14px;
+    min-height: 16px;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>🇮🇳 Indic Speech Demo</h1>
+    <p class="subtitle">Fully offline speech-to-text and text-to-speech across four Indic languages, with cross-language translation — powered entirely by local AI4Bharat models.</p>
+
+    <div class="tabs">
+      <button class="tab-btn active" id="tabStt" data-panel="panelStt">🎙️ Speech to Text</button>
+      <button class="tab-btn" id="tabTts" data-panel="panelTts">🔊 Text to Speech</button>
+    </div>
+
+    <div id="warning" class="warning"></div>
+
+    <!-- Speech to Text panel -->
+    <div class="panel active" id="panelStt">
+      <div class="lang-pair">
+        <div class="lang-field">
+          <label for="sttSourceLang">Speak in</label>
+          <select id="sttSourceLang"></select>
+        </div>
+        <div class="arrow">→</div>
+        <div class="lang-field">
+          <label for="sttTargetLang">Text in</label>
+          <select id="sttTargetLang"></select>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="primary-btn" id="micBtn" aria-label="Start recording">
+          <span id="micIcon">🎤</span>
+          <span id="micLabel">Start Recording</span>
+        </button>
+      </div>
+
+      <div id="sttStatus" class="status"><span class="dot"></span><span id="sttStatusText">Idle</span></div>
+
+      <div class="transcript-box" id="transcriptBox">
+        <span class="placeholder" id="placeholder">Record a short sentence, then click Stop — the transcript (and translation, if languages differ) will appear here.</span>
+      </div>
+      <div class="original-box" id="originalBox"></div>
+
+      <div class="footer-row">
+        <span class="hint">Recognition via AI4Bharat IndicConformer; translated with IndicTrans2 when languages differ. Runs locally, offline.</span>
+        <button class="clear-btn" id="clearBtn">Clear</button>
+      </div>
+    </div>
+
+    <!-- Text to Speech panel -->
+    <div class="panel" id="panelTts">
+      <div class="lang-pair">
+        <div class="lang-field">
+          <label for="ttsInputLang">Text language</label>
+          <select id="ttsInputLang"></select>
+        </div>
+        <div class="arrow">→</div>
+        <div class="lang-field">
+          <label for="ttsOutputLang">Speak in</label>
+          <select id="ttsOutputLang"></select>
+        </div>
+      </div>
+
+      <textarea id="ttsText" placeholder="Type or paste text here…"></textarea>
+
+      <div class="preview-note" id="previewNote"></div>
+
+      <div class="controls">
+        <button class="primary-btn" id="speakBtn" aria-label="Speak text">
+          <span id="speakIcon">🔊</span>
+          <span id="speakLabel">Speak</span>
+        </button>
+      </div>
+
+      <div id="ttsStatus" class="status"><span class="dot"></span><span id="ttsStatusText">Idle</span></div>
+      <audio id="ttsAudio" style="display:none"></audio>
+
+      <div class="footer-row">
+        <span class="hint">Synthesis via AI4Bharat Indic Parler-TTS; translated with IndicTrans2 when languages differ. CPU-only, so generation can take up to a minute.</span>
+        <button class="clear-btn" id="ttsClearBtn">Clear</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  const LANGUAGES = [
+    { code: 'hi', label: 'Hindi (हिन्दी)' },
+    { code: 'bn', label: 'Bengali (বাংলা)' },
+    { code: 'ta', label: 'Tamil (தமிழ்)' },
+    { code: 'or', label: 'Odia (ଓଡ଼ିଆ)' },
+  ];
+
+  function langByCode(code) {
+    return LANGUAGES.find(l => l.code === code);
+  }
+
+  function populateLangSelect(selectEl, defaultCode) {
+    selectEl.innerHTML = LANGUAGES.map(l => '<option value="' + l.code + '">' + l.label + '</option>').join('');
+    selectEl.value = defaultCode;
+  }
+
+  async function apiTranslate(text, sourceCode, targetCode) {
+    if (!text.trim() || sourceCode === targetCode) return text;
+    const res = await fetch('/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, source: sourceCode, target: targetCode }),
+    });
+    if (!res.ok) throw new Error('Translation request failed: ' + res.status);
+    const data = await res.json();
+    return data.translated;
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  /* ---------- Tab switching ---------- */
+  const tabButtons = document.querySelectorAll('.tab-btn');
+  tabButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      tabButtons.forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.panel).classList.add('active');
+      const audio = document.getElementById('ttsAudio');
+      audio.pause();
+    });
+  });
+
+  const warning = document.getElementById('warning');
+  const isSecureContext = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+
+  /* ---------- WAV encoding helper ---------- */
+  function encodeWav(samples, sampleRate) {
+    const buffer = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(buffer);
+    function writeString(offset, str) {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    }
+    writeString(0, 'RIFF');
+    view.setUint32(4, 36 + samples.length * 2, true);
+    writeString(8, 'WAVE');
+    writeString(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeString(36, 'data');
+    view.setUint32(40, samples.length * 2, true);
+    let offset = 44;
+    for (let i = 0; i < samples.length; i++, offset += 2) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return new Blob([view], { type: 'audio/wav' });
+  }
+
+  /* ---------- Mic recorder (raw PCM -> WAV) ---------- */
+  function createRecorder() {
+    let audioCtx, stream, source, processor, gainNode, buffers, sampleRate;
+    return {
+      async start() {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        sampleRate = audioCtx.sampleRate;
+        source = audioCtx.createMediaStreamSource(stream);
+        processor = audioCtx.createScriptProcessor(4096, 1, 1);
+        gainNode = audioCtx.createGain();
+        gainNode.gain.value = 0;
+        buffers = [];
+        processor.onaudioprocess = (e) => {
+          buffers.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+        };
+        source.connect(processor);
+        processor.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+      },
+      stop() {
+        processor.disconnect();
+        source.disconnect();
+        gainNode.disconnect();
+        stream.getTracks().forEach(t => t.stop());
+        const total = buffers.reduce((sum, b) => sum + b.length, 0);
+        const merged = new Float32Array(total);
+        let offset = 0;
+        for (const b of buffers) {
+          merged.set(b, offset);
+          offset += b.length;
+        }
+        const rate = sampleRate;
+        audioCtx.close();
+        return encodeWav(merged, rate);
+      },
+    };
+  }
+
+  /* ---------- Speech to Text ---------- */
+  (function initStt() {
+    const micBtn = document.getElementById('micBtn');
+    const micLabel = document.getElementById('micLabel');
+    const micIcon = document.getElementById('micIcon');
+    const sourceSelect = document.getElementById('sttSourceLang');
+    const targetSelect = document.getElementById('sttTargetLang');
+    const statusEl = document.getElementById('sttStatus');
+    const statusText = document.getElementById('sttStatusText');
+    const transcriptBox = document.getElementById('transcriptBox');
+    const originalBox = document.getElementById('originalBox');
+    const clearBtn = document.getElementById('clearBtn');
+
+    populateLangSelect(sourceSelect, 'hi');
+    populateLangSelect(targetSelect, 'or');
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      warning.style.display = 'block';
+      warning.textContent = 'This browser does not support microphone capture. Please use a recent version of Chrome or Edge.';
+      micBtn.disabled = true;
+      return;
+    }
+    if (!isSecureContext) {
+      warning.style.display = 'block';
+      warning.textContent = 'Microphone access requires a secure context (localhost is fine, but plain file:// is not).';
+    }
+
+    let recorder = null;
+    let recording = false;
+    let lastOriginal = '';
+
+    function setIdle() {
+      recording = false;
+      micBtn.classList.remove('recording');
+      micBtn.disabled = false;
+      micIcon.textContent = '🎤';
+      micLabel.textContent = 'Start Recording';
+      statusEl.classList.remove('live', 'busy');
+      statusText.textContent = 'Idle';
+    }
+
+    function renderResult(text) {
+      if (!text) {
+        transcriptBox.innerHTML = '<span class="placeholder" id="placeholder">Record a short sentence, then click Stop — the transcript (and translation, if languages differ) will appear here.</span>';
+      } else {
+        transcriptBox.innerHTML = '<span class="final">' + escapeHtml(text) + '</span>';
+      }
+      if (sourceSelect.value !== targetSelect.value && lastOriginal) {
+        originalBox.innerHTML = '<span class="label">Heard (' + langByCode(sourceSelect.value).label + ')</span>' + escapeHtml(lastOriginal);
+      } else {
+        originalBox.innerHTML = '';
+      }
+    }
+
+    micBtn.addEventListener('click', async () => {
+      if (recording) {
+        micBtn.disabled = true;
+        statusEl.classList.remove('live');
+        statusEl.classList.add('busy');
+        statusText.textContent = 'Transcribing…';
+        micIcon.textContent = '🎤';
+        micLabel.textContent = 'Start Recording';
+
+        const wavBlob = recorder.stop();
+        recording = false;
+
+        try {
+          const form = new FormData();
+          form.append('audio', wavBlob, 'speech.wav');
+          form.append('lang', sourceSelect.value);
+          const res = await fetch('/api/transcribe', { method: 'POST', body: form });
+          if (!res.ok) throw new Error('Transcription failed: ' + res.status);
+          const data = await res.json();
+          lastOriginal = data.text || '';
+
+          let finalText = lastOriginal;
+          if (sourceSelect.value !== targetSelect.value && lastOriginal) {
+            statusText.textContent = 'Translating…';
+            finalText = await apiTranslate(lastOriginal, sourceSelect.value, targetSelect.value);
+          }
+          renderResult(finalText);
+        } catch (e) {
+          statusText.textContent = 'Error: ' + e.message;
+        } finally {
+          setIdle();
+        }
+        return;
+      }
+
+      try {
+        recorder = createRecorder();
+        await recorder.start();
+        recording = true;
+        micBtn.classList.add('recording');
+        micIcon.textContent = '⏹️';
+        micLabel.textContent = 'Stop && Transcribe';
+        statusEl.classList.add('live');
+        statusText.textContent = 'Recording… speak now';
+      } catch (e) {
+        statusText.textContent = 'Microphone error: ' + e.message;
+        if (e.name === 'NotAllowedError') {
+          warning.style.display = 'block';
+          warning.textContent = 'Microphone access was blocked. Allow microphone permission for this page and try again.';
+        }
+      }
+    });
+
+    [sourceSelect, targetSelect].forEach(sel => sel.addEventListener('change', () => renderResult(document.querySelector('#transcriptBox .final') ? document.querySelector('#transcriptBox .final').textContent : '')));
+
+    clearBtn.addEventListener('click', () => {
+      lastOriginal = '';
+      renderResult('');
+    });
+  })();
+
+  /* ---------- Text to Speech ---------- */
+  (function initTts() {
+    const speakBtn = document.getElementById('speakBtn');
+    const speakIcon = document.getElementById('speakIcon');
+    const speakLabel = document.getElementById('speakLabel');
+    const inputSelect = document.getElementById('ttsInputLang');
+    const outputSelect = document.getElementById('ttsOutputLang');
+    const textArea = document.getElementById('ttsText');
+    const statusEl = document.getElementById('ttsStatus');
+    const statusText = document.getElementById('ttsStatusText');
+    const previewNote = document.getElementById('previewNote');
+    const ttsClearBtn = document.getElementById('ttsClearBtn');
+    const audioEl = document.getElementById('ttsAudio');
+
+    populateLangSelect(inputSelect, 'hi');
+    populateLangSelect(outputSelect, 'or');
+
+    [inputSelect, outputSelect].forEach(sel => sel.addEventListener('change', () => {
+      previewNote.textContent = '';
+    }));
+
+    function setState(label, busy) {
+      statusText.textContent = label;
+      statusEl.classList.toggle('busy', !!busy);
+      speakBtn.disabled = !!busy;
+    }
+
+    audioEl.addEventListener('play', () => {
+      speakBtn.classList.add('speaking');
+      speakIcon.textContent = '⏹️';
+      speakLabel.textContent = 'Stop';
+      statusEl.classList.add('live');
+      statusText.textContent = 'Speaking…';
+    });
+    audioEl.addEventListener('pause', () => {
+      speakBtn.classList.remove('speaking');
+      speakIcon.textContent = '🔊';
+      speakLabel.textContent = 'Speak';
+      statusEl.classList.remove('live');
+      statusText.textContent = 'Idle';
+    });
+
+    speakBtn.addEventListener('click', async () => {
+      if (!audioEl.paused) {
+        audioEl.pause();
+        audioEl.currentTime = 0;
+        return;
+      }
+      const text = textArea.value.trim();
+      if (!text) {
+        statusText.textContent = 'Type some text first';
+        return;
+      }
+      const inputCode = inputSelect.value;
+      const outputCode = outputSelect.value;
+      let spokenText = text;
+
+      try {
+        if (inputCode !== outputCode) {
+          setState('Translating…', true);
+          spokenText = await apiTranslate(text, inputCode, outputCode);
+          previewNote.textContent = '▸ ' + spokenText;
+        } else {
+          previewNote.textContent = '';
+        }
+
+        setState('Generating speech… this can take up to a minute on this machine', true);
+        const res = await fetch('/api/speak', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: spokenText, lang: outputCode }),
+        });
+        if (!res.ok) throw new Error('Speech generation failed: ' + res.status);
+        const blob = await res.blob();
+        audioEl.src = URL.createObjectURL(blob);
+        setState('Idle', false);
+        await audioEl.play();
+      } catch (e) {
+        setState('Error: ' + e.message, false);
+      }
+    });
+
+    ttsClearBtn.addEventListener('click', () => {
+      audioEl.pause();
+      textArea.value = '';
+      previewNote.textContent = '';
+    });
+  })();
+})();
+</script>
+</body>
+</html>

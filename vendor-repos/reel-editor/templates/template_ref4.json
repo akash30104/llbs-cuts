@@ -1,0 +1,126 @@
+{
+  "template_id": "template_ref4",
+  "name": "Reference 4 - Split-Screen Kinetic Highlight Banner Short",
+  "version": "1.2.0",
+  "status": "LOCKED_MASTER_STANDARD",
+  "locked": true,
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "background_color": "#000000"
+  },
+  "framing_and_broll": {
+    "layout": "vertical_split_screen_50_50",
+    "framing_style": "cinematic_medium_close_up",
+    "host_camera": {
+      "speaker": "woman_host",
+      "placement": "top_half",
+      "x": 0,
+      "y": 0,
+      "width": 1080,
+      "height": 960,
+      "crop_x": 2094,
+      "crop_y": 680,
+      "crop_w": 1012,
+      "crop_h": 900
+    },
+    "guest_camera": {
+      "speaker": "man_guest",
+      "placement": "bottom_half",
+      "x": 0,
+      "y": 960,
+      "width": 1080,
+      "height": 960,
+      "crop_x": 494,
+      "crop_y": 830,
+      "crop_w": 1012,
+      "crop_h": 900
+    },
+    "center_seam_line": {
+      "enabled": true,
+      "y": 960,
+      "height_px": 2,
+      "color": "#000000"
+    },
+    "motion": "static_framing_only",
+    "broll_cutaways": {
+      "enabled": true,
+      "pacing_interval_seconds": "every 3 to 6 seconds",
+      "canvas": "pure_black_9_16_letterbox",
+      "broll_aspect_ratio": "16:9",
+      "broll_width": 1080,
+      "broll_height": 608,
+      "broll_y_offset": 656
+    }
+  },
+  "color_grade": {
+    "style": "warm_natural_studio_grade",
+    "contrast": 1.08,
+    "saturation": 0.92,
+    "brightness": -0.01,
+    "colorbalance": "rs=0.03:gs=0.01:bs=-0.03",
+    "ffmpeg_eq_filter": "eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03"
+  },
+  "subtitle_banner": {
+    "trigger_mode": "key_hooks_dates_percentages_and_takeaways_only",
+    "subtitle_every_word": false,
+    "position": "center_seam_horizontal_strip",
+    "strip_y_center": 960,
+    "strip_y_top": 780,
+    "strip_y_bottom": 1140,
+    "strip_height": 360,
+    "strip_fill": "rgba(10, 10, 10, 0.88)",
+    "strip_borders": {
+      "top_line_color": "rgba(255, 255, 255, 1.0)",
+      "bottom_line_color": "rgba(255, 255, 255, 1.0)",
+      "line_width_px": 3
+    },
+    "typography": {
+      "supporting_text": {
+        "font_family": "Arial Bold Italic",
+        "font_size": 56,
+        "color": "#FFFFFF",
+        "y": 815
+      },
+      "focal_keyword": {
+        "font_family": "Tamil Sangam MN",
+        "font_size": 115,
+        "color": "#FFD700",
+        "stroke_color": "#000000",
+        "stroke_width": 4,
+        "drop_shadow": {
+          "color": "rgba(0, 0, 0, 0.85)",
+          "offset_x": 5,
+          "offset_y": 5
+        },
+        "y": 915,
+        "complex_text_shaping": "HarfBuzz"
+      }
+    },
+    "audio_sync": {
+      "exact_acoustic_alignment": true,
+      "speech_onsets_source": "precise_words.json",
+      "preempt_speech": false
+    },
+    "animation": {
+      "enter": "slide_or_expand_white_border_lines_on_beat",
+      "text": "pop_words_in_sequentially_as_spoken",
+      "exit": "clean_cut_out"
+    }
+  },
+  "audio_mastering": {
+    "dialogue_target_lufs": -14.0,
+    "dialogue_true_peak_dbtp": -1.0,
+    "bgm_mandatory": true,
+    "bgm_track": "assets/audio/ramayan_flute_bgm.mp3",
+    "bgm_style": "melodic_strings_and_flute",
+    "bgm_ducking_level_db": -23.0,
+    "sfx_enabled": false,
+    "watermark_enabled": false
+  },
+  "outro": {
+    "enabled": false,
+    "note": "Subscribe card removed permanently. Narrative dialogue & thematic cutaways play naturally to the conclusion of speech."
+  }
+}

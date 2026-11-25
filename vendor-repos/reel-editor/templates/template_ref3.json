@@ -1,0 +1,121 @@
+{
+  "template_id": "template_ref3",
+  "name": "Reference 3 - Minimalist Motivational Kinetic Short",
+  "version": "1.0.0",
+  "status": "LOCKED_MASTER_STANDARD",
+  "locked": true,
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "background_color": "#000000"
+  },
+  "camera_and_framing": {
+    "mode": "letterbox_middle_third",
+    "video_width": 1080,
+    "video_height": 608,
+    "x": 0,
+    "y": 656,
+    "aspect_ratio": "16:9",
+    "motion": "static_only",
+    "active_speaker_tracking": true,
+    "speaker_switching": [
+      {
+        "speaker": "host",
+        "start_sec": 0.0,
+        "end_sec": 8.6,
+        "crop_x": 1530,
+        "crop_y": 450,
+        "crop_w": 2160,
+        "crop_h": 1215
+      },
+      {
+        "speaker": "guest",
+        "start_sec": 8.6,
+        "end_sec": 74.0,
+        "crop_x": 190,
+        "crop_y": 450,
+        "crop_w": 2160,
+        "crop_h": 1215
+      }
+    ],
+    "allow_jump_cuts": false,
+    "allow_zooms": false,
+    "allow_broll": false,
+    "gradient_fade_bottom": {
+      "enabled": true,
+      "height_px": 90,
+      "y_start": 1174,
+      "y_end": 1264,
+      "fade_to_color": "#000000"
+    }
+  },
+  "color_grade": {
+    "style": "warm_desaturated_cinematic",
+    "contrast": 1.12,
+    "saturation": 0.85,
+    "shadow_depth": "deep_blacks",
+    "temperature": "warm",
+    "ffmpeg_eq_filter": "eq=contrast=1.12:saturation=0.85:brightness=-0.02,colorbalance=rs=0.04:gs=0.02:bs=-0.04"
+  },
+  "audio_mastering": {
+    "voice_target_lufs": -14.0,
+    "voice_true_peak_dbtp": -1.0,
+    "bgm_mandatory": true,
+    "bgm_track": "assets/audio/ramayan_flute_bgm.mp3",
+    "bgm_style": "mild_emotional_instrumental_flute",
+    "bgm_ducking_level_db": -23.0,
+    "sfx_enabled": false,
+    "remove_noise": true
+  },
+  "watermark": {
+    "enabled": false,
+    "text": "",
+    "position": "none"
+  },
+  "subtitles": {
+    "style": "clean_white_impact_torso",
+    "language": "Tanglish",
+    "visual_lead_ms": 60,
+    "font_family": "Impact",
+    "font_path": "/System/Library/Fonts/Supplemental/Impact.ttf",
+    "primary_color": "#FFFFFF",
+    "stroke": {
+      "enabled": true,
+      "width_px": 3.5,
+      "color": "#000000"
+    },
+    "drop_shadow": {
+      "enabled": true,
+      "color": "rgba(0, 0, 0, 0.85)",
+      "offset_x": 4,
+      "offset_y": 4,
+      "blur_radius": 6
+    },
+    "display_mode": "lower_chest_anchored",
+    "max_bursts_on_screen": 1,
+    "allow_phrase_stacking": false,
+    "pacing": "fast_1_to_3_words",
+    "base_font_size": 70,
+    "y_position": 1130,
+    "safe_zone": {
+      "video_top_y": 656,
+      "video_bottom_y": 1264,
+      "face_clearance": "strictly_below_face_over_torso"
+    },
+    "safe_spaces": {
+      "L_MID": {"x": 220, "y": 810, "max_w": 340, "align": "center"},
+      "R_MID": {"x": 860, "y": 810, "max_w": 340, "align": "center"},
+      "B_CTR": {"x": 540, "y": 1140, "max_w": 920, "align": "center"},
+      "L_TOP": {"x": 220, "y": 740, "max_w": 340, "align": "center"},
+      "R_TOP": {"x": 860, "y": 740, "max_w": 340, "align": "center"},
+      "L_LOW": {"x": 250, "y": 1050, "max_w": 380, "align": "center"},
+      "R_LOW": {"x": 830, "y": 1050, "max_w": 380, "align": "center"}
+    },
+    "animation_and_hierarchy": {
+      "pop_sharp": true,
+      "allow_slow_fades": false,
+      "burst_transition": "crisp_cut"
+    }
+  }
+}

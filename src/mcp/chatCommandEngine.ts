@@ -27,7 +27,7 @@ export type ChatAction =
   | { type: 'download_reel'; index?: number; label: string }
   | {
       type: 'inspect_project';
-      topic: 'clips' | 'reels' | 'luts' | 'options';
+      topic: 'clips' | 'reels' | 'luts' | 'options' | 'repos';
       label: string;
     }
   | {
@@ -551,6 +551,14 @@ function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatActio
   }
   if (/\b(?:show|what(?:'s| are))\s+(?:the\s+)?(?:current\s+|active\s+)?(?:settings?|options?)\b/.test(lower)) {
     return single({ type: 'inspect_project', topic: 'options', label: 'Inspect active reel settings' });
+  }
+  if (
+    /^(?:list|show|what(?:'s| are)(?: my)?|get)\s+(?:all\s+)?(?:the\s+)?(?:bundled\s+|saved\s+|git(?:hub)?\s+)?repos?(?:itories)?\??$/i.test(
+      lower
+    ) ||
+    /^(?:repos?|repositories)$/i.test(lower)
+  ) {
+    return single({ type: 'inspect_project', topic: 'repos', label: 'List saved GitHub repositories' });
   }
 
   if (

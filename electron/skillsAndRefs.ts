@@ -38,12 +38,25 @@ export interface ColorLutInfo {
   path: string;
 }
 
+export interface VendorRepoInfo {
+  id: string;
+  name: string;
+  url: string;
+  commit: string;
+  category: string;
+  purpose: string;
+  path: string;
+  readmePath?: string;
+}
+
 export interface SkillsAndStylesPayload {
   skillsDir: string;
   reelEditorDir: string;
+  vendorReposDir: string;
   skills: SkillInfo[];
   styles: ReelStyleInfo[];
   luts: ColorLutInfo[];
+  repos: VendorRepoInfo[];
 }
 
 export type MusicMode = 'auto' | 'none' | 'ref5' | 'flute' | 'epic' | 'bed';
@@ -161,6 +174,19 @@ function resolvePythonExecutable(reelDir: string): string | null {
   return null;
 }
 
+export function getVendorReposDir(): string {
+  if (process.env.LLBS_VENDOR_REPOS_DIR) return process.env.LLBS_VENDOR_REPOS_DIR;
+  const candidates = [
+    path.resolve(__dirname, '..', 'vendor-repos'),
+    path.resolve(process.cwd(), 'vendor-repos'),
+    path.join(process.resourcesPath ?? '', 'vendor-repos'),
+  ];
+  for (const c of candidates) {
+    if (c && fs.existsSync(c)) return c;
+  }
+  return path.resolve(process.cwd(), 'vendor-repos');
+}
+
 function resolveBrollDirs(reelDir: string): string[] {
   const extDir = getExternalReelWorkspaceDir();
   const candidates = [
@@ -183,19 +209,74 @@ function resolveBrollDirs(reelDir: string): string[] {
 
 export function loadColorCorrectLuts(): ColorLutInfo[] {
   const skillsDir = getSkillsRootDir();
-  const lutsDir = path.join(skillsDir, 'color-correct', 'luts', 'subtle');
-  if (!fs.existsSync(lutsDir)) return [];
-  return fs
-    .readdirSync(lutsDir, { withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.cube'))
-    .map((e) => {
+  const vendorDir = getVendorReposDir();
+  const lutDirs = [
+    path.join(skillsDir, 'color-correct', 'luts', 'subtle'),
+    path.join(vendorDir, 'color-correct', 'luts', 'subtle'),
+    path.join(vendorDir, 'video-Kit', 'assets', 'luts'),
+  ];
+  const byId = new Map<string, ColorLutInfo>();
+  for (const lutsDir of lutDirs) {
+    if (!fs.existsSync(lutsDir)) continue;
+    for (const e of fs.readdirSync(lutsDir, { withFileTypes: true })) {
+      if (!e.isFile() || !e.name.endsWith('.cube')) continue;
       const id = e.name.replace(/\.cube$/i, '');
+      if (id === 'identity' || byId.has(id)) continue;
       const name = id
         .split('-')
         .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
         .join(' ');
-      return { id, name, path: path.join(lutsDir, e.name) };
-    })
+      byId.set(id, { id, name, path: path.join(lutsDir, e.name) });
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function loadVendorRepos(): VendorRepoInfo[] {
+  const vendorDir = getVendorReposDir();
+  if (!fs.existsSync(vendorDir)) return [];
+  const manifestPath = path.join(vendorDir, 'manifest.json');
+  if (fs.existsSync(manifestPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((item) => {
+            const id = String(item.id ?? '');
+            const repoPath = path.join(vendorDir, id);
+            if (!id || !fs.existsSync(repoPath)) return null;
+            const readmeName = typeof item.readmeFile === 'string' && item.readmeFile ? item.readmeFile : '';
+            const readmePath = readmeName ? path.join(repoPath, readmeName) : undefined;
+            const out: VendorRepoInfo = {
+              id,
+              name: String(item.name ?? id),
+              url: String(item.url ?? ''),
+              commit: String(item.commit ?? ''),
+              category: String(item.category ?? 'general'),
+              purpose: String(item.purpose ?? ''),
+              path: repoPath,
+              readmePath: readmePath && fs.existsSync(readmePath) ? readmePath : undefined,
+            };
+            return out;
+          })
+          .filter((r): r is VendorRepoInfo => r !== null);
+      }
+    } catch {
+      // Fallback to directory scan below
+    }
+  }
+  return fs
+    .readdirSync(vendorDir, { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => ({
+      id: e.name,
+      name: e.name,
+      url: '',
+      commit: '',
+      category: 'general',
+      purpose: 'Bundled repository',
+      path: path.join(vendorDir, e.name),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -438,9 +519,11 @@ export function loadSkillsAndStyles(): SkillsAndStylesPayload {
   return {
     skillsDir: getSkillsRootDir(),
     reelEditorDir: getReelEditorDir(),
+    vendorReposDir: getVendorReposDir(),
     skills: loadInstalledSkills(),
     styles: loadReelEditorStyles(),
     luts: loadColorCorrectLuts(),
+    repos: loadVendorRepos(),
   };
 }
 
@@ -663,6 +746,7 @@ export function startReelStyleRender(
   const resolvedCleanVocals = Boolean(req.cleanVocals);
   const reelDir = getReelEditorDir();
   const skillsDir = getSkillsRootDir();
+  const vendorReposDir = getVendorReposDir();
   const brollDirs = resolveBrollDirs(reelDir);
   const extDir = getExternalReelWorkspaceDir();
   const sourceStem =
@@ -707,6 +791,8 @@ export function startReelStyleRender(
           reelDir,
           '--skills-dir',
           skillsDir,
+          '--vendor-dir',
+          vendorReposDir,
           '--broll-dirs',
           JSON.stringify(brollDirs),
           '--title',
@@ -733,6 +819,24 @@ export function startReelStyleRender(
           detached: process.platform !== 'win32',
           env: {
             ...process.env,
+            LLBS_VENDOR_REPOS_DIR: vendorReposDir,
+            PYTHONPATH: [
+              reelDir,
+              path.join(vendorReposDir, 'reel-editor'),
+              path.join(vendorReposDir, 'demucs'),
+              path.join(vendorReposDir, 'whisper'),
+              path.join(vendorReposDir, 'IndicTrans2'),
+              path.join(vendorReposDir, 'INDIC-LANGUAGE-SUITE'),
+              path.join(vendorReposDir, 'pyannote-audio'),
+              path.join(vendorReposDir, 'tamil-nlp-catalog', 'src'),
+              path.join(vendorReposDir, 'tamil-nlp-catalog'),
+              path.join(vendorReposDir, 'video-editor-skill'),
+              path.join(vendorReposDir, 'video-Kit', 'scripts'),
+              path.join(vendorReposDir, 'color-correct', 'scripts'),
+              process.env.PYTHONPATH ?? '',
+            ]
+              .filter((p) => Boolean(p) && fs.existsSync(p))
+              .join(path.delimiter),
             PATH: `${path.dirname(ffmpegBin)}${path.delimiter}${process.env.PATH ?? ''}`,
           },
         }

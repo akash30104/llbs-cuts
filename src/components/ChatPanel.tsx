@@ -112,6 +112,7 @@ const PERSON_CYCLE: PersonFocusMode[] = ['auto', 'left', 'right', 'center'];
 export function ChatPanel({ disabled = false }: ChatPanelProps) {
   const presets = useEditorStore((s) => s.presets);
   const skills = useEditorStore((s) => s.skills);
+  const vendorRepos = useEditorStore((s) => s.vendorRepos);
   const reelStyles = useEditorStore((s) => s.reelStyles);
   const project = useEditorStore((s) => s.project);
   const generatedReels = useEditorStore((s) => s.generatedReels);
@@ -126,7 +127,7 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
   const setInspectorTab = useEditorStore((s) => s.setInspectorTab);
   const setSelectedPresetId = useEditorStore((s) => s.setSelectedPresetId);
 
-  const [libraryMode, setLibraryMode] = useState<'styles' | 'skills'>('styles');
+  const [libraryMode, setLibraryMode] = useState<'styles' | 'skills' | 'repos'>('styles');
   const [input, setInput] = useState('');
   const [running, setRunning] = useState(false);
   const [mentionIdx, setMentionIdx] = useState(0);
@@ -406,6 +407,15 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
                 `• Color LUT: ${o.colorLut}`,
                 `• Demucs Clean Vocals: ${o.cleanVocals ? 'ON' : 'OFF'}`,
               ].join('\n')
+            );
+          } else if (action.topic === 'repos') {
+            const lines = st.vendorRepos.map(
+              (r) => `• ${r.name} (${r.id}${r.commit ? ` @ ${r.commit}` : ''}) — ${r.purpose}`
+            );
+            notes.push(
+              lines.length > 0
+                ? `Saved GitHub Repositories (${lines.length}):\n${lines.join('\n')}`
+                : 'No bundled repositories found in vendor-repos/.'
             );
           }
           stepResults.push({ label: action.label, ok: true });
@@ -711,6 +721,18 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
               <BookOpen className="h-3 w-3" />
               <span>Skills ({skills.length})</span>
             </button>
+            <button
+              type="button"
+              data-edit-id="chat-mode-repos"
+              onClick={() => setLibraryMode('repos')}
+              className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                libraryMode === 'repos'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <span>Repos ({vendorRepos.length})</span>
+            </button>
           </div>
 
           <button
@@ -803,38 +825,67 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
                 );
               })
             )
-          ) : skills.length === 0 ? (
-            <p className="text-[11px] text-zinc-500">
-              No skills found in ~/.gemini/config/skills/.
-            </p>
+          ) : libraryMode === 'skills' ? (
+            skills.length === 0 ? (
+              <p className="text-[11px] text-zinc-500">
+                No skills found in bundled skills/ or ~/.gemini/config/skills/.
+              </p>
+            ) : (
+              skills.map((skill) => (
+                <div
+                  key={skill.id}
+                  data-edit-id={`chat-skill-${skill.id}`}
+                  className="flex items-center justify-between gap-1.5 rounded-lg border border-zinc-800/90 bg-zinc-900/70 px-2 py-1 text-xs hover:border-zinc-700"
+                >
+                  <button
+                    type="button"
+                    onClick={() => void executePrompt(`what is @${skill.id}`)}
+                    title={`${skill.description || skill.name} (Click for guide)`}
+                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                  >
+                    <span className="shrink-0 rounded bg-indigo-500/20 px-1 py-0.5 text-[9px] font-semibold uppercase text-indigo-300">
+                      Skill
+                    </span>
+                    <span className="truncate font-medium text-zinc-100">{skill.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-edit-id={`chat-run-skill-${skill.id}`}
+                    disabled={disabled || running || !project.sourcePath}
+                    onClick={() => void executePrompt(`apply @${skill.id}`)}
+                    title={project.sourcePath ? `Run skill "${skill.name}" on video` : 'Open a video first'}
+                    className="rounded bg-indigo-600/80 p-1 text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-35"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                  </button>
+                </div>
+              ))
+            )
+          ) : vendorRepos.length === 0 ? (
+            <p className="text-[11px] text-zinc-500">No bundled GitHub repositories found.</p>
           ) : (
-            skills.map((skill) => (
+            vendorRepos.map((repo) => (
               <div
-                key={skill.id}
-                data-edit-id={`chat-skill-${skill.id}`}
+                key={repo.id}
+                data-edit-id={`chat-repo-${repo.id}`}
                 className="flex items-center justify-between gap-1.5 rounded-lg border border-zinc-800/90 bg-zinc-900/70 px-2 py-1 text-xs hover:border-zinc-700"
               >
-                <button
-                  type="button"
-                  onClick={() => void executePrompt(`what is @${skill.id}`)}
-                  title={`${skill.description || skill.name} (Click for guide)`}
-                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-                >
-                  <span className="shrink-0 rounded bg-indigo-500/20 px-1 py-0.5 text-[9px] font-semibold uppercase text-indigo-300">
-                    Skill
-                  </span>
-                  <span className="truncate font-medium text-zinc-100">{skill.name}</span>
-                </button>
-                <button
-                  type="button"
-                  data-edit-id={`chat-run-skill-${skill.id}`}
-                  disabled={disabled || running || !project.sourcePath}
-                  onClick={() => void executePrompt(`apply @${skill.id}`)}
-                  title={project.sourcePath ? `Run skill "${skill.name}" on video` : 'Open a video first'}
-                  className="rounded bg-indigo-600/80 p-1 text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-35"
-                >
-                  <Sparkles className="h-3 w-3" />
-                </button>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-semibold uppercase text-emerald-300">
+                      Repo
+                    </span>
+                    <span className="truncate font-medium text-zinc-100">{repo.name}</span>
+                    {repo.commit && (
+                      <span className="shrink-0 font-mono text-[9px] text-zinc-500">{repo.commit}</span>
+                    )}
+                  </div>
+                  {repo.purpose && (
+                    <p className="truncate text-[10px] text-zinc-400" title={repo.purpose}>
+                      {repo.purpose}
+                    </p>
+                  )}
+                </div>
               </div>
             ))
           )}
