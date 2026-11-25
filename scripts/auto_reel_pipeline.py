@@ -33,23 +33,203 @@ TRIGGER_KEYWORDS = {
 }
 
 BROLL_KEYWORD_MAP: List[Tuple[List[str], List[str]]] = [
-    (["business", "company", "startup", "founder", "investor", "profit", "office", "market", "venture"],
-     ["broll_business.mp4", "broll_startup_team.mp4", "broll_investor_handshake.mp4", "broll_stock_growth.mp4"]),
-    (["job", "career", "interview", "offer", "student", "college", "work", "laptop", "code"],
-     ["broll_students.mp4", "broll_contract_signing.mp4", "broll_laptop_coding.mp4"]),
-    (["love", "couple", "relationship", "wife", "husband", "girl", "boy", "dating", "breakup", "heart"],
-     ["broll_couple.mp4", "broll_peaceful_couple_ending.mp4", "broll_phone_dating.mp4", "broll_breakup.mp4"]),
-    (["family", "mother", "amma", "home", "child", "house"],
-     ["broll_family.mp4", "broll_mother_child.mp4", "broll_empty_room.mp4"]),
-    (["time", "clock", "day", "year", "watch", "wait", "late"],
+    # Romance / Attraction / Dating / Marriage
+    (["love", "romantic", "romance", "attraction", "infatuation", "crush", "kiss", "hug", "couple", "chemistry", "oxytocin", "dopamine", "feel", "feeling", "girlfriend", "boyfriend", "kadhal", "காதல்", "ஆசை", "மயக்கம்"],
+     ["broll_couple.mp4", "broll_chemical_couple.mp4", "broll_peaceful_couple_ending.mp4"]),
+    (["phone", "text", "chat", "message", "swiping", "dating", "app", "situationship", "instagram", "reel", "social", "media", "scroll", "online", "influencer", "viral", "content", "போன்", "மெசேஜ்", "ஆன்லைன்"],
+     ["broll_phone_dating.mp4", "mixkit_smartphone_1.mp4", "mixkit_smartphone_2.mp4", "mixkit_social_media_1.mp4", "mixkit_influencer_1.mp4"]),
+    (["breakup", "fight", "argue", "arguing", "drama", "toxic", "cheat", "leave", "alone", "lonely", "pain", "hurt", "cry", "heartbreak", "divorce", "ex", "red flag", "conflict", "problem", "mistake", "சண்டை", "வலி", "பிரிவு", "தப்பு", "பிரச்சனை", "கோபம்"],
+     ["broll_breakup.mp4", "broll_empty_room.mp4", "broll_crowd_promenade.mp4"]),
+    # Family / Marriage / Home
+    (["family", "mother", "mom", "amma", "wife", "husband", "marriage", "married", "home", "house", "parent", "child", "kid", "comfort", "respect", "trust", "அம்மா", "குடும்பம்", "வீடு", "மனைவி", "கணவன்", "கல்யாணம்", "குழந்தை", "நம்பிக்கை"],
+     ["broll_family.mp4", "broll_mother_child.mp4", "broll_peaceful_couple_ending.mp4", "broll_couple.mp4"]),
+    # Wellness / Sleep / Looks / Fitness / Coffee
+    (["sleep", "serotonin", "relax", "rest", "night", "bed", "tired", "peace", "calm", "stress", "தூக்கம்", "அமைதி", "நிம்மதி"],
+     ["mixkit_sleep_1.mp4", "mixkit_sleep_2.mp4", "broll_peaceful_couple_ending.mp4"]),
+    (["hair", "curls", "curly", "skin", "glow", "beauty", "look", "woman", "women", "girl", "girls", "முடி", "பெண்", "அழகு"],
+     ["broll_curly_hair_v2.mp4", "broll_curly_hair.mp4"]),
+    (["weight", "gym", "workout", "fitness", "exercise", "health", "body", "muscle", "fit", "diet", "உடம்பு", "ஆரோக்கியம்"],
+     ["mixkit_gym_1.mp4", "mixkit_fitness_1.mp4", "mixkit_gym_2.mp4"]),
+    (["coffee", "tea", "drink", "morning", "break", "talk", "conversation", "காபி", "டீ"],
+     ["mixkit_coffee_1.mp4", "mixkit_coffee_2.mp4"]),
+    # Friends / Travel / Car / Sunset / Nature
+    (["friend", "friends", "chill", "hangout", "party", "group", "laugh", "smile", "happy", "joy", "நண்பன்", "நண்பர்கள்", "சந்தோஷம்"],
+     ["mixkit_friends_1.mp4", "mixkit_friends_2.mp4", "mixkit_coffee_1.mp4"]),
+    (["car", "drive", "driving", "road", "trip", "travel", "journey", "speed", "கார்", "பயணம்"],
+     ["mixkit_driving_1.mp4", "mixkit_car_1.mp4", "mixkit_driving_2.mp4"]),
+    (["nature", "sunset", "sunrise", "forest", "river", "mountain", "beach", "morning", "sky", "fresh", "freedom", "இயற்கை", "காலை"],
+     ["mixkit_sunset_1.mp4", "mixkit_nature_1.mp4", "broll_golden_sunrise.mp4", "broll_sunrise.mp4", "broll_mountains.mp4", "broll_forest.mp4", "broll_river.mp4"]),
+    # Business / Money / Career / Study / Tech
+    (["business", "company", "startup", "founder", "investor", "profit", "money", "rupee", "lakh", "crore", "salary", "rich", "wealth", "finance", "market", "growth", "pitch", "பணம்", "காசு", "தொழில்", "வியாபாரம்"],
+     ["broll_business.mp4", "broll_startup_team.mp4", "broll_investor_handshake.mp4", "broll_stock_growth.mp4", "broll_city_skyline.mp4"]),
+    (["job", "career", "interview", "offer", "office", "contract", "sign", "work", "boss", "employee", "hire", "வேலை", "ஆபீஸ்", "சம்பளம்"],
+     ["broll_contract_signing.mp4", "broll_investor_handshake.mp4", "broll_business.mp4", "broll_startup_team.mp4"]),
+    (["student", "students", "college", "school", "degree", "exam", "book", "read", "study", "learn", "education", "படிப்பு", "புத்தகம்", "கல்லூரி"],
+     ["broll_students.mp4", "broll_book.mp4"]),
+    (["laptop", "code", "coding", "software", "developer", "ai", "tech", "computer", "programming"],
+     ["broll_laptop_coding.mp4"]),
+    # Time / Mind / Fire / Success
+    (["time", "clock", "watch", "hour", "minute", "year", "wait", "late", "delay", "age", "repair", "old", "நேரம்", "வயசு", "காலம்"],
      ["broll_clock.mp4", "broll_watch_repair.mp4"]),
-    (["temple", "god", "rama", "ramayan", "hanuman", "spirit", "book", "scripture"],
-     ["broll_temple.mp4", "broll_scripture.mp4", "broll_hanuman_power.mp4"]),
-    (["fire", "burn", "anger", "stress", "pressure", "pain"],
-     ["broll_fire.mp4", "broll_night_fire.mp4"]),
-    (["city", "future", "dream", "goal", "win", "growth", "success", "sunrise"],
-     ["broll_city_skyline.mp4", "broll_sunrise.mp4", "broll_golden_sunrise.mp4"]),
+    (["think", "thinking", "thought", "why", "question", "confused", "confusion", "mind", "mindset", "decision", "purpose", "direction", "choice", "யோசனை", "மனசு", "கேள்வி", "ஏன்"],
+     ["mixkit_thinking_1.mp4", "mixkit_thinking_2.mp4", "broll_purpose_direction.mp4"]),
+    (["success", "win", "winner", "goal", "dream", "achieve", "champion", "top", "best", "vetri", "வெற்றி", "லட்சியம்"],
+     ["mixkit_success_1.mp4", "mixkit_success_2.mp4", "broll_golden_sunrise.mp4", "broll_city_skyline.mp4"]),
+    (["fire", "burn", "rage", "intensity", "fear", "pressure", "hard", "struggle", "பயம்", "நெருப்பு"],
+     ["broll_fire.mp4", "broll_night_fire.mp4", "broll_raging_fire.mp4"]),
+    # Mythology / Devotion (only triggered when explicitly spoken)
+    (["rama", "ramayan", "hanuman", "sita", "ravana", "temple", "god", "scripture", "jatayu", "lanka", "bharat", "spiritual", "ராமன்", "கோவில்", "கடவுள்"],
+     ["broll_temple.mp4", "broll_scripture.mp4", "broll_hanuman_power.mp4", "broll_rama_bow.mp4", "broll_rama_sugriva_friendship.mp4"]),
 ]
+
+
+def _word_boundary_match(text_lower: str, kw: str) -> bool:
+    if any("\u0900" <= ch <= "\u0DFF" for ch in kw):
+        return kw in text_lower
+    if " " in kw:
+        return kw in text_lower
+    return bool(re.search(rf"\b{re.escape(kw)}\b", text_lower))
+
+
+class PersonTracker:
+    """Finds active speaker / person face centers in raw video frames using macOS Apple Vision."""
+
+    def __init__(self, video_path: Path, width: int, height: int, tmp_dir: Path):
+        self.width = max(1, int(width))
+        self.height = max(1, int(height))
+        self.tmp_dir = tmp_dir
+        self.cap = None
+        self.available = False
+        self.last_cx: float = self.width / 2.0
+        self.last_cy: float = self.height / 2.0
+        self.cache: Dict[int, List[Tuple[float, float, float, float, float]]] = {}
+
+        try:
+            import cv2  # type: ignore
+            import objc  # type: ignore
+            from Foundation import NSURL  # type: ignore
+
+            objc.loadBundle("Vision", globals(), bundle_path="/System/Library/Frameworks/Vision.framework")
+            self._cv2 = cv2
+            self._NSURL = NSURL
+            self.cap = cv2.VideoCapture(str(video_path))
+            self.available = bool(self.cap and self.cap.isOpened())
+        except Exception:
+            self.available = False
+
+    def close(self) -> None:
+        if self.cap is not None:
+            try:
+                self.cap.release()
+            except Exception:
+                pass
+            self.cap = None
+
+    def _detect_faces_at_with_motion(self, t1: float, t2: Optional[float]) -> List[Tuple[float, float, float, float, float]]:
+        bucket = int(round(t1 * 2.0))
+        if bucket in self.cache:
+            return self.cache[bucket]
+        if not self.available or self.cap is None:
+            return []
+
+        import numpy as np  # type: ignore
+
+        self.cap.set(self._cv2.CAP_PROP_POS_MSEC, max(0.0, t1 * 1000.0))
+        ok1, f1 = self.cap.read()
+        if not ok1 or f1 is None:
+            return []
+
+        f2 = None
+        if t2 is not None and t2 > t1:
+            self.cap.set(self._cv2.CAP_PROP_POS_MSEC, max(0.0, t2 * 1000.0))
+            ok2, frame2 = self.cap.read()
+            if ok2 and frame2 is not None and frame2.shape == f1.shape:
+                f2 = frame2
+
+        scale_w = 960.0
+        scale = min(1.0, scale_w / float(f1.shape[1]))
+        small1 = self._cv2.resize(f1, (int(f1.shape[1] * scale), int(f1.shape[0] * scale))) if scale < 1.0 else f1
+        tmp_jpg = self.tmp_dir / f"face_probe_{bucket}.jpg"
+        self._cv2.imwrite(str(tmp_jpg), small1)
+
+        try:
+            handler = VNImageRequestHandler.alloc().initWithURL_options_(  # type: ignore[name-defined]
+                self._NSURL.fileURLWithPath_(str(tmp_jpg)), None
+            )
+            req = VNDetectFaceRectanglesRequest.alloc().init()  # type: ignore[name-defined]
+            handler.performRequests_error_([req], None)
+            results = req.results() or []
+        except Exception:
+            results = []
+        finally:
+            try:
+                tmp_jpg.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+        motion_map = None
+        if f2 is not None:
+            small2 = self._cv2.resize(f2, (small1.shape[1], small1.shape[0])) if scale < 1.0 else f2
+            motion_map = np.abs(small2.astype(np.float32) - small1.astype(np.float32)).mean(axis=2)
+
+        faces: List[Tuple[float, float, float, float, float]] = []
+        sh, sw = small1.shape[:2]
+        for obs in results:
+            bb = obs.boundingBox()
+            cx = (float(bb.origin.x) + float(bb.size.width) / 2.0) * self.width
+            cy = (1.0 - (float(bb.origin.y) + float(bb.size.height) / 2.0)) * self.height
+            fw = float(bb.size.width) * self.width
+            fh = float(bb.size.height) * self.height
+            motion_score = fw * fh * 0.0001
+            if motion_map is not None:
+                x_a = max(0, int((float(bb.origin.x) - 0.04) * sw))
+                x_b = min(sw, int((float(bb.origin.x) + float(bb.size.width) + 0.04) * sw))
+                y_top = 1.0 - (float(bb.origin.y) + float(bb.size.height))
+                y_bot = 1.0 - max(0.0, float(bb.origin.y) - 0.12)
+                y_a = max(0, int(y_top * sh))
+                y_b = min(sh, int(y_bot * sh))
+                if x_b > x_a and y_b > y_a:
+                    motion_score = float(motion_map[y_a:y_b, x_a:x_b].mean()) + (fw / self.width) * 1.5
+            faces.append((cx, cy, fw, fh, motion_score))
+
+        self.cache[bucket] = faces
+        return faces
+
+    def pick_subject_center(
+        self, abs_start: float, abs_end: float, focus_mode: str = "auto"
+    ) -> Optional[Tuple[float, float]]:
+        if focus_mode == "center":
+            return (self.width / 2.0, self.height / 2.0)
+
+        mid = (abs_start + abs_end) / 2.0
+        t1 = max(abs_start, mid - 0.16)
+        t2 = min(abs_end, mid + 0.16)
+        faces = self._detect_faces_at_with_motion(t1, t2 if t2 - t1 >= 0.08 else None)
+        if not faces:
+            faces = self._detect_faces_at_with_motion(abs_start + min(0.5, (abs_end - abs_start) * 0.25), None)
+        if not faces:
+            return (self.last_cx, self.last_cy) if self.last_cx != self.width / 2.0 else None
+
+        if focus_mode == "left":
+            chosen = min(faces, key=lambda f: f[0])
+        elif focus_mode == "right":
+            chosen = max(faces, key=lambda f: f[0])
+        else:
+            # Prefer active moving/speaking face when multiple faces are present
+            chosen = max(faces, key=lambda f: (f[4], f[2] * f[3]))
+
+        self.last_cx, self.last_cy = chosen[0], chosen[1]
+        return (chosen[0], chosen[1])
+
+    def detect_two_speakers(self, abs_start: float, abs_end: float) -> Optional[Tuple[Tuple[float, float], Tuple[float, float]]]:
+        for t in (abs_start + (abs_end - abs_start) * 0.2, (abs_start + abs_end) * 0.5, abs_start + (abs_end - abs_start) * 0.8):
+            faces = self._detect_faces_at_with_motion(t, None)
+            if len(faces) >= 2:
+                by_x = sorted(faces, key=lambda f: f[0])
+                left_f, right_f = by_x[0], by_x[-1]
+                if abs(right_f[0] - left_f[0]) > self.width * 0.2:
+                    return ((left_f[0], left_f[1]), (right_f[0], right_f[1]))
+        return None
 
 
 def emit_progress(percent: int, stage: str) -> None:
@@ -135,6 +315,31 @@ def transcribe_with_whisper(wav_path: str, model_name: str = "base") -> Dict[str
         condition_on_previous_text=False,
         no_speech_threshold=0.8,
     )
+    segs = result.get("segments") or []
+    full_txt = " ".join(str(s.get("text", "")) for s in segs)
+    has_indic = bool(re.search(r"[\u0900-\u0DFF]", full_txt))
+    # If Whisper emitted Tamil/Indic script, get an English translation pass for accurate semantic B-roll matching
+    if has_indic and segs:
+        try:
+            tr_en = model.transcribe(
+                wav_path,
+                task="translate",
+                word_timestamps=False,
+                fp16=False,
+                condition_on_previous_text=False,
+                no_speech_threshold=0.8,
+            )
+            en_segs = tr_en.get("segments") or []
+            for s in segs:
+                s0, s1 = float(s.get("start", 0)), float(s.get("end", 0))
+                en_parts = [
+                    str(es.get("text", "")).strip()
+                    for es in en_segs
+                    if float(es.get("end", 0)) > s0 and float(es.get("start", 0)) < s1
+                ]
+                s["en_text"] = " ".join(en_parts).strip()
+        except Exception:
+            pass
     return result
 
 
@@ -327,10 +532,25 @@ def pick_editorial_plan(
             "end": round(b_clamped, 3),
             "words": w_list,
             "text": txt,
+            "en_text": " ".join(
+                str(s.get("en_text", "")).strip()
+                for s in valid_segs
+                if float(s.get("end", 0)) > a and float(s.get("start", 0)) < b_clamped and s.get("en_text")
+            ).strip(),
         })
         total_acc += b_clamped - a
 
-    hook_title = derive_hook_title(hook_text, "Viral Reel Highlight")
+    # Also attach en_text to hook segment and prefer concise English hook banner if translated
+    hook_en = " ".join(
+        str(s.get("en_text", "")).strip()
+        for s in valid_segs
+        if float(s.get("end", 0)) > hook_start and float(s.get("start", 0)) < hook_end and s.get("en_text")
+    ).strip()
+    if ordered and hook_en:
+        ordered[0]["en_text"] = hook_en
+
+    title_source = hook_en if (hook_en and len(hook_en.split()) >= 3) else hook_text
+    hook_title = derive_hook_title(title_source, "Viral Reel Highlight")
     return ordered, hook_title
 
 
@@ -339,14 +559,16 @@ def derive_hook_title(hook_text: str, fallback: str) -> str:
     if not clean:
         return fallback
     words = clean.split(" ")
-    snippet = " ".join(words[:6]).strip(",.;:")
-    if len(snippet) > 38:
-        snippet = snippet[:35].rstrip() + "..."
+    snippet = " ".join(words[:5]).strip(",.;:")
+    if len(snippet) > 30:
+        snippet = snippet[:27].rstrip() + "..."
     return snippet or fallback
 
 
 def pick_brolls_for_timeline(
     brolls_dir: Path,
+    ordered_segs: List[Dict[str, Any]],
+    pause_after_idx: int,
     text_blob: str,
     style_id: str,
     total_duration: float,
@@ -363,46 +585,100 @@ def pick_brolls_for_timeline(
         return []
     by_name = {p.name: p for p in available}
 
-    lower = text_blob.lower()
-    matched_files: List[Path] = []
-    for kws, filenames in BROLL_KEYWORD_MAP:
-        if any(k in lower for k in kws):
-            for fn in filenames:
-                if fn in by_name and by_name[fn] not in matched_files:
-                    matched_files.append(by_name[fn])
+    # Build timeline spans with speech text (original + English translation)
+    seg_timeline: List[Tuple[float, float, str]] = []
+    cur_t = 0.0
+    for idx, seg in enumerate(ordered_segs):
+        dur = max(0.1, float(seg["end"]) - float(seg["start"]))
+        combined = f"{seg.get('text', '')} {seg.get('en_text', '')}".strip()
+        seg_timeline.append((cur_t, cur_t + dur, combined))
+        cur_t += dur
+        if idx == pause_after_idx:
+            cur_t += 1.0
 
-    # Fallback thematic b-rolls from library if no keyword matched
-    for fallback_name in [
-        "broll_city_skyline.mp4",
-        "broll_laptop_coding.mp4",
-        "broll_sunrise.mp4",
-        "broll_clock.mp4",
-        "mixkit_coffee_1.mp4",
-    ]:
-        if fallback_name in by_name and by_name[fallback_name] not in matched_files:
-            matched_files.append(by_name[fallback_name])
-    if not matched_files:
-        matched_files = available[:5]
+    def rank_files_for_text(query_text: str, exclude_names: set) -> List[Tuple[float, Path]]:
+        low = query_text.lower()
+        scores: Dict[str, float] = {}
+        for kws, filenames in BROLL_KEYWORD_MAP:
+            hits = sum(1 for kw in kws if _word_boundary_match(low, kw))
+            if hits > 0:
+                for rank_idx, fn in enumerate(filenames):
+                    if fn in by_name and fn not in exclude_names:
+                        scores[fn] = scores.get(fn, 0.0) + hits * 10.0 - rank_idx * 0.5
+        ranked = sorted(((sc, by_name[fn]) for fn, sc in scores.items()), key=lambda x: (-x[0], x[1].name))
+        return ranked
 
-    # Insert B-roll windows starting after opening hook (at t >= 4.5s), every ~6s (more often in ref-5)
-    interval = 5.0 if style_id == "ref-5-viral" else 7.0
-    broll_dur = 2.6 if style_id == "ref-5-viral" else 2.8
+    # Overall topic theme fallback pool (never coding/temple unless spoken in global transcript)
+    global_text = f"{text_blob} " + " ".join(s.get("en_text", "") for s in ordered_segs)
+    global_ranked = rank_files_for_text(global_text, set())
+    neutral_lifestyle = [
+        by_name[n] for n in [
+            "mixkit_thinking_1.mp4",
+            "mixkit_friends_1.mp4",
+            "mixkit_coffee_1.mp4",
+            "broll_couple.mp4",
+            "mixkit_sunset_1.mp4",
+            "broll_family.mp4",
+            "broll_purpose_direction.mp4",
+            "mixkit_driving_1.mp4",
+        ]
+        if n in by_name
+    ]
+    global_fallback_pool = [p for _sc, p in global_ranked] + [p for p in neutral_lifestyle if p not in [q for _, q in global_ranked]]
+    if not global_fallback_pool:
+        global_fallback_pool = available
+
+    # Place contextual B-roll beats after opening hook (t >= 3.8s in ref-5, 4.8s elsewhere)
+    interval = 4.6 if style_id == "ref-5-viral" else 6.4
+    broll_dur = 2.8 if style_id == "ref-5-viral" else 2.9
     slots: List[Dict[str, Any]] = []
-    t = 4.5
-    idx = 0
-    while t + broll_dur < total_duration - 1.5 and idx < 10:
-        clip_path = matched_files[idx % len(matched_files)]
-        meta = probe_media(ffmpeg_bin, str(clip_path))
-        if meta["duration"] >= 1.5:
-            actual_dur = min(broll_dur, meta["duration"] - 0.2)
+    used_names: set = set()
+    t = 3.8 if style_id == "ref-5-viral" else 4.8
+
+    # Avoid covering the 1-second pause at pause_after_idx
+    pause_window: Optional[Tuple[float, float]] = None
+    if pause_after_idx >= 0 and pause_after_idx < len(seg_timeline):
+        p_st = seg_timeline[pause_after_idx][1]
+        pause_window = (p_st - 0.15, p_st + 1.15)
+
+    meta_cache: Dict[str, float] = {}
+    while t + broll_dur < total_duration - 1.2 and len(slots) < 10:
+        if pause_window and not (t + broll_dur <= pause_window[0] or t >= pause_window[1]):
+            t = pause_window[1] + 0.5
+            continue
+
+        local_text = " ".join(
+            txt for (s0, s1, txt) in seg_timeline
+            if s1 >= t - 1.2 and s0 <= t + broll_dur + 1.0
+        )
+        local_ranked = rank_files_for_text(local_text, used_names)
+        chosen_path: Optional[Path] = local_ranked[0][1] if local_ranked else None
+        if chosen_path is None:
+            for cand in global_fallback_pool:
+                if cand.name not in used_names:
+                    chosen_path = cand
+                    break
+        if chosen_path is None:
+            used_names.clear()
+            chosen_path = global_fallback_pool[len(slots) % len(global_fallback_pool)]
+
+        key = str(chosen_path)
+        if key not in meta_cache:
+            meta_cache[key] = probe_media(ffmpeg_bin, key)["duration"]
+        cdur = meta_cache[key]
+        if cdur >= 1.5:
+            actual_dur = min(broll_dur, cdur - 0.4)
+            seek_ss = 0.8 if cdur > actual_dur + 1.2 else 0.0
+            used_names.add(chosen_path.name)
             slots.append({
-                "path": str(clip_path),
+                "path": key,
+                "name": chosen_path.name,
+                "broll_ss": round(seek_ss, 2),
                 "timeline_start": round(t, 3),
                 "timeline_end": round(t + actual_dur, 3),
                 "dur": round(actual_dur, 3),
             })
         t += interval
-        idx += 1
     return slots
 
 
@@ -523,6 +799,36 @@ def esc_ffmpeg(path_or_text: str) -> str:
     )
 
 
+def _compute_subject_crop(
+    src_w: int,
+    src_h: int,
+    target_w: int,
+    target_h: int,
+    cx: Optional[float],
+    cy: Optional[float],
+) -> Tuple[int, int, int, int]:
+    sw = max(2, src_w & ~1)
+    sh = max(2, src_h & ~1)
+    t_aspect = target_w / float(target_h)
+    s_aspect = sw / float(sh)
+
+    if s_aspect > t_aspect + 0.02:
+        ch = sh
+        cw = min(sw, max(320, int(round(ch * t_aspect)) & ~1))
+        center_x = sw / 2.0 if cx is None else cx
+        x0 = max(0, min(sw - cw, int(round(center_x - cw / 2.0)) & ~1))
+        y0 = 0
+    elif s_aspect < t_aspect - 0.02:
+        cw = sw
+        ch = min(sh, max(240, int(round(cw / t_aspect)) & ~1))
+        center_y = sh * 0.42 if cy is None else cy
+        x0 = 0
+        y0 = max(0, min(sh - ch, int(round(center_y - ch * 0.38)) & ~1))
+    else:
+        cw, ch, x0, y0 = sw, sh, 0, 0
+    return cw, ch, x0, y0
+
+
 def render_single_reel(
     *,
     input_path: Path,
@@ -545,6 +851,10 @@ def render_single_reel(
     prog_start: int,
     prog_span: int,
     tmp_dir: Path,
+    music_mode: str = "auto",
+    transitions_on: bool = True,
+    person_focus: str = "auto",
+    person_tracker: Optional[PersonTracker] = None,
 ) -> Tuple[int, Dict[str, Any]]:
     win_dur = max(0.5, win_end - win_start)
     ordered_segs, auto_title = pick_editorial_plan(segments, silences, win_dur, style_id, user_clips)
@@ -553,6 +863,7 @@ def render_single_reel(
         banner_title = f"{custom_title.strip()} #{reel_index}"
 
     timeline_words: List[Dict[str, Any]] = []
+    cut_times: List[float] = []
     cur_t = 0.0
     insert_reset_pause = (
         style_id == "ref-5-viral"
@@ -562,6 +873,8 @@ def render_single_reel(
     pause_after_idx = 0 if insert_reset_pause else -1
 
     for idx, seg in enumerate(ordered_segs):
+        if idx > 0:
+            cut_times.append(round(cur_t, 3))
         seg_dur = seg["end"] - seg["start"]
         for w in seg["words"]:
             rel_s = max(0.0, float(w["start"]) - seg["start"])
@@ -580,6 +893,8 @@ def render_single_reel(
 
     broll_slots = pick_brolls_for_timeline(
         reel_dir / "assets" / "brolls",
+        ordered_segs,
+        pause_after_idx,
         full_text,
         style_id,
         total_timeline_dur,
@@ -590,19 +905,30 @@ def render_single_reel(
     has_ass = build_ass_subtitles(timeline_words, style_id, ass_path)
 
     audio_dir = reel_dir / "assets" / "audio"
-    bgm_file_map = {
-        "ref-5-viral": ("ref5_bgm.mp3", -23),
-        "ref-3-kinetic": ("ramayan_flute_bgm.mp3", -23),
-        "ref-4-split": ("ramayan_flute_bgm.mp3", -23),
-        "ref-11-banner": ("ramayan_flute_bgm.mp3", -23),
-        "ref-header-banner": ("bgm_bed.mp3", -20),
+    style_bgm_map = {
+        "ref-5-viral": "ref5_bgm.mp3",
+        "ref-3-kinetic": "ramayan_flute_bgm.mp3",
+        "ref-4-split": "ramayan_flute_bgm.mp3",
+        "ref-11-banner": "ramayan_flute_bgm.mp3",
+        "ref-header-banner": "bgm_bed.mp3",
     }
-    bgm_name, bgm_db = bgm_file_map.get(style_id, ("ramayan_flute_bgm.mp3", -23))
+    explicit_bgm_map = {
+        "ref5": "ref5_bgm.mp3",
+        "flute": "ramayan_flute_bgm.mp3",
+        "epic": "ramayan_epic_bgm.mp3",
+        "bed": "bgm_bed.mp3",
+    }
+    bgm_name = explicit_bgm_map.get(music_mode, style_bgm_map.get(style_id, "ref5_bgm.mp3"))
     bgm_path = audio_dir / bgm_name
-    use_bgm = has_audio and bgm_path.exists()
+    use_bgm = has_audio and music_mode != "none" and bgm_path.exists()
+
+    whoosh_path = audio_dir / "whoosh.mp3"
+    hit_path = audio_dir / "hit.wav"
+    whoosh_times = [round(slot["timeline_start"], 3) for slot in broll_slots[:5]] if (has_audio and transitions_on and whoosh_path.exists()) else []
+    hit_times = [round(ordered_segs[0]["end"] - ordered_segs[0]["start"], 3)] if (has_audio and transitions_on and hit_path.exists() and len(ordered_segs) > 1) else []
 
     label_prefix = f"Reel {reel_index}/{reel_total}: " if reel_total > 1 else ""
-    emit_progress(prog_start + int(prog_span * 0.15), f"{label_prefix}Assembling cuts & framing in {style_id}...")
+    emit_progress(prog_start + int(prog_span * 0.15), f"{label_prefix}Tracking subject & assembling cuts...")
 
     ff_inputs: List[str] = ["-y"]
     if win_start > 0.05:
@@ -612,9 +938,28 @@ def render_single_reel(
     ff_inputs.extend(["-i", str(input_path)])
 
     for slot in broll_slots:
+        if slot.get("broll_ss", 0.0) > 0.05:
+            ff_inputs.extend(["-ss", f"{slot['broll_ss']:.2f}"])
         ff_inputs.extend(["-stream_loop", "-1", "-i", slot["path"]])
+
+    next_in_idx = 1 + len(broll_slots)
+    bgm_in_idx: Optional[int] = None
     if use_bgm:
+        bgm_in_idx = next_in_idx
         ff_inputs.extend(["-stream_loop", "-1", "-i", str(bgm_path)])
+        next_in_idx += 1
+
+    whoosh_in_idx: Optional[int] = None
+    if whoosh_times:
+        whoosh_in_idx = next_in_idx
+        ff_inputs.extend(["-i", str(whoosh_path)])
+        next_in_idx += 1
+
+    hit_in_idx: Optional[int] = None
+    if hit_times:
+        hit_in_idx = next_in_idx
+        ff_inputs.extend(["-i", str(hit_path)])
+        next_in_idx += 1
 
     filter_parts: List[str] = []
     v_concat_labels: List[str] = []
@@ -624,49 +969,83 @@ def render_single_reel(
     if user_crop and all(k in user_crop for k in ("x", "y", "width", "height")):
         crop_chain = f"crop={int(user_crop['width'])}:{int(user_crop['height'])}:{int(user_crop['x'])}:{int(user_crop['y'])},"
 
+    # Determine per-style content viewport & grade
     if style_id == "ref-3-kinetic":
-        base_v_fmt = (
-            f"{crop_chain}eq=contrast=1.12:saturation=0.85:brightness=-0.02,colorbalance=rs=0.04:gs=0.02:bs=-0.04,"
-            "scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608,setsar=1,pad=1080:1920:0:656:color=black"
-        )
+        target_w, target_h = 1080, 608
+        pad_after = ",pad=1080:1920:0:656:color=black"
+        color_grade = "eq=contrast=1.12:saturation=0.85:brightness=-0.02,colorbalance=rs=0.04:gs=0.02:bs=-0.04"
         broll_v_fmt = "scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608,setsar=1"
         broll_y = 656
     elif style_id in ("ref-11-banner", "ref-header-banner"):
-        base_v_fmt = (
-            f"{crop_chain}eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03,"
-            "scale=1080:940:force_original_aspect_ratio=increase,crop=1080:940,setsar=1,pad=1080:1920:0:558:color=black"
-        )
+        target_w, target_h = 1080, 940
+        pad_after = ",pad=1080:1920:0:558:color=black"
+        color_grade = "eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03"
         broll_v_fmt = "scale=1080:940:force_original_aspect_ratio=increase,crop=1080:940,setsar=1"
         broll_y = 558
     elif style_id == "ref-4-split":
-        if not crop_chain and meta["width"] >= meta["height"] * 1.45:
-            half_w = (meta["width"] // 2) & ~1
-            half_h = meta["height"] & ~1
-            base_v_fmt = (
-                "split=2[splL][splR];"
-                f"[splL]crop={half_w}:{half_h}:0:0,scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,setsar=1[topH];"
-                f"[splR]crop={half_w}:{half_h}:{half_w}:0,scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,setsar=1[botH];"
-                "[topH][botH]vstack=inputs=2,eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03,drawbox=x=0:y=959:w=1080:h=2:color=black:t=fill"
-            )
-        else:
-            base_v_fmt = (
-                f"{crop_chain}eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03,"
-                "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
-            )
+        target_w, target_h = 1080, 1920
+        pad_after = ""
+        color_grade = "eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03"
         broll_v_fmt = "scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608,setsar=1,pad=1080:1920:0:656:color=black"
         broll_y = 0
     else:
-        base_v_fmt = (
-            f"{crop_chain}eq=contrast=1.08:saturation=1.05,"
-            "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
-        )
+        target_w, target_h = 1080, 1920
+        pad_after = ""
+        color_grade = "eq=contrast=1.08:saturation=1.05"
         broll_v_fmt = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
         broll_y = 0
 
+    is_dual_split = (
+        style_id == "ref-4-split"
+        and not crop_chain
+        and meta["width"] >= meta["height"] * 1.45
+    )
+
+    two_speakers = (
+        person_tracker.detect_two_speakers(win_start, win_end)
+        if (is_dual_split and person_tracker is not None)
+        else None
+    )
+
+    used_person_tracking = False
     for idx, seg in enumerate(ordered_segs):
-        filter_parts.append(
-            f"[0:v]trim=start={seg['start']:.3f}:end={seg['end']:.3f},setpts=PTS-STARTPTS,fps=30[vseg{idx}]"
-        )
+        if is_dual_split:
+            if two_speakers:
+                (lx, ly), (rx, ry) = two_speakers
+                used_person_tracking = True
+            else:
+                lx, ly = meta["width"] * 0.25, meta["height"] * 0.5
+                rx, ry = meta["width"] * 0.75, meta["height"] * 0.5
+            cw_l, ch_l, x0_l, y0_l = _compute_subject_crop(meta["width"], meta["height"], 1080, 960, lx, ly)
+            cw_r, ch_r, x0_r, y0_r = _compute_subject_crop(meta["width"], meta["height"], 1080, 960, rx, ry)
+            filter_parts.append(
+                f"[0:v]trim=start={seg['start']:.3f}:end={seg['end']:.3f},setpts=PTS-STARTPTS,fps=30,split=2[vspL{idx}][vspR{idx}];"
+                f"[vspL{idx}]crop={cw_l}:{ch_l}:{x0_l}:{y0_l},scale=1080:960:flags=lanczos,setsar=1[vtop{idx}];"
+                f"[vspR{idx}]crop={cw_r}:{ch_r}:{x0_r}:{y0_r},scale=1080:960:flags=lanczos,setsar=1[vbot{idx}];"
+                f"[vtop{idx}][vbot{idx}]vstack=inputs=2,drawbox=x=0:y=959:w=1080:h=2:color=black:t=fill[vseg{idx}]"
+            )
+        elif crop_chain:
+            filter_parts.append(
+                f"[0:v]trim=start={seg['start']:.3f}:end={seg['end']:.3f},setpts=PTS-STARTPTS,fps=30,{crop_chain}scale={target_w}:{target_h}:force_original_aspect_ratio=increase,crop={target_w}:{target_h},setsar=1{pad_after}[vseg{idx}]"
+            )
+        else:
+            subj = (
+                person_tracker.pick_subject_center(
+                    win_start + seg["start"], win_start + seg["end"], person_focus
+                )
+                if person_tracker is not None
+                else None
+            )
+            if subj is not None:
+                used_person_tracking = True
+                cx, cy = subj
+            else:
+                cx, cy = None, None
+            cw, ch, x0, y0 = _compute_subject_crop(meta["width"], meta["height"], target_w, target_h, cx, cy)
+            filter_parts.append(
+                f"[0:v]trim=start={seg['start']:.3f}:end={seg['end']:.3f},setpts=PTS-STARTPTS,fps=30,crop={cw}:{ch}:{x0}:{y0},scale={target_w}:{target_h}:flags=lanczos,setsar=1{pad_after}[vseg{idx}]"
+            )
+
         v_concat_labels.append(f"[vseg{idx}]")
         if has_audio:
             filter_parts.append(
@@ -680,17 +1059,15 @@ def render_single_reel(
                 filter_parts.append("anullsrc=r=48000:cl=stereo:d=1.0[apause]")
                 a_concat_labels.append("[apause]")
 
-    if style_id == "ref-4-split" and "split=2" in base_v_fmt:
-        if len(v_concat_labels) == 1:
-            filter_parts.append(f"{v_concat_labels[0]}copy[vrawcat]")
-        else:
-            filter_parts.append(f"{''.join(v_concat_labels)}concat=n={len(v_concat_labels)}:v=1:a=0[vrawcat]")
-        filter_parts.append(f"[vrawcat]{base_v_fmt}[vstyled]")
+    transition_flash = ""
+    if transitions_on and cut_times:
+        flash_conds = "+".join(f"between(t,{ct:.3f},{ct + 0.12:.3f})" for ct in cut_times[:8])
+        transition_flash = f",eq=brightness=0.10:enable='{flash_conds}'"
+
+    if len(v_concat_labels) == 1:
+        filter_parts.append(f"{v_concat_labels[0]}{color_grade}[vstyled]")
     else:
-        if len(v_concat_labels) == 1:
-            filter_parts.append(f"{v_concat_labels[0]}{base_v_fmt}[vstyled]")
-        else:
-            filter_parts.append(f"{''.join(v_concat_labels)}concat=n={len(v_concat_labels)}:v=1:a=0,{base_v_fmt}[vstyled]")
+        filter_parts.append(f"{''.join(v_concat_labels)}concat=n={len(v_concat_labels)}:v=1:a=0,{color_grade}{transition_flash}[vstyled]")
 
     if has_audio:
         if len(a_concat_labels) == 1:
@@ -701,12 +1078,25 @@ def render_single_reel(
     cur_v = "[vstyled]"
     for b_idx, slot in enumerate(broll_slots):
         in_idx = 1 + b_idx
-        filter_parts.append(
-            f"[{in_idx}:v]trim=0:{slot['dur']:.3f},setpts=PTS-STARTPTS+{slot['timeline_start']:.3f}/TB,fps=30,{broll_v_fmt}[vb{b_idx}]"
-        )
+        ts = slot["timeline_start"]
+        te = slot["timeline_end"]
+        bd = slot["dur"]
+        if transitions_on:
+            fade_out_b = max(0.2, bd - 0.18)
+            filter_parts.append(
+                f"[{in_idx}:v]trim=0:{bd:.3f},setpts=PTS-STARTPTS,fps=30,{broll_v_fmt},format=yuva420p,"
+                f"fade=t=in:st=0:d=0.18:alpha=1,fade=t=out:st={fade_out_b:.3f}:d=0.18:alpha=1,"
+                f"setpts=PTS+{ts:.3f}/TB[vb{b_idx}]"
+            )
+            x_expr = f"if(lt(t-{ts:.3f}\\,0.20)\\,round((1-(t-{ts:.3f})/0.20)*160)\\,0)" if (b_idx % 2 == 1) else "0"
+        else:
+            filter_parts.append(
+                f"[{in_idx}:v]trim=0:{bd:.3f},setpts=PTS-STARTPTS+{ts:.3f}/TB,fps=30,{broll_v_fmt}[vb{b_idx}]"
+            )
+            x_expr = "0"
         next_v = f"[vov{b_idx}]"
         filter_parts.append(
-            f"{cur_v}[vb{b_idx}]overlay=x=0:y={broll_y}:enable='between(t,{slot['timeline_start']:.3f},{slot['timeline_end']:.3f})'{next_v}"
+            f"{cur_v}[vb{b_idx}]overlay=x='{x_expr}':y={broll_y}:enable='between(t,{ts:.3f},{te:.3f})'{next_v}"
         )
         cur_v = next_v
 
@@ -733,9 +1123,10 @@ def render_single_reel(
         post_filters.append("drawbox=x=0:y=820:w=1080:h=3:color=white:t=fill")
         post_filters.append("drawbox=x=0:y=1097:w=1080:h=3:color=white:t=fill")
     elif style_id == "ref-5-viral" and safe_title:
-        post_filters.append("drawbox=x=90:y=220:w=900:h=110:color=0xFFF200@0.95:t=fill")
+        t_size = 36 if len(banner_title) > 22 else 42
+        post_filters.append("drawbox=x=70:y=220:w=940:h=110:color=0xFFF200@0.95:t=fill")
         post_filters.append(
-            f"drawtext=text='{safe_title}'{font_arg}:fontsize=44:fontcolor=0x0A0A0A:x=(w-text_w)/2:y=220+(110-text_h)/2"
+            f"drawtext=text='{safe_title}'{font_arg}:fontsize={t_size}:fontcolor=0x0A0A0A:x=(w-text_w)/2:y=220+(110-text_h)/2"
         )
 
     if has_ass:
@@ -746,15 +1137,57 @@ def render_single_reel(
     filter_parts.append(f"{cur_v}{','.join(post_filters)}[vout]")
 
     if has_audio:
-        if use_bgm:
-            bgm_idx = 1 + len(broll_slots)
-            fade_out_st = max(0.0, total_timeline_dur - 2.0)
+        mix_inputs: List[str] = []
+        if use_bgm and bgm_in_idx is not None:
+            filter_parts.append("[dialog]asplit=2[dialog_mix][dialog_sc]")
+            mix_inputs.append("[dialog_mix]")
+            fade_out_st = max(0.0, total_timeline_dur - 1.5)
             filter_parts.append(
-                f"[{bgm_idx}:a]atrim=0:{total_timeline_dur:.3f},asetpts=PTS-STARTPTS,volume={bgm_db}dB,afade=t=in:st=0:d=1.0,afade=t=out:st={fade_out_st:.3f}:d=2.0,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[bgm]"
+                f"[{bgm_in_idx}:a]atrim=0:{total_timeline_dur:.3f},asetpts=PTS-STARTPTS,"
+                "loudnorm=I=-23:TP=-2.0:LRA=7,"
+                "equalizer=f=2400:t=q:w=1.6:g=-4.5,"
+                "equalizer=f=400:t=q:w=1.2:g=-2.0,"
+                f"afade=t=in:st=0:d=0.6,afade=t=out:st={fade_out_st:.3f}:d=1.5,"
+                "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[bgm_bed]"
             )
-            filter_parts.append("[dialog][bgm]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[aout]")
+            filter_parts.append(
+                "[bgm_bed][dialog_sc]sidechaincompress=threshold=0.035:ratio=6:attack=8:release=320:makeup=1:level_sc=1[bgm_duck]"
+            )
+            mix_inputs.append("[bgm_duck]")
         else:
-            filter_parts.append("[dialog]acopy[aout]")
+            mix_inputs.append("[dialog]")
+
+        if whoosh_in_idx is not None and whoosh_times:
+            if len(whoosh_times) == 1:
+                filter_parts.append(
+                    f"[{whoosh_in_idx}:a]loudnorm=I=-16,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[wh_norm0]"
+                )
+            else:
+                wh_labels = "".join(f"[wh_norm{i}]" for i in range(len(whoosh_times)))
+                filter_parts.append(
+                    f"[{whoosh_in_idx}:a]loudnorm=I=-16,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asplit={len(whoosh_times)}{wh_labels}"
+                )
+            for wi, wt in enumerate(whoosh_times):
+                ms = max(0, int(round(wt * 1000)))
+                filter_parts.append(
+                    f"[wh_norm{wi}]adelay={ms}|{ms},apad=whole_dur={total_timeline_dur:.3f}[wh_d{wi}]"
+                )
+                mix_inputs.append(f"[wh_d{wi}]")
+
+        if hit_in_idx is not None and hit_times:
+            ht = hit_times[0]
+            ms = max(0, int(round(ht * 1000)))
+            filter_parts.append(
+                f"[{hit_in_idx}:a]volume=-4dB,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,adelay={ms}|{ms},apad=whole_dur={total_timeline_dur:.3f}[hit_d0]"
+            )
+            mix_inputs.append("[hit_d0]")
+
+        if len(mix_inputs) == 1:
+            filter_parts.append(f"{mix_inputs[0]}acopy[aout]")
+        else:
+            filter_parts.append(
+                f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]"
+            )
 
     emit_progress(prog_start + int(prog_span * 0.25), f"{label_prefix}Rendering styled 9:16 reel...")
     ff_cmd = [
@@ -824,8 +1257,11 @@ def render_single_reel(
         ],
         "wordCount": len(timeline_words),
         "brollCount": len(broll_slots),
+        "brollFiles": [s.get("name", "") for s in broll_slots],
         "usedWhisper": used_whisper,
         "usedBgm": use_bgm,
+        "usedTransitions": bool(transitions_on),
+        "usedPersonTracking": bool(used_person_tracking),
     }
     return 0, summary
 
@@ -975,6 +1411,9 @@ def main() -> int:
     parser.add_argument("--crop-json", default="null")
     parser.add_argument("--whisper-model", default="base")
     parser.add_argument("--count", type=int, default=1)
+    parser.add_argument("--music", default="auto", choices=["auto", "none", "ref5", "flute", "epic", "bed"])
+    parser.add_argument("--transitions", default="on", choices=["on", "off"])
+    parser.add_argument("--person-focus", default="auto", choices=["auto", "left", "right", "center"])
     args = parser.parse_args()
 
     input_path = Path(args.input).resolve()
@@ -983,6 +1422,9 @@ def main() -> int:
     ffmpeg_bin = args.ffmpeg_bin
     style_id = args.style
     count = max(1, min(20, int(args.count)))
+    music_mode = args.music
+    transitions_on = args.transitions == "on"
+    person_focus = args.person_focus
 
     if not input_path.exists():
         print(f"Input file not found: {input_path}", file=sys.stderr)
@@ -990,6 +1432,7 @@ def main() -> int:
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_dir = Path(tempfile.mkdtemp(prefix="llbs_auto_reel_"))
+    person_tracker: Optional[PersonTracker] = None
 
     try:
         signal.signal(signal.SIGTERM, lambda _s, _f: sys.exit(143))
@@ -997,6 +1440,7 @@ def main() -> int:
         meta = probe_media(ffmpeg_bin, str(input_path))
         duration = meta["duration"]
         has_audio = meta["has_audio"]
+        person_tracker = PersonTracker(input_path, meta["width"], meta["height"], tmp_dir)
 
         user_clips = json.loads(args.clips_json) if args.clips_json else []
         user_crop = json.loads(args.crop_json) if args.crop_json and args.crop_json != "null" else None
@@ -1117,6 +1561,10 @@ def main() -> int:
                 prog_start=p_base + 4,
                 prog_span=max(8, per_reel_span - 4),
                 tmp_dir=tmp_dir,
+                music_mode=music_mode,
+                transitions_on=transitions_on,
+                person_focus=person_focus,
+                person_tracker=person_tracker,
             )
             if ret != 0:
                 return ret
@@ -1136,6 +1584,8 @@ def main() -> int:
         print("RESULT " + json.dumps(final_payload), flush=True)
         return 0
     finally:
+        if person_tracker is not None:
+            person_tracker.close()
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 

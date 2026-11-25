@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Crop, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { Crop, MessageSquare, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { editEngine, getTrimRange } from '../editEngine';
 import { type AspectRatioOption, useEditorStore } from '../store/useEditorStore';
 import { formatTime, parseTime } from '../utils/time';
 import { AiActivityPanel } from './AiActivityPanel';
+import { ChatPanel } from './ChatPanel';
 import { PresetsPanel } from './PresetsPanel';
 
 interface InspectorProps {
@@ -133,12 +134,12 @@ export function Inspector({ disabled = false }: InspectorProps) {
   return (
     <aside className="flex w-80 shrink-0 flex-col border-l border-zinc-800 bg-zinc-900/60">
       {/* Tab switcher */}
-      <div className="grid grid-cols-2 gap-1 border-b border-zinc-800 p-2">
+      <div className="grid grid-cols-3 gap-1 border-b border-zinc-800 p-2">
         <button
           type="button"
           data-edit-id="edit-tab"
           onClick={() => setInspectorTab('edit')}
-          className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-medium transition ${
             inspectorTab === 'edit'
               ? 'bg-zinc-800 text-zinc-100 shadow-sm'
               : 'text-zinc-400 hover:text-zinc-200'
@@ -152,7 +153,7 @@ export function Inspector({ disabled = false }: InspectorProps) {
           type="button"
           data-edit-id="presets-tab"
           onClick={() => setInspectorTab('presets')}
-          className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-medium transition ${
             inspectorTab === 'presets'
               ? 'bg-zinc-800 text-zinc-100 shadow-sm'
               : 'text-zinc-400 hover:text-zinc-200'
@@ -161,9 +162,27 @@ export function Inspector({ disabled = false }: InspectorProps) {
           <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
           <span>Presets</span>
         </button>
+
+        <button
+          type="button"
+          data-edit-id="chat-tab"
+          onClick={() => setInspectorTab('chat')}
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-medium transition ${
+            inspectorTab === 'chat'
+              ? 'bg-zinc-800 text-zinc-100 shadow-sm'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <MessageSquare className="h-3.5 w-3.5 text-emerald-400" />
+          <span>Chat</span>
+        </button>
       </div>
 
-      {inspectorTab === 'presets' ? (
+      {inspectorTab === 'chat' ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
+          <ChatPanel disabled={disabled} />
+        </div>
+      ) : inspectorTab === 'presets' ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-4">
           <PresetsPanel disabled={disabled} />
           <AiActivityPanel />

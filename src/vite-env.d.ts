@@ -61,6 +61,8 @@ import type { AutosaveData } from '../electron/autosave';
 import type { AppSettings } from '../electron/settingsSchema';
 import type {
   GeneratedReelItem,
+  MusicMode,
+  PersonFocusMode,
   ReelStyleInfo,
   RenderReelStyleRequest,
   RenderReelStyleResult,
@@ -71,6 +73,8 @@ import type { Preset, PresetLoadResult } from './presets/schema';
 
 export type {
   GeneratedReelItem,
+  MusicMode,
+  PersonFocusMode,
   ReelStyleInfo,
   RenderReelStyleRequest,
   RenderReelStyleResult,

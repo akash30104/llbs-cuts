@@ -39,6 +39,9 @@ export interface SkillsAndStylesPayload {
   styles: ReelStyleInfo[];
 }
 
+export type MusicMode = 'auto' | 'none' | 'ref5' | 'flute' | 'epic' | 'bed';
+export type PersonFocusMode = 'auto' | 'left' | 'right' | 'center';
+
 export interface RenderReelStyleRequest {
   styleId: string;
   project: ProjectState;
@@ -46,6 +49,9 @@ export interface RenderReelStyleRequest {
   outputPath?: string;
   title?: string;
   includeBgm?: boolean;
+  musicMode?: MusicMode;
+  includeTransitions?: boolean;
+  personFocus?: PersonFocusMode;
   whisperModel?: string;
 }
 
@@ -62,8 +68,11 @@ export interface GeneratedReelItem {
   clips?: Array<{ start: number; end: number; role: string }>;
   wordCount?: number;
   brollCount?: number;
+  brollFiles?: string[];
   usedWhisper?: boolean;
   usedBgm?: boolean;
+  usedTransitions?: boolean;
+  usedPersonTracking?: boolean;
   createdAt: string;
 }
 
@@ -76,8 +85,11 @@ export interface RenderReelStyleResult {
   clips?: Array<{ start: number; end: number; role: string }>;
   wordCount?: number;
   brollCount?: number;
+  brollFiles?: string[];
   usedWhisper?: boolean;
   usedBgm?: boolean;
+  usedTransitions?: boolean;
+  usedPersonTracking?: boolean;
   reels?: GeneratedReelItem[];
 }
 
@@ -560,6 +572,10 @@ export function startReelStyleRender(
   }
 
   const count = Math.max(1, Math.min(20, Math.round(req.count ?? 1)));
+  const resolvedMusicMode: MusicMode =
+    req.includeBgm === false ? 'none' : req.musicMode ?? 'auto';
+  const resolvedTransitions = req.includeTransitions ?? true;
+  const resolvedPersonFocus: PersonFocusMode = req.personFocus ?? 'auto';
   const reelDir = getReelEditorDir();
   const sourceStem =
     path.basename(req.project.sourcePath, path.extname(req.project.sourcePath)) || 'reel';
@@ -609,6 +625,12 @@ export function startReelStyleRender(
           req.whisperModel || 'base',
           '--count',
           String(count),
+          '--music',
+          resolvedMusicMode,
+          '--transitions',
+          resolvedTransitions ? 'on' : 'off',
+          '--person-focus',
+          resolvedPersonFocus,
         ],
         {
           detached: process.platform !== 'win32',
@@ -643,8 +665,13 @@ export function startReelStyleRender(
             : undefined,
           wordCount: typeof raw.wordCount === 'number' ? raw.wordCount : undefined,
           brollCount: typeof raw.brollCount === 'number' ? raw.brollCount : undefined,
+          brollFiles: Array.isArray(raw.brollFiles) ? (raw.brollFiles as string[]) : undefined,
           usedWhisper: typeof raw.usedWhisper === 'boolean' ? raw.usedWhisper : undefined,
           usedBgm: typeof raw.usedBgm === 'boolean' ? raw.usedBgm : undefined,
+          usedTransitions:
+            typeof raw.usedTransitions === 'boolean' ? raw.usedTransitions : undefined,
+          usedPersonTracking:
+            typeof raw.usedPersonTracking === 'boolean' ? raw.usedPersonTracking : undefined,
           createdAt: new Date().toISOString(),
         };
       };
@@ -706,8 +733,12 @@ export function startReelStyleRender(
           clips: firstReel?.clips ?? parsedSummary?.clips,
           wordCount: firstReel?.wordCount ?? parsedSummary?.wordCount,
           brollCount: firstReel?.brollCount ?? parsedSummary?.brollCount,
+          brollFiles: firstReel?.brollFiles ?? parsedSummary?.brollFiles,
           usedWhisper: firstReel?.usedWhisper ?? parsedSummary?.usedWhisper,
           usedBgm: firstReel?.usedBgm ?? parsedSummary?.usedBgm,
+          usedTransitions: firstReel?.usedTransitions ?? parsedSummary?.usedTransitions,
+          usedPersonTracking:
+            firstReel?.usedPersonTracking ?? parsedSummary?.usedPersonTracking,
           reels: generatedReels,
         });
       });

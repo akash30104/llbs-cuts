@@ -16,7 +16,7 @@ import {
 import { editEngine } from '../editEngine';
 import { planPresetApplication } from '../presets/applyEngine';
 import type { Preset } from '../presets/schema';
-import { useEditorStore } from '../store/useEditorStore';
+import { type ReelGenerationOptions, useEditorStore } from '../store/useEditorStore';
 import { GenerateReelsModal } from './GenerateReelsModal';
 import { ReviewPresetModal } from './ReviewPresetModal';
 
@@ -36,6 +36,8 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
   const highlightedPresetId = useEditorStore((s) => s.highlightedPresetId);
   const generatedReels = useEditorStore((s) => s.generatedReels);
   const rawSourcePath = useEditorStore((s) => s.rawSourcePath);
+  const reelOptions = useEditorStore((s) => s.reelOptions);
+  const setReelOptions = useEditorStore((s) => s.setReelOptions);
   const clearGeneratedReels = useEditorStore((s) => s.clearGeneratedReels);
   const setSelectedPresetId = useEditorStore((s) => s.setSelectedPresetId);
   const setToast = useEditorStore((s) => s.setToast);
@@ -134,10 +136,16 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
     setPendingStyleId(styleId);
   };
 
-  const handleRenderStyle = async (styleId: string, count: number, customTitle: string) => {
+  const handleRenderStyle = async (
+    styleId: string,
+    count: number,
+    customTitle: string,
+    options: ReelGenerationOptions
+  ) => {
     if (disabled || !project.sourcePath) return;
     const styleObj = styleById.get(styleId);
     setPendingStyleId(null);
+    setReelOptions(options);
 
     if (rawSourcePath && project.sourcePath !== rawSourcePath) {
       await editEngine.loadVideo(rawSourcePath);
@@ -157,7 +165,10 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         project: targetProject,
         count,
         title: customTitle.trim() || undefined,
-        includeBgm: true,
+        includeBgm: options.includeBgm,
+        musicMode: options.includeBgm ? options.musicMode : 'none',
+        includeTransitions: options.includeTransitions,
+        personFocus: options.personFocus,
       });
       await window.videoEditorAPI.touchPresetLastUsed(styleId);
       await refreshPresets();
@@ -168,9 +179,11 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
       const totalGenerated = res.reels?.length ?? 1;
       const summaryParts = [
         `${totalGenerated} reel${totalGenerated > 1 ? 's' : ''} ready`,
-        res.usedWhisper ? `${res.wordCount ?? 0} words subtitled` : null,
+        res.usedWhisper ? `${res.wordCount ?? 0} words` : null,
         res.brollCount ? `${res.brollCount} B-rolls` : null,
-        res.usedBgm ? '-14 LUFS + BGM' : null,
+        res.usedBgm ? 'Ducked BGM' : 'No Music',
+        res.usedTransitions ? 'Transitions' : null,
+        res.usedPersonTracking ? 'Face-tracked' : null,
       ].filter(Boolean);
       setToast({
         type: 'success',
@@ -618,11 +631,18 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                             reel.duration ? `${reel.duration.toFixed(1)}s` : null,
                             reel.wordCount ? `${reel.wordCount} words` : null,
                             reel.brollCount ? `${reel.brollCount} B-rolls` : null,
-                            reel.usedBgm ? '-14 LUFS + BGM' : null,
+                            reel.usedBgm === false ? 'No Music' : reel.usedBgm ? 'Ducked BGM' : null,
+                            reel.usedTransitions ? 'Transitions' : null,
+                            reel.usedPersonTracking ? 'Face-tracked' : null,
                           ]
                             .filter(Boolean)
                             .join(' · ') || reel.fileName}
                         </p>
+                        {reel.brollFiles && reel.brollFiles.length > 0 && (
+                          <p className="mt-0.5 truncate text-[9px] text-emerald-300/80">
+                            B-rolls: {reel.brollFiles.join(', ')}
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1">
@@ -932,11 +952,12 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         open={Boolean(pendingStyle)}
         style={pendingStyle}
         initialTitle={renderTitle}
+        initialOptions={reelOptions}
         onCancel={() => setPendingStyleId(null)}
-        onConfirm={(count, title) => {
+        onConfirm={(count, title, options) => {
           setRenderTitle(title);
           if (pendingStyle) {
-            void handleRenderStyle(pendingStyle.id, count, title);
+            void handleRenderStyle(pendingStyle.id, count, title, options);
           }
         }}
       />

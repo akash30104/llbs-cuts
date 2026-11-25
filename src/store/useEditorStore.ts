@@ -2,11 +2,34 @@ import { create } from 'zustand';
 import { type AppSettings, createDefaultSettings } from '../../electron/settingsSchema';
 import type { AppErrorInfo } from '../components/ErrorModal';
 import type { Preset } from '../presets/schema';
-import type { GeneratedReelItem, ProjectState, ReelStyleInfo, SkillInfo } from '../vite-env';
+import type {
+  GeneratedReelItem,
+  MusicMode,
+  PersonFocusMode,
+  ProjectState,
+  ReelStyleInfo,
+  SkillInfo,
+} from '../vite-env';
 
 export type AspectRatioOption = 'free' | '9:16' | '1:1' | '4:5' | '16:9';
 export type CursorSpeed = 'slow' | 'normal' | 'fast' | 'instant';
-export type InspectorTab = 'edit' | 'presets';
+export type InspectorTab = 'edit' | 'presets' | 'chat';
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  timestamp: string;
+  status?: 'ok' | 'error' | 'info';
+  steps?: Array<{ label: string; ok: boolean; detail?: string }>;
+}
+
+export interface ReelGenerationOptions {
+  includeBgm: boolean;
+  musicMode: Exclude<MusicMode, 'none'>;
+  includeTransitions: boolean;
+  personFocus: PersonFocusMode;
+}
 
 export interface HistoryEntry {
   project: ProjectState;
@@ -77,6 +100,7 @@ export interface EditorStoreState {
   styleRenderStage: string;
   generatedReels: GeneratedReelItem[];
   rawSourcePath: string | null;
+  reelOptions: ReelGenerationOptions;
 
   // Phase 4: Settings & Reliability
   settings: AppSettings;
@@ -89,6 +113,7 @@ export interface EditorStoreState {
   settingsOpen: boolean;
   feedbackOpen: boolean;
   feedbackInitialMessage: string;
+  chatMessages: ChatMessage[];
 
   setPlayhead: (time: number) => void;
   setIsPlaying: (playing: boolean) => void;
@@ -109,6 +134,9 @@ export interface EditorStoreState {
   addGeneratedReel: (reel: GeneratedReelItem) => void;
   clearGeneratedReels: () => void;
   setRawSourcePath: (filePath: string | null) => void;
+  setReelOptions: (patch: Partial<ReelGenerationOptions>) => void;
+  addChatMessage: (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
+  clearChatMessages: () => void;
 }
 
 export const useEditorStore = create<EditorStoreState>((set) => ({
@@ -147,6 +175,12 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   styleRenderStage: '',
   generatedReels: [],
   rawSourcePath: null,
+  reelOptions: {
+    includeBgm: true,
+    musicMode: 'auto',
+    includeTransitions: true,
+    personFocus: 'auto',
+  },
 
   settings: createDefaultSettings(),
   videoWarnings: [],
@@ -158,6 +192,16 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   settingsOpen: false,
   feedbackOpen: false,
   feedbackInitialMessage: '',
+
+  chatMessages: [
+    {
+      id: 'chat-welcome',
+      role: 'assistant',
+      text: 'Offline Edit Chat (zero tokens, works even when Antigravity is closed).\nTry "generate 3 reels in ref 5", "no music", "add transitions", "track speaker", "trim 5s to 12s", or click/type @ to pick any style or skill.',
+      timestamp: '',
+      status: 'info',
+    },
+  ],
 
   setPlayhead: (time) => set({ playhead: time }),
   setIsPlaying: (playing) => set({ isPlaying: playing }),
@@ -185,4 +229,23 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
     })),
   clearGeneratedReels: () => set({ generatedReels: [] }),
   setRawSourcePath: (rawSourcePath) => set({ rawSourcePath }),
+  setReelOptions: (patch) =>
+    set((state) => ({
+      reelOptions: { ...state.reelOptions, ...patch },
+    })),
+  addChatMessage: (msg) =>
+    set((state) => ({
+      chatMessages: [
+        ...state.chatMessages,
+        {
+          ...msg,
+          id: `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ].slice(-100),
+    })),
+  clearChatMessages: () =>
+    set((state) => ({
+      chatMessages: state.chatMessages.slice(0, 1),
+    })),
 }));

@@ -1,33 +1,59 @@
 import { useEffect, useState } from 'react';
-import { Film, Sparkles, X } from 'lucide-react';
-import type { ReelStyleInfo } from '../vite-env';
+import { Film, Music, Sparkles, UserCheck, VolumeX, Wand2, X } from 'lucide-react';
+import { type ReelGenerationOptions } from '../store/useEditorStore';
+import type { MusicMode, PersonFocusMode, ReelStyleInfo } from '../vite-env';
 
 interface GenerateReelsModalProps {
   open: boolean;
   style: ReelStyleInfo | null;
   initialTitle?: string;
+  initialOptions: ReelGenerationOptions;
   onCancel: () => void;
-  onConfirm: (count: number, title: string) => void;
+  onConfirm: (count: number, title: string, options: ReelGenerationOptions) => void;
 }
 
 const QUICK_COUNTS = [1, 2, 3, 5, 8, 10];
+
+const MUSIC_OPTIONS: Array<{ value: Exclude<MusicMode, 'none'>; label: string }> = [
+  { value: 'auto', label: 'Auto (Matched to Style)' },
+  { value: 'ref5', label: 'Ref 5 Modern Groove' },
+  { value: 'flute', label: 'Flute Emotional Score' },
+  { value: 'epic', label: 'Epic Dramatic Score' },
+  { value: 'bed', label: 'Soft Ambient Bed' },
+];
+
+const PERSON_OPTIONS: Array<{ value: PersonFocusMode; label: string }> = [
+  { value: 'auto', label: 'Auto Track Speaker' },
+  { value: 'left', label: 'Focus Left Person' },
+  { value: 'right', label: 'Focus Right Person' },
+  { value: 'center', label: 'Fixed Center Crop' },
+];
 
 export function GenerateReelsModal({
   open,
   style,
   initialTitle = '',
+  initialOptions,
   onCancel,
   onConfirm,
 }: GenerateReelsModalProps) {
   const [count, setCount] = useState(3);
   const [title, setTitle] = useState(initialTitle);
+  const [includeBgm, setIncludeBgm] = useState(initialOptions.includeBgm);
+  const [musicMode, setMusicMode] = useState<Exclude<MusicMode, 'none'>>(initialOptions.musicMode);
+  const [includeTransitions, setIncludeTransitions] = useState(initialOptions.includeTransitions);
+  const [personFocus, setPersonFocus] = useState<PersonFocusMode>(initialOptions.personFocus);
 
   useEffect(() => {
     if (open) {
       setTitle(initialTitle);
       setCount((prev) => (prev >= 1 && prev <= 20 ? prev : 3));
+      setIncludeBgm(initialOptions.includeBgm);
+      setMusicMode(initialOptions.musicMode);
+      setIncludeTransitions(initialOptions.includeTransitions);
+      setPersonFocus(initialOptions.personFocus);
     }
-  }, [open, initialTitle, style?.id]);
+  }, [open, initialTitle, initialOptions, style?.id]);
 
   if (!open || !style) return null;
 
@@ -51,7 +77,7 @@ export function GenerateReelsModal({
             <div>
               <h2 className="text-sm font-semibold text-white">{style.name}</h2>
               <p className="text-[11px] text-zinc-400">
-                Whisper + Viral Hooks + B-rolls + Subtitles + -14 LUFS Audio
+                Speaker Tracking + Matched B-Rolls + Transitions + Subtitles
               </p>
             </div>
           </div>
@@ -65,7 +91,7 @@ export function GenerateReelsModal({
           </button>
         </div>
 
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-3.5">
           <div>
             <label
               htmlFor="reel-count-input"
@@ -73,12 +99,7 @@ export function GenerateReelsModal({
             >
               How many reels do you want to generate?
             </label>
-            <p className="mt-0.5 text-[11px] text-zinc-400">
-              AI scans your video for the best viral moments and edits each reel in{' '}
-              <span className="text-amber-300">{style.shortLabel}</span> style.
-            </p>
-
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <div className="mt-2 flex flex-wrap gap-1.5">
               {QUICK_COUNTS.map((n) => (
                 <button
                   key={n}
@@ -96,7 +117,7 @@ export function GenerateReelsModal({
               ))}
             </div>
 
-            <div className="mt-2.5 flex items-center gap-2">
+            <div className="mt-2 flex items-center gap-2">
               <span className="text-[11px] text-zinc-400">Custom number (1–20):</span>
               <input
                 id="reel-count-input"
@@ -111,6 +132,102 @@ export function GenerateReelsModal({
                 }}
                 className="w-20 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-center font-mono text-xs text-white focus:border-amber-500 focus:outline-none"
               />
+            </div>
+          </div>
+
+          {/* Background Music Toggle & Track */}
+          <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                {includeBgm ? (
+                  <Music className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5 text-zinc-400" />
+                )}
+                <span>Background Music</span>
+              </div>
+              <div className="flex rounded-lg bg-zinc-900 p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  data-edit-id="modal-music-on"
+                  onClick={() => setIncludeBgm(true)}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    includeBgm ? 'bg-emerald-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  With Music
+                </button>
+                <button
+                  type="button"
+                  data-edit-id="modal-music-off"
+                  onClick={() => setIncludeBgm(false)}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    !includeBgm ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  No Music
+                </button>
+              </div>
+            </div>
+            {includeBgm && (
+              <select
+                data-edit-id="modal-music-track"
+                value={musicMode}
+                onChange={(e) => setMusicMode(e.target.value as Exclude<MusicMode, 'none'>)}
+                className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] text-zinc-100 focus:border-amber-500 focus:outline-none"
+              >
+                {MUSIC_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {/* Transitions + Person Tracking */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              data-edit-id="modal-transitions-toggle"
+              onClick={() => setIncludeTransitions((v) => !v)}
+              className={`flex items-center justify-between rounded-xl border p-2.5 text-left text-[11px] transition ${
+                includeTransitions
+                  ? 'border-indigo-500/50 bg-indigo-950/30 text-indigo-100'
+                  : 'border-zinc-800 bg-zinc-950/70 text-zinc-400'
+              }`}
+            >
+              <div>
+                <div className="flex items-center gap-1 font-medium">
+                  <Wand2 className="h-3.5 w-3.5 text-indigo-400" />
+                  <span>Transitions</span>
+                </div>
+                <p className="mt-0.5 text-[10px] opacity-80">
+                  {includeTransitions ? 'Fade/Slide + Whoosh' : 'Clean hard cuts'}
+                </p>
+              </div>
+              <span className="font-mono text-[10px] font-semibold uppercase">
+                {includeTransitions ? 'ON' : 'OFF'}
+              </span>
+            </button>
+
+            <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-2">
+              <div className="flex items-center gap-1 text-[11px] font-medium text-zinc-200">
+                <UserCheck className="h-3.5 w-3.5 text-amber-400" />
+                <span>Person Frame</span>
+              </div>
+              <select
+                data-edit-id="modal-person-focus"
+                value={personFocus}
+                onChange={(e) => setPersonFocus(e.target.value as PersonFocusMode)}
+                className="mt-1 w-full rounded border border-zinc-700 bg-zinc-900 px-1.5 py-1 text-[10px] text-zinc-100 focus:border-amber-500 focus:outline-none"
+              >
+                {PERSON_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -139,7 +256,6 @@ export function GenerateReelsModal({
             </div>
             <p className="mt-1">{style.framingRule}</p>
             <p>{style.subtitleRule}</p>
-            <p>{style.audioRule}</p>
           </div>
         </div>
 
@@ -155,7 +271,14 @@ export function GenerateReelsModal({
           <button
             type="button"
             data-edit-id="confirm-generate-reels-button"
-            onClick={() => onConfirm(safeCount, title)}
+            onClick={() =>
+              onConfirm(safeCount, title, {
+                includeBgm,
+                musicMode,
+                includeTransitions,
+                personFocus,
+              })
+            }
             className="flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400"
           >
             <Sparkles className="h-3.5 w-3.5" />
