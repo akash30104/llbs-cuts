@@ -23,6 +23,7 @@ export interface ChatMessage {
   timestamp: string;
   status?: 'ok' | 'error' | 'info';
   steps?: Array<{ label: string; ok: boolean; detail?: string }>;
+  generatedReelsSnapshot?: Array<{ index: number; outputPath: string; title: string }>;
 }
 
 export interface ReelGenerationOptions {
@@ -104,6 +105,9 @@ export interface EditorStoreState {
   styleRenderStage: string;
   generatedReels: GeneratedReelItem[];
   rawSourcePath: string | null;
+  activeStyleId: string | null;
+  activeTitle: string;
+  activeCount: number;
   reelOptions: ReelGenerationOptions;
 
   // Phase 4: Settings & Reliability
@@ -138,6 +142,7 @@ export interface EditorStoreState {
   addGeneratedReel: (reel: GeneratedReelItem) => void;
   clearGeneratedReels: () => void;
   setRawSourcePath: (filePath: string | null) => void;
+  setActiveRenderContext: (ctx: { styleId?: string | null; title?: string; count?: number }) => void;
   setReelOptions: (patch: Partial<ReelGenerationOptions>) => void;
   addChatMessage: (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
   clearChatMessages: () => void;
@@ -180,6 +185,9 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   styleRenderStage: '',
   generatedReels: [],
   rawSourcePath: null,
+  activeStyleId: null,
+  activeTitle: '',
+  activeCount: 1,
   reelOptions: {
     includeBgm: true,
     musicMode: 'auto',
@@ -204,7 +212,7 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
     {
       id: 'chat-welcome',
       role: 'assistant',
-      text: 'Offline Edit Chat (zero tokens, works even when Antigravity is closed).\nTry "generate 3 reels in ref 5", "no music", "add transitions", "track speaker", "trim 5s to 12s", or click/type @ to pick any style or skill.',
+      text: 'Offline Agentic Edit Chat (zero tokens — works even when Antigravity is closed).\nTell me any change for your video: "change title to ...", "remove music", "apply golden hour look", "focus left speaker", "cut out 5s to 9s", "clean vocals", "switch to ref 11", "play reel 2", or @mention any Style or Skill.',
       timestamp: '',
       status: 'info',
     },
@@ -236,6 +244,12 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
     })),
   clearGeneratedReels: () => set({ generatedReels: [] }),
   setRawSourcePath: (rawSourcePath) => set({ rawSourcePath }),
+  setActiveRenderContext: (ctx) =>
+    set((state) => ({
+      activeStyleId: ctx.styleId !== undefined ? ctx.styleId : state.activeStyleId,
+      activeTitle: ctx.title !== undefined ? ctx.title : state.activeTitle,
+      activeCount: ctx.count !== undefined ? ctx.count : state.activeCount,
+    })),
   setReelOptions: (patch) =>
     set((state) => ({
       reelOptions: { ...state.reelOptions, ...patch },

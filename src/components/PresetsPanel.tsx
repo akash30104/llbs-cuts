@@ -155,6 +155,11 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
     if (!targetProject.sourcePath) return;
 
     clearGeneratedReels();
+    useEditorStore.getState().setActiveRenderContext({
+      styleId,
+      title: customTitle.trim(),
+      count,
+    });
     useEditorStore.setState({
       isRenderingStyle: true,
       styleRenderProgress: 3,

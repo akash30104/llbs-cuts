@@ -5,10 +5,31 @@ import type {
   ReelGenerationOptions,
 } from '../store/useEditorStore';
 import { parseTime } from '../utils/time';
-import type { MusicMode, PersonFocusMode, ProjectState, ReelStyleInfo, SkillInfo } from '../vite-env';
+import type {
+  ColorLutInfo,
+  MusicMode,
+  PersonFocusMode,
+  ProjectState,
+  ReelStyleInfo,
+  SkillInfo,
+} from '../vite-env';
 
 export type ChatAction =
   | { type: 'tool'; tool: string; args: Record<string, unknown>; label: string }
+  | { type: 'remove_range'; start: number; end: number; label: string }
+  | {
+      type: 'player_control';
+      action: 'play' | 'pause' | 'toggle' | 'seek' | 'start' | 'end';
+      time?: number;
+      label: string;
+    }
+  | { type: 'switch_reel'; index: number; label: string }
+  | { type: 'download_reel'; index?: number; label: string }
+  | {
+      type: 'inspect_project';
+      topic: 'clips' | 'reels' | 'luts' | 'options';
+      label: string;
+    }
   | {
       type: 'render_style';
       styleId: string;
@@ -39,6 +60,11 @@ export interface ChatParserContext {
   playhead: number;
   skills?: SkillInfo[];
   reelStyles?: ReelStyleInfo[];
+  colorLuts?: ColorLutInfo[];
+  activeStyleId?: string | null;
+  activeTitle?: string;
+  activeCount?: number;
+  generatedReelsCount?: number;
 }
 
 const ASPECT_RATIOS: AspectRatioOption[] = ['9:16', '1:1', '4:5', '16:9', 'free'];
@@ -185,6 +211,9 @@ function resolveClipIdFromText(text: string, project: ProjectState): string | nu
   }
 
   if (/\blast\b/i.test(text)) return clips[clips.length - 1].id;
+  if (/\bmiddle\b/i.test(text) && clips.length >= 3) {
+    return clips[Math.floor(clips.length / 2)].id;
+  }
   if (/\bfirst\b/i.test(text)) return clips[0].id;
   if (/\bsecond\b/i.test(text) && clips[1]) return clips[1].id;
   if (/\bthird\b/i.test(text) && clips[2]) return clips[2].id;
@@ -209,9 +238,22 @@ function extractPathArg(text: string): string | null {
 }
 
 function extractTitleOption(text: string): string | undefined {
-  const titleMatch = text.match(/\bwith\s+title\s+"([^"]+)"|\btitle\s+"([^"]+)"/i);
-  if (titleMatch) {
-    return (titleMatch[1] ?? titleMatch[2] ?? '').trim() || undefined;
+  const quotedMatch = text.match(
+    /\b(?:with\s+)?(?:banner\s+|hook\s+)?(?:title|heading|headline)\s*(?:to|as|=|:)?\s*"([^"]+)"|\b(?:with\s+)?(?:banner\s+|hook\s+)?(?:title|heading|headline)\s*(?:to|as|=|:)?\s*'([^']+)'/i
+  );
+  if (quotedMatch) {
+    return (quotedMatch[1] ?? quotedMatch[2] ?? '').trim() || undefined;
+  }
+  const bareMatch = text.match(
+    /^(?:change|set|update|make|put|use|rename)\s+(?:the\s+)?(?:banner\s+|hook\s+|video\s+)?(?:title|heading|headline)\s*(?:to|as|=|:)\s+(.+)$/i
+  );
+  if (bareMatch) {
+    const cleaned = bareMatch[1]
+      .trim()
+      .replace(/\s+(?:in|on)\s+(?:this|the)\s+(?:video|reel)\s*$/i, '')
+      .replace(/^["']|["']$/g, '')
+      .trim();
+    return cleaned || undefined;
   }
   return undefined;
 }
@@ -234,15 +276,28 @@ const COLOR_LUT_ALIASES: Array<{ regex: RegExp; id: string }> = [
   { regex: /\bvelvet\b/i, id: 'velvet' },
   { regex: /\bpopsicle\b/i, id: 'popsicle' },
   { regex: /\bterracotta\b/i, id: 'terracotta' },
-  { regex: /\b(?:default\s+(?:color|look|grade)|no\s+lut|reset\s+(?:lut|color))\b/i, id: 'none' },
+  { regex: /\b(?:default\s+(?:color|look|grade)|no\s+lut|remove\s+lut|reset\s+(?:lut|color))\b/i, id: 'none' },
+  { regex: /\b(?:warm\s+(?:tone|look|color|grade)|warm\s+it\s+up)\b/i, id: 'golden-hour' },
+  { regex: /\b(?:vintage|retro|film\s+look)\b/i, id: 'super-8' },
+  { regex: /\b(?:moody|dark\s+look|contrast\s+dark)\b/i, id: 'espresso' },
+  { regex: /\b(?:cinematic\s+(?:look|grade|color))\b/i, id: 'velvet' },
+  { regex: /\b(?:soft\s+bright|clean\s+look)\b/i, id: 'oat-milk' },
 ];
 
 function extractInlineReelOptions(text: string): Partial<ReelGenerationOptions> {
   const lower = text.toLowerCase();
   const patch: Partial<ReelGenerationOptions> = {};
-  if (/\b(?:no\s*music|without\s+music|mute\s+(?:bgm|music)|remove\s+(?:bgm|music)|off\s+music)\b/i.test(lower)) {
+  if (
+    /\b(?:no\s*music|without\s+music|mute\s+(?:the\s+)?(?:bgm|music)|remove\s+(?:the\s+)?(?:bgm|music)|turn\s+off\s+(?:the\s+)?(?:bgm|music)|disable\s+(?:the\s+)?(?:bgm|music)|off\s+music)\b/i.test(
+      lower
+    )
+  ) {
     patch.includeBgm = false;
-  } else if (/\b(?:with\s+music|add\s+music|add\s+bgm|enable\s+music|music\s+on)\b/i.test(lower)) {
+  } else if (
+    /\b(?:with\s+music|add\s+(?:the\s+)?(?:bgm|music)|enable\s+(?:the\s+)?(?:bgm|music)|turn\s+on\s+(?:the\s+)?(?:bgm|music)|music\s+on)\b/i.test(
+      lower
+    )
+  ) {
     patch.includeBgm = true;
   }
 
@@ -252,24 +307,42 @@ function extractInlineReelOptions(text: string): Partial<ReelGenerationOptions> 
   } else if (/\bepic\b/i.test(lower)) {
     patch.includeBgm = true;
     patch.musicMode = 'epic';
-  } else if (/\bbed\b/i.test(lower)) {
+  } else if (/\bambient\s+bed\b|\bbed\s+music\b|\buse\s+bed\b/i.test(lower)) {
     patch.includeBgm = true;
     patch.musicMode = 'bed';
   }
 
-  if (/\b(?:no\s*transitions?|without\s+transitions?|remove\s+transitions?|transitions?\s+off)\b/i.test(lower)) {
+  if (
+    /\b(?:no\s*transitions?|without\s+transitions?|remove\s+(?:the\s+)?transitions?|turn\s+off\s+(?:the\s+)?transitions?|disable\s+transitions?|transitions?\s+off)\b/i.test(
+      lower
+    )
+  ) {
     patch.includeTransitions = false;
-  } else if (/\b(?:with\s+transitions?|add\s+transitions?|transitions?\s+on|enable\s+transitions?)\b/i.test(lower)) {
+  } else if (
+    /\b(?:with\s+transitions?|add\s+(?:the\s+)?transitions?|transitions?\s+on|enable\s+transitions?|turn\s+on\s+transitions?)\b/i.test(
+      lower
+    )
+  ) {
     patch.includeTransitions = true;
   }
 
-  if (/\b(?:left\s+(?:speaker|person)|focus\s+left|track\s+left)\b/i.test(lower)) {
+  if (
+    /\b(?:left\s+(?:speaker|person)|focus\s+(?:on\s+)?left|track\s+left)\b/i.test(lower)
+  ) {
     patch.personFocus = 'left';
-  } else if (/\b(?:right\s+(?:speaker|person)|focus\s+right|track\s+right)\b/i.test(lower)) {
+  } else if (
+    /\b(?:right\s+(?:speaker|person)|focus\s+(?:on\s+)?right|track\s+right)\b/i.test(lower)
+  ) {
     patch.personFocus = 'right';
-  } else if (/\b(?:center\s+(?:crop|frame)|disable\s+(?:face|person)\s+track)\b/i.test(lower)) {
+  } else if (
+    /\b(?:fixed\s+center|center\s+crop|disable\s+(?:face|person)\s+track)\b/i.test(lower)
+  ) {
     patch.personFocus = 'center';
-  } else if (/\b(?:track\s+(?:person|speaker|face)|person\s+in\s+frame|auto\s+frame|face\s+track)\b/i.test(lower)) {
+  } else if (
+    /\b(?:track\s+(?:the\s+)?(?:person|speaker|face)|(?:person|speaker|face)\s+(?:in\s+frame|not\s+in\s+frame|out\s+of\s+frame)|fix\s+(?:person|speaker|face|framing)|keep\s+(?:the\s+)?(?:person|speaker)\s+in\s+frame|auto\s+(?:frame|track)|center\s+(?:the\s+)?speaker)\b/i.test(
+      lower
+    )
+  ) {
     patch.personFocus = 'auto';
   }
 
@@ -280,11 +353,16 @@ function extractInlineReelOptions(text: string): Partial<ReelGenerationOptions> 
     }
   }
 
-  if (/\b(?:clean\s+vocals?|demucs|remove\s+noise|isolate\s+voice)\b/i.test(lower)) {
+  if (
+    /\b(?:clean\s+(?:the\s+)?(?:vocals?|audio|voice)|demucs|remove\s+(?:background\s+)?noise|denoise|isolate\s+(?:the\s+)?voice|enhance\s+(?:the\s+)?(?:voice|audio))\b/i.test(
+      lower
+    )
+  ) {
     patch.cleanVocals = true;
-  } else if (/\b(?:no\s+demucs|original\s+mic)\b/i.test(lower)) {
+  } else if (/\b(?:no\s+demucs|original\s+mic|disable\s+demucs)\b/i.test(lower)) {
     patch.cleanVocals = false;
   }
+
   return patch;
 }
 
@@ -298,20 +376,181 @@ function getActiveRange(project: ProjectState): { start: number; end: number } {
   };
 }
 
-function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[] | null {
-  const trimmed = clause.trim();
+function stripConversationalWrapper(clause: string): string {
+  let out = clause.trim();
+  for (let pass = 0; pass < 3; pass += 1) {
+    const next = out
+      .replace(
+        /^(?:hey(?:\s+ai|\s+llbs)?[,!\s]+|can\s+you\s+|could\s+you\s+|would\s+you\s+|please\s+|just\s+|help\s+me\s+|i\s+(?:want|need)\s+(?:you\s+)?to\s+|let(?:'s|\s+us)\s+)/i,
+        ''
+      )
+      .trim();
+    if (next === out) break;
+    out = next;
+  }
+  return out.replace(
+    /\s+(?:for\s+me|right\s+now|please)\s*[.!?]*$/i,
+    ''
+  ).trim();
+}
+
+function stripVideoLocationSuffix(clause: string): string {
+  return clause
+    .replace(
+      /\s+(?:from|in|on|to|of|for)\s+(?:this|the|current|my)\s+(?:video|reel|clip)\s*[.!?]*$/i,
+      ''
+    )
+    .replace(/[.!?]+$/, '')
+    .trim();
+}
+
+function resolveTargetStyle(
+  text: string,
+  ctx: ChatParserContext
+): ReelStyleInfo | null {
+  const styles = ctx.reelStyles ?? [];
+  if (styles.length === 0) return null;
+
+  const matchedPreset = matchPresetInText(text, ctx.presets);
+  if (matchedPreset) {
+    const found = styles.find((s) => s.id === matchedPreset.id);
+    if (found) return found;
+  }
+  for (const alias of STYLE_ALIASES) {
+    if (alias.regex.test(text)) {
+      const found = styles.find((s) => s.id === alias.id);
+      if (found) return found;
+    }
+  }
+  if (ctx.activeStyleId) {
+    const found = styles.find((s) => s.id === ctx.activeStyleId);
+    if (found) return found;
+  }
+  return styles.find((s) => s.id === 'ref-5-viral') ?? styles[0] ?? null;
+}
+
+function skillToRenderOptionPatch(skillId: string, clause: string): Partial<ReelGenerationOptions> {
+  const lower = clause.toLowerCase();
+  const patch: Partial<ReelGenerationOptions> = extractInlineReelOptions(clause);
+  switch (skillId) {
+    case 'color-correct':
+      if (!patch.colorLut || patch.colorLut === 'none') {
+        patch.colorLut = /\bcinematic|moody\b/i.test(lower) ? 'velvet' : 'golden-hour';
+      }
+      break;
+    case 'demucs':
+      patch.cleanVocals = true;
+      break;
+    case 'ffmpeg-transitions':
+      patch.includeTransitions = true;
+      break;
+    case 'podcast-edit':
+      patch.cleanVocals = true;
+      patch.includeTransitions = true;
+      break;
+    case 'ref5-style':
+    case 'indic-viral-hooks':
+    case 'video-editor':
+    case 'video-kit':
+      patch.includeTransitions = true;
+      break;
+    default:
+      break;
+  }
+  return patch;
+}
+
+function wantsLiveVideoApply(rawClause: string, ctx: ChatParserContext): boolean {
+  if (ctx.activeStyleId) return true;
+  if (!ctx.project.sourcePath) return false;
+  return /\b(?:in|on|to|from)\s+(?:this|the|my|current)\s+(?:video|reel)\b|\b(?:change|update|fix|apply|regenerate|re-?render|redo|switch)\b/i.test(
+    rawClause
+  );
+}
+
+function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatAction[] | null {
+  const stripped = stripConversationalWrapper(rawClause);
+  const trimmed = stripVideoLocationSuffix(stripped);
   const lower = trimmed.toLowerCase();
+  const rawLower = rawClause.toLowerCase();
   const single = (a: ChatAction): ChatAction[] => [a];
 
-  if (/^(?:please\s+)?undo\b/.test(lower)) {
+  if (/^(?:undo|undo\s+last(?:\s+edit)?|revert|go\s+back)$/.test(lower)) {
     return single({ type: 'tool', tool: 'undo', args: {}, label: 'Undo last edit' });
   }
-  if (/^(?:please\s+)?redo\b/.test(lower)) {
+  if (/^(?:redo|redo\s+last(?:\s+edit)?)$/.test(lower)) {
     return single({ type: 'tool', tool: 'redo', args: {}, label: 'Redo edit' });
   }
 
-  if (/^(?:what(?:'s| is)\s+(?:the\s+)?(?:state|status|loaded)|status|state|info)\??$/.test(lower)) {
+  // Player / timeline transport & reel switching
+  if (/^(?:play|resume|start\s+playback)$/.test(lower)) {
+    return single({ type: 'player_control', action: 'play', label: 'Play video' });
+  }
+  if (/^(?:pause|stop(?:\s+playback)?)$/.test(lower)) {
+    return single({ type: 'player_control', action: 'pause', label: 'Pause video' });
+  }
+  if (/^(?:jump|go|seek)\s+to\s+(?:the\s+)?(?:start|beginning)$/.test(lower)) {
+    return single({ type: 'player_control', action: 'start', time: 0, label: 'Jump to start' });
+  }
+  if (/^(?:jump|go|seek)\s+to\s+(?:the\s+)?end$/.test(lower)) {
+    return single({ type: 'player_control', action: 'end', label: 'Jump to end' });
+  }
+  const seekMatch = trimmed.match(
+    /^(?:seek|jump|go|skip)(?:\s+to)?\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)$/i
+  );
+  if (seekMatch) {
+    const t = parseChatTimeToken(seekMatch[1]);
+    if (t !== null && t >= 0) {
+      return single({
+        type: 'player_control',
+        action: 'seek',
+        time: t,
+        label: `Seek playhead to ${t}s`,
+      });
+    }
+  }
+
+  const switchReelMatch = lower.match(
+    /^(?:play|open|switch\s+to|load|show|preview|select)\s+(?:generated\s+)?reel\s*#?\s*(\d+)\b/i
+  );
+  if (switchReelMatch) {
+    const index = Math.max(1, Number(switchReelMatch[1]));
+    return single({
+      type: 'switch_reel',
+      index,
+      label: `Open Reel #${index}`,
+    });
+  }
+
+  const downloadMatch = lower.match(
+    /^(?:download|save)(?:\s+(?:generated\s+)?reel(?:\s*#?\s*(\d+))?)?$/i
+  );
+  if (downloadMatch) {
+    const idx = downloadMatch[1] ? Number(downloadMatch[1]) : undefined;
+    if ((ctx.generatedReelsCount ?? 0) > 0 || idx !== undefined) {
+      return single({
+        type: 'download_reel',
+        index: idx,
+        label: idx ? `Download Reel #${idx}` : 'Download generated reel',
+      });
+    }
+  }
+
+  // Project inspection commands
+  if (/^(?:what(?:'s| is)\s+(?:the\s+)?(?:state|status|loaded)|status|state|info|project\s+info)\??$/.test(lower)) {
     return single({ type: 'tool', tool: 'get_state', args: {}, label: 'Check project status' });
+  }
+  if (/\b(?:list|show|what(?:'s| are))\s+(?:the\s+)?clips?\b/.test(lower)) {
+    return single({ type: 'inspect_project', topic: 'clips', label: 'Inspect timeline clips' });
+  }
+  if (/\b(?:list|show|what(?:'s| are))\s+(?:the\s+)?(?:generated\s+)?reels?\b/.test(lower)) {
+    return single({ type: 'inspect_project', topic: 'reels', label: 'List generated reels' });
+  }
+  if (/\b(?:list|show|what(?:'s| are))\s+(?:the\s+)?(?:color\s+)?(?:luts?|looks?|grades?)\b/.test(lower)) {
+    return single({ type: 'inspect_project', topic: 'luts', label: 'List color LUTs' });
+  }
+  if (/\b(?:show|what(?:'s| are))\s+(?:the\s+)?(?:current\s+|active\s+)?(?:settings?|options?)\b/.test(lower)) {
+    return single({ type: 'inspect_project', topic: 'options', label: 'Inspect active reel settings' });
   }
 
   if (
@@ -323,22 +562,124 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
     return single({ type: 'tool', tool: 'list_presets', args: {}, label: 'List Reel style references' });
   }
 
-  // Pure standalone reel option toggles (e.g. "no music", "add transitions", "track speaker", "focus right speaker")
+  // Title change command -> live video render update
+  const newTitle = extractTitleOption(trimmed);
+  if (
+    newTitle &&
+    !matchPresetInText(trimmed, ctx.presets) &&
+    !STYLE_ALIASES.some((a) => a.regex.test(trimmed)) &&
+    !/\b(?:render|generate|make|create|edit)\s+\d*\s*(?:reels?|shorts?)\b/i.test(lower)
+  ) {
+    const targetStyle = resolveTargetStyle(trimmed, ctx);
+    if (targetStyle) {
+      const opts = extractInlineReelOptions(rawClause);
+      return single({
+        type: 'render_style',
+        styleId: targetStyle.id,
+        styleName: targetStyle.name,
+        count: ctx.activeCount,
+        title: newTitle,
+        ...opts,
+        label: `Update title to "${newTitle}" (${targetStyle.shortLabel})`,
+      });
+    }
+  }
+
+  // Regenerate / Redo / Try again / Re-edit current reel
+  if (
+    /^(?:regenerate|re-?render|re-?edit|redo(?:\s+this)?(?:\s+reel)?|render\s+again|try\s+again|apply\s+changes?)$/i.test(
+      lower
+    )
+  ) {
+    const targetStyle = resolveTargetStyle(trimmed, ctx);
+    if (targetStyle) {
+      const count = extractCountOption(rawClause) ?? ctx.activeCount;
+      return single({
+        type: 'render_style',
+        styleId: targetStyle.id,
+        styleName: targetStyle.name,
+        count,
+        title: ctx.activeTitle || undefined,
+        label: `Re-render ${count ?? 1} reel${(count ?? 1) > 1 ? 's' : ''} (${targetStyle.name})`,
+      });
+    }
+  }
+
+  // Switch active style ("switch to ref 11", "change style to ref 3", "use ref 4")
+  if (
+    /\b(?:switch|change|convert)\s+(?:style\s+)?to\b/i.test(lower) ||
+    /^(?:use|apply)\s+(?:@|ref(?:erence)?\b)/i.test(lower)
+  ) {
+    const matchedPreset = matchPresetInText(trimmed, ctx.presets);
+    const styles = ctx.reelStyles ?? [];
+    const targetStyle =
+      (matchedPreset && styles.find((s) => s.id === matchedPreset.id)) ||
+      (() => {
+        for (const alias of STYLE_ALIASES) {
+          if (alias.regex.test(trimmed)) return styles.find((s) => s.id === alias.id) ?? null;
+        }
+        return null;
+      })();
+    if (targetStyle) {
+      const opts = extractInlineReelOptions(rawClause);
+      const count = extractCountOption(rawClause) ?? ctx.activeCount;
+      return single({
+        type: 'render_style',
+        styleId: targetStyle.id,
+        styleName: targetStyle.name,
+        count,
+        title: extractTitleOption(trimmed) ?? (ctx.activeTitle || undefined),
+        ...opts,
+        label: `Switch to ${targetStyle.name}`,
+      });
+    }
+  }
+
+  // Inline reel options (music / transitions / speaker tracking / LUT / Demucs clean vocals)
   const inlineOpts = extractInlineReelOptions(trimmed);
   const hasStyleRenderTrigger =
     Boolean(matchPresetInText(trimmed, ctx.presets)) ||
     STYLE_ALIASES.some((a) => a.regex.test(trimmed)) ||
-    /\b(?:render|generate|edit|make|create|cut|style)\b/i.test(lower);
+    /\b(?:render|generate|re-?edit|re-?render|regenerate|make|create|cut\s+\d*\s*reels?|style)\b/i.test(
+      lower
+    );
 
   if (Object.keys(inlineOpts).length > 0 && !hasStyleRenderTrigger) {
+    if (wantsLiveVideoApply(rawClause, ctx)) {
+      const targetStyle = resolveTargetStyle(trimmed, ctx);
+      if (targetStyle) {
+        const changes: string[] = [];
+        if (inlineOpts.includeBgm === false) changes.push('No Music');
+        else if (inlineOpts.includeBgm === true)
+          changes.push(`Music${inlineOpts.musicMode ? ` (${inlineOpts.musicMode})` : ' ON'}`);
+        if (inlineOpts.includeTransitions === true) changes.push('Transitions ON');
+        if (inlineOpts.includeTransitions === false) changes.push('Transitions OFF');
+        if (inlineOpts.personFocus) changes.push(`Frame: ${inlineOpts.personFocus}`);
+        if (inlineOpts.colorLut) changes.push(`LUT: ${inlineOpts.colorLut}`);
+        if (inlineOpts.cleanVocals !== undefined)
+          changes.push(`Demucs: ${inlineOpts.cleanVocals ? 'ON' : 'OFF'}`);
+        return single({
+          type: 'render_style',
+          styleId: targetStyle.id,
+          styleName: targetStyle.name,
+          count: ctx.activeCount,
+          title: ctx.activeTitle || undefined,
+          ...inlineOpts,
+          label: `Apply to video: ${changes.join(', ')}`,
+        });
+      }
+    }
+
     const parts: string[] = [];
     if (inlineOpts.includeBgm === false) parts.push('No music');
-    else if (inlineOpts.includeBgm === true) parts.push(`Music ON${inlineOpts.musicMode ? ` (${inlineOpts.musicMode})` : ''}`);
+    else if (inlineOpts.includeBgm === true)
+      parts.push(`Music ON${inlineOpts.musicMode ? ` (${inlineOpts.musicMode})` : ''}`);
     if (inlineOpts.includeTransitions === true) parts.push('Transitions & SFX ON');
     if (inlineOpts.includeTransitions === false) parts.push('Transitions OFF');
     if (inlineOpts.personFocus) parts.push(`Person framing: ${inlineOpts.personFocus}`);
     if (inlineOpts.colorLut) parts.push(`Color look: ${inlineOpts.colorLut}`);
-    if (inlineOpts.cleanVocals !== undefined) parts.push(`Demucs vocals: ${inlineOpts.cleanVocals ? 'ON' : 'OFF'}`);
+    if (inlineOpts.cleanVocals !== undefined)
+      parts.push(`Demucs vocals: ${inlineOpts.cleanVocals ? 'ON' : 'OFF'}`);
     return single({
       type: 'set_reel_options',
       patch: inlineOpts,
@@ -346,7 +687,9 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
     });
   }
 
-  const speedMatch = lower.match(/\b(?:cursor(?:\s+speed)?|speed)\s+(?:to\s+)?(slow|normal|fast|instant)\b/);
+  const speedMatch = lower.match(
+    /\b(?:cursor(?:\s+speed)?|speed)\s+(?:to\s+)?(slow|normal|fast|instant)\b/
+  );
   if (speedMatch && CURSOR_SPEEDS.includes(speedMatch[1] as CursorSpeed)) {
     return single({
       type: 'tool',
@@ -356,7 +699,7 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
     });
   }
 
-  if (/^(?:please\s+)?(?:add|create|new|import)\s+(?:a\s+)?(?:pre-?)?(?:reference|ref)\b/i.test(lower)) {
+  if (/^(?:add|create|new|import)\s+(?:a\s+)?(?:pre-?)?(?:reference|ref)\b/i.test(lower)) {
     const videoPath = extractPathArg(trimmed);
     if (videoPath) {
       return single({
@@ -369,7 +712,7 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
     return single({ type: 'pick_reference', label: 'Pick a reference video' });
   }
 
-  if (/^(?:please\s+)?(?:open|load)\b/i.test(lower)) {
+  if (/^(?:open|load)\b/i.test(lower) && !/\breel\b/i.test(lower)) {
     const filePath = extractPathArg(trimmed);
     if (filePath) {
       return single({
@@ -382,8 +725,8 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
     return single({ type: 'pick_video', label: 'Choose a video file' });
   }
 
-  // Generate / Render in a Reel Editor Style Reference (e.g. "generate 3 reels in ref 5", "render @Ref 11 no music")
-  if (/^(?:please\s+)?(?:render|generate|make|create)\b/i.test(lower)) {
+  // Generate / Render / Edit in a Reel Editor Style Reference
+  if (/^(?:render|generate|make|create|edit)\b/i.test(lower)) {
     const styles = ctx.reelStyles ?? [];
     const matchedPreset = matchPresetInText(trimmed, ctx.presets);
     const targetStyle =
@@ -396,10 +739,16 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
         }
         return null;
       })() ||
+      (ctx.activeStyleId ? styles.find((s) => s.id === ctx.activeStyleId) ?? null : null) ||
       (styles.find((s) => s.id === 'ref-5-viral') ?? styles[0] ?? null);
 
-    const count = extractCountOption(trimmed);
-    if (targetStyle && (matchedPreset || STYLE_ALIASES.some((a) => a.regex.test(trimmed)) || /\breels?|shorts?|style|this\s+video|video\b/i.test(lower))) {
+    const count = extractCountOption(rawClause);
+    if (
+      targetStyle &&
+      (matchedPreset ||
+        STYLE_ALIASES.some((a) => a.regex.test(trimmed)) ||
+        /\breels?|shorts?|style|this\s+video|video\b/i.test(rawLower))
+    ) {
       const title = extractTitleOption(trimmed);
       return single({
         type: 'render_style',
@@ -413,7 +762,7 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
     }
   }
 
-  if (/^(?:please\s+)?(?:export|render|save(?:\s+video)?)\b/i.test(lower)) {
+  if (/^(?:export|render|save(?:\s+video)?)\b/i.test(lower)) {
     const outPath = extractPathArg(trimmed);
     if (outPath) {
       return single({
@@ -431,6 +780,24 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
   }
   if (/\b(?:reset\s+crop|uncrop|full\s*frame)\b/.test(lower)) {
     return single({ type: 'tool', tool: 'reset_crop', args: {}, label: 'Reset crop' });
+  }
+
+  // Runnable skill invoked inside a change/apply command (e.g. "apply @color-correct golden hour", "run @demucs")
+  const skillInClause = matchSkillInText(trimmed, ctx.skills ?? []);
+  if (skillInClause && !/^(?:what|explain|describe|show|info)\b/i.test(lower)) {
+    const optPatch = skillToRenderOptionPatch(skillInClause.id, rawClause);
+    const targetStyle = resolveTargetStyle(trimmed, ctx);
+    if (targetStyle) {
+      return single({
+        type: 'render_style',
+        styleId: targetStyle.id,
+        styleName: targetStyle.name,
+        count: ctx.activeCount,
+        title: ctx.activeTitle || undefined,
+        ...optPatch,
+        label: `Run skill @${skillInClause.id} (${targetStyle.shortLabel})`,
+      });
+    }
   }
 
   const wantsPreview = /\b(?:preview|plan|inspect|describe|show)\b/i.test(lower);
@@ -456,7 +823,7 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
     }
     const matchedStyle = (ctx.reelStyles ?? []).find((s) => s.id === matchedPreset.id);
     if (matchedStyle && !wantsCutsOnly) {
-      const count = extractCountOption(trimmed);
+      const count = extractCountOption(rawClause);
       return single({
         type: 'render_style',
         styleId: matchedStyle.id,
@@ -475,7 +842,26 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
     });
   }
 
-  const removeFirstMatch = lower.match(/\b(?:remove|cut|skip|trim\s+off)\s+(?:the\s+)?first\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i);
+  // Cut out / remove time range e.g. "remove 5s to 9s", "cut out 10s to 15s", "delete from 4s to 8s"
+  const removeRangeMatch = lower.match(
+    /\b(?:remove|cut\s+out|delete(?:\s+section)?|skip)\s+(?:from\s+)?([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\s*(?:to|-|–|->)\s*([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i
+  );
+  if (removeRangeMatch) {
+    const start = parseChatTimeToken(removeRangeMatch[1]);
+    const end = parseChatTimeToken(removeRangeMatch[2]);
+    if (start !== null && end !== null && end > start + 0.25) {
+      return single({
+        type: 'remove_range',
+        start,
+        end,
+        label: `Cut out ${start}s to ${end}s`,
+      });
+    }
+  }
+
+  const removeFirstMatch = lower.match(
+    /\b(?:remove|cut(?:\s+off)?|skip|trim\s+off)\s+(?:the\s+)?first\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i
+  );
   if (removeFirstMatch) {
     const offset = parseChatTimeToken(removeFirstMatch[1]);
     const range = getActiveRange(ctx.project);
@@ -490,7 +876,9 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
     }
   }
 
-  const removeLastMatch = lower.match(/\b(?:remove|cut|trim\s+off|shorten\s+by)\s+(?:the\s+)?last\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i);
+  const removeLastMatch = lower.match(
+    /\b(?:remove|cut(?:\s+off)?|trim\s+off|shorten\s+by)\s+(?:the\s+)?last\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i
+  );
   if (removeLastMatch) {
     const offset = parseChatTimeToken(removeLastMatch[1]);
     const range = getActiveRange(ctx.project);
@@ -506,7 +894,7 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
   }
 
   const makeDurationMatch = lower.match(
-    /\b(?:make\s+it|keep|trim\s+(?:the\s+)?first|cut\s+(?:the\s+)?first|shorten\s+to)\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i
+    /\b(?:make\s+it|keep(?:\s+only)?(?:\s+the\s+first)?|trim\s+(?:the\s+)?first|cut\s+(?:the\s+)?first|shorten(?:\s+it)?\s+to)\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i
   );
   if (makeDurationMatch) {
     const dur = parseChatTimeToken(makeDurationMatch[1]);
@@ -522,7 +910,7 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
   }
 
   const trimRangeMatch = trimmed.match(
-    /\b(?:trim|set\s+trim|cut)\b(?:\s+range)?(?:\s+from)?\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\s*(?:to|-|–|->)\s*([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i
+    /\b(?:trim|set\s+trim|keep(?:\s+only)?|cut)\b(?:\s+range)?(?:\s+from)?\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\s*(?:to|-|–|->)\s*([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i
   );
   if (trimRangeMatch) {
     const start = parseChatTimeToken(trimRangeMatch[1]);
@@ -537,7 +925,9 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
     }
   }
 
-  const splitEveryMatch = lower.match(/\b(?:split|cut)\s+every\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i);
+  const splitEveryMatch = lower.match(
+    /\b(?:split|cut)\s+every\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i
+  );
   if (splitEveryMatch) {
     const step = parseChatTimeToken(splitEveryMatch[1]);
     const range = getActiveRange(ctx.project);
@@ -545,13 +935,20 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
       const actions: ChatAction[] = [];
       for (let t = range.start + step; t < range.end - 0.3; t += step) {
         const rounded = Math.round(t * 1000) / 1000;
-        actions.push({ type: 'tool', tool: 'split_at', args: { time: rounded }, label: `Split at ${rounded}s` });
+        actions.push({
+          type: 'tool',
+          tool: 'split_at',
+          args: { time: rounded },
+          label: `Split at ${rounded}s`,
+        });
       }
       if (actions.length > 0) return actions;
     }
   }
 
-  const splitIntoMatch = lower.match(/\b(?:split|cut|divide)\s+(?:into\s+)?(\d+)\s+(?:clips|parts|cuts)\b/i);
+  const splitIntoMatch = lower.match(
+    /\b(?:split|cut|divide)\s+(?:into\s+)?(\d+)\s+(?:clips|parts|cuts)\b/i
+  );
   if (splitIntoMatch) {
     const count = Math.min(12, Math.max(2, Number(splitIntoMatch[1])));
     const range = getActiveRange(ctx.project);
@@ -584,7 +981,7 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
       return single({ type: 'tool', tool: 'split_at', args: { time: t }, label: `Split at ${t}s` });
     }
   }
-  if (/^(?:please\s+)?split(?:\s+(?:here|now|clip|at\s+playhead))?$/i.test(lower)) {
+  if (/^(?:split(?:\s+(?:here|now|clip|at\s+playhead))?)$/i.test(lower)) {
     const t = Math.round(ctx.playhead * 1000) / 1000;
     return single({ type: 'tool', tool: 'split_at', args: { time: t }, label: `Split at ${t}s` });
   }
@@ -665,6 +1062,7 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
     /\bauto\s*edit\b/i.test(lower)
   ) {
     const preferred =
+      (ctx.activeStyleId ? ctx.presets.find((p) => p.id === ctx.activeStyleId) : undefined) ??
       ctx.presets.find((p) => !p.builtIn) ??
       ctx.presets.find((p) => p.id === 'ref-5-viral') ??
       ctx.presets[0];
@@ -674,7 +1072,7 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
       styles.find((s) => s.id === 'ref-5-viral') ??
       styles[0];
     if (targetStyle) {
-      const count = extractCountOption(trimmed);
+      const count = extractCountOption(rawClause);
       return single({
         type: 'render_style',
         styleId: targetStyle.id,
@@ -698,17 +1096,52 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[]
   return null;
 }
 
+/**
+ * Merges consecutive render_style actions from compound prompts such as
+ * "change title to Why Love Fails, no music, golden hour" into a single render call
+ * so the video only renders once with all combined edits applied.
+ */
+function mergeCompoundRenderActions(actions: ChatAction[]): ChatAction[] {
+  const renderActions = actions.filter(
+    (a): a is Extract<ChatAction, { type: 'render_style' }> => a.type === 'render_style'
+  );
+  if (renderActions.length <= 1) return actions;
+
+  const nonRender = actions.filter((a) => a.type !== 'render_style');
+  const merged = renderActions.reduce<Extract<ChatAction, { type: 'render_style' }>>(
+    (acc, cur) => ({
+      ...acc,
+      ...cur,
+      title: cur.title ?? acc.title,
+      count: cur.count ?? acc.count,
+      includeBgm: cur.includeBgm !== undefined ? cur.includeBgm : acc.includeBgm,
+      musicMode: cur.musicMode ?? acc.musicMode,
+      includeTransitions:
+        cur.includeTransitions !== undefined ? cur.includeTransitions : acc.includeTransitions,
+      personFocus: cur.personFocus ?? acc.personFocus,
+      colorLut: cur.colorLut ?? acc.colorLut,
+      cleanVocals: cur.cleanVocals !== undefined ? cur.cleanVocals : acc.cleanVocals,
+      label:
+        cur.styleId !== acc.styleId
+          ? `${cur.styleName} (combined changes)`
+          : `${acc.label} + ${cur.label}`,
+    }),
+    renderActions[0]
+  );
+
+  return [...nonRender, merged];
+}
+
 export function buildHelpReply(presets: Preset[], skills: SkillInfo[] = []): string {
   const refNames = presets.slice(0, 5).map((p) => `@${p.name}`).join(', ');
-  const skillNames = skills.slice(0, 6).map((s) => s.name).join(', ');
+  const skillNames = skills.slice(0, 6).map((s) => `@${s.id}`).join(', ');
   return [
-    'Try commands like:',
-    '• "generate 3 reels in ref 5" or "edit 2 reels in ref 11 no music"',
-    '• "no music", "add music", "add transitions", "no transitions"',
-    '• "track speaker", "left speaker", "right speaker", "center frame"',
-    '• "trim 5s to 12s", "split at 8.5s", "crop to 9:16", "export"',
+    'Ask me to change your video just like Antigravity (100% offline, 0 tokens):',
+    '• Reels & Style: "generate 3 reels in ref 5", "switch to ref 11", "regenerate"',
+    '• Live Changes: "change title to \'Why Love Fails\'", "remove music", "apply golden hour", "focus left speaker", "clean vocals", "turn off transitions"',
+    '• Timeline & Playback: "cut out 5s to 9s", "trim 5s to 20s", "split at 8.5s", "delete clip 2", "crop 9:16", "play reel 2", "download", "undo"',
     refNames ? `Style References: ${refNames}` : '',
-    skillNames ? `Installed Skills: ${skillNames}` : '',
+    skillNames ? `Runnable Skills: ${skillNames}` : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -718,22 +1151,38 @@ export function parseChatCommand(input: string, ctx: ChatParserContext): ChatPar
   const trimmed = input.trim();
   const skills = ctx.skills ?? [];
 
-  if (!trimmed || /^(?:help|\?|commands)$/i.test(trimmed)) {
+  if (!trimmed || /^(?:help|\?|commands|what\s+can\s+you\s+do\??)$/i.test(trimmed)) {
     return { kind: 'reply', text: buildHelpReply(ctx.presets, skills) };
   }
 
-  if (/^(?:list|show|what(?:'s| are)(?: my)?|my)\s+(?:installed\s+)?skills?\??$/i.test(trimmed) || /^skills?$/i.test(trimmed)) {
+  if (
+    /^(?:list|show|what(?:'s| are)(?: my)?|my)\s+(?:installed\s+)?skills?\??$/i.test(trimmed) ||
+    /^skills?$/i.test(trimmed)
+  ) {
     if (skills.length === 0) {
-      return { kind: 'reply', text: 'No skills found in ~/.gemini/config/skills/.' };
+      return { kind: 'reply', text: 'No skills found in bundled skills/ or ~/.gemini/config/skills/.' };
     }
-    const list = skills.map((s) => `• ${s.name}${s.description ? ` — ${s.description.slice(0, 90)}${s.description.length > 90 ? '…' : ''}` : ''}`).join('\n');
+    const list = skills
+      .map(
+        (s) =>
+          `• @${s.id} (${s.name})${s.description ? ` — ${s.description.slice(0, 85)}${s.description.length > 85 ? '…' : ''}` : ''}`
+      )
+      .join('\n');
     return { kind: 'reply', text: `Installed Skills (${skills.length}):\n${list}` };
   }
 
+  // Show Skill guide ONLY when explicitly asking what the skill is, or bare "@skill-id" with no action
   const matchedSkill = matchSkillInText(trimmed, skills);
-  if (matchedSkill && !/^(?:render|generate|apply|preview)\s+ref\b/i.test(trimmed)) {
-    const header = `Skill: ${matchedSkill.name}\n${matchedSkill.description || ''}`.trim();
-    const preview = matchedSkill.content.slice(0, 700) + (matchedSkill.content.length > 700 ? '\n…' : '');
+  const hasActionVerbOnSkill =
+    /\b(?:run|apply|use|enable|clean|grade|render|generate|edit|fix|do|with)\b/i.test(trimmed);
+  if (
+    matchedSkill &&
+    (!hasActionVerbOnSkill || /^(?:what\s+is|explain|describe|show|info)\b/i.test(trimmed)) &&
+    !/^(?:render|generate|apply|preview)\s+ref\b/i.test(trimmed)
+  ) {
+    const header = `Skill: ${matchedSkill.name} (@${matchedSkill.id})\n${matchedSkill.description || ''}`.trim();
+    const preview =
+      matchedSkill.content.slice(0, 700) + (matchedSkill.content.length > 700 ? '\n…' : '');
     return { kind: 'reply', text: `${header}\n\n${preview}` };
   }
 
@@ -760,5 +1209,5 @@ export function parseChatCommand(input: string, ctx: ChatParserContext): ChatPar
     return { kind: 'unknown', text: buildHelpReply(ctx.presets, skills) };
   }
 
-  return { kind: 'actions', actions };
+  return { kind: 'actions', actions: mergeCompoundRenderActions(actions) };
 }

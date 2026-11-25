@@ -130,6 +130,7 @@ export default function App() {
       if (state.rawSourcePath && state.rawSourcePath !== src && state.generatedReels.length > 0) {
         state.clearGeneratedReels();
       }
+      state.setActiveRenderContext({ styleId: null, title: '', count: 1 });
       state.setRawSourcePath(src);
     }
   }, [project.sourcePath]);

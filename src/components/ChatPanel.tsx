@@ -4,6 +4,7 @@ import {
   BookOpen,
   Bot,
   CheckCircle2,
+  Download,
   Film,
   Loader2,
   MessageSquare,
@@ -23,6 +24,7 @@ import { editEngine } from '../editEngine';
 import { type ChatAction, parseChatCommand } from '../mcp/chatCommandEngine';
 import { handleMcpToolRequest } from '../mcp/executor';
 import { useEditorStore } from '../store/useEditorStore';
+import { formatTime } from '../utils/time';
 import type { PersonFocusMode, SkillInfo } from '../vite-env';
 
 interface ChatPanelProps {
@@ -112,8 +114,12 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
   const skills = useEditorStore((s) => s.skills);
   const reelStyles = useEditorStore((s) => s.reelStyles);
   const project = useEditorStore((s) => s.project);
+  const generatedReels = useEditorStore((s) => s.generatedReels);
+  const activeStyleId = useEditorStore((s) => s.activeStyleId);
+  const activeTitle = useEditorStore((s) => s.activeTitle);
   const reelOptions = useEditorStore((s) => s.reelOptions);
   const setReelOptions = useEditorStore((s) => s.setReelOptions);
+  const setToast = useEditorStore((s) => s.setToast);
   const chatMessages = useEditorStore((s) => s.chatMessages);
   const addChatMessage = useEditorStore((s) => s.addChatMessage);
   const clearChatMessages = useEditorStore((s) => s.clearChatMessages);
@@ -219,6 +225,11 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
       playhead: current.playhead,
       skills: current.skills,
       reelStyles: current.reelStyles,
+      colorLuts: current.colorLuts,
+      activeStyleId: current.activeStyleId,
+      activeTitle: current.activeTitle,
+      activeCount: current.activeCount,
+      generatedReelsCount: current.generatedReels.length,
     });
 
     if (parsed.kind === 'reply') {
@@ -234,13 +245,227 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
     setRunning(true);
     const stepResults: Array<{ label: string; ok: boolean; detail?: string }> = [];
     const notes: string[] = [];
+    let generatedReelsSnapshot:
+      | Array<{ index: number; outputPath: string; title: string }>
+      | undefined;
 
     try {
       for (const action of parsed.actions) {
         if (action.type === 'set_reel_options') {
           useEditorStore.getState().setReelOptions(action.patch);
           stepResults.push({ label: action.label, ok: true });
-          notes.push(`Updated reel settings: ${action.label.replace(/^Set reel options:\s*/i, '')}.`);
+          const hint =
+            useEditorStore.getState().project.sourcePath
+              ? ' Updated setting (type "regenerate" or click any Style to apply to your video).'
+              : '';
+          notes.push(`Updated reel settings: ${action.label.replace(/^Set reel options:\s*/i, '')}.${hint}`);
+          continue;
+        }
+
+        if (action.type === 'player_control') {
+          const st = useEditorStore.getState();
+          if (!st.project.sourcePath) {
+            stepResults.push({ label: action.label, ok: false, detail: 'Open a video first' });
+            continue;
+          }
+          if (action.action === 'play') {
+            st.setIsPlaying(true);
+            notes.push('Playing video.');
+          } else if (action.action === 'pause') {
+            st.setIsPlaying(false);
+            notes.push('Paused video.');
+          } else if (action.action === 'start') {
+            st.setPlayhead(0);
+            notes.push('Moved playhead to 00:00.000.');
+          } else if (action.action === 'end') {
+            const lastEnd = st.project.clips[st.project.clips.length - 1]?.end ?? st.project.duration;
+            st.setPlayhead(Math.max(0, lastEnd - 0.05));
+            notes.push(`Moved playhead near end (${formatTime(lastEnd)}).`);
+          } else if (action.action === 'seek' && action.time !== undefined) {
+            const clamped = Math.max(0, Math.min(st.project.duration || action.time, action.time));
+            st.setPlayhead(clamped);
+            notes.push(`Seeked playhead to ${formatTime(clamped)}.`);
+          }
+          stepResults.push({ label: action.label, ok: true });
+          continue;
+        }
+
+        if (action.type === 'switch_reel') {
+          const reels = useEditorStore.getState().generatedReels;
+          const target = reels[action.index - 1] ?? reels.find((r) => r.index === action.index);
+          if (!target) {
+            stepResults.push({
+              label: action.label,
+              ok: false,
+              detail:
+                reels.length === 0
+                  ? 'No generated reels yet'
+                  : `Only ${reels.length} reel(s) available`,
+            });
+            notes.push(
+              reels.length === 0
+                ? 'No generated reels yet. Generate reels first.'
+                : `Reel #${action.index} not found (available: 1..${reels.length}).`
+            );
+            continue;
+          }
+          await editEngine.loadVideo(target.outputPath);
+          useEditorStore.getState().setIsPlaying(true);
+          stepResults.push({ label: action.label, ok: true });
+          notes.push(`Loaded Reel #${target.index} ("${target.title}") into the player.`);
+          continue;
+        }
+
+        if (action.type === 'download_reel') {
+          const st = useEditorStore.getState();
+          const target =
+            action.index !== undefined
+              ? st.generatedReels[action.index - 1] ??
+                st.generatedReels.find((r) => r.index === action.index)
+              : st.generatedReels.find((r) => r.outputPath === st.project.sourcePath) ??
+                st.generatedReels[0];
+          if (target) {
+            const base = `${st.activeStyleId ?? target.styleId}_reel_${target.index}.mp4`;
+            const savedPath = await window.videoEditorAPI.downloadGeneratedReel(
+              target.outputPath,
+              base
+            );
+            if (!savedPath) {
+              stepResults.push({ label: action.label, ok: false, detail: 'Cancelled' });
+              continue;
+            }
+            stepResults.push({ label: action.label, ok: true });
+            notes.push(`Downloaded Reel #${target.index} to ${savedPath}`);
+            setToast({ type: 'success', text: `Downloaded Reel #${target.index}` });
+            continue;
+          }
+          // Fall back to standard video export dialog when no generated reel exists
+          const base =
+            st.project.sourcePath?.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || 'export';
+          const outPath = await window.videoEditorAPI.saveVideoDialog(`${base}-edited.mp4`);
+          if (!outPath) {
+            stepResults.push({ label: action.label, ok: false, detail: 'Cancelled' });
+            continue;
+          }
+          const expRes = await handleMcpToolRequest({
+            id: `chat-${Date.now()}`,
+            tool: 'export_video',
+            args: { output_path: outPath },
+          });
+          if (!expRes.ok) {
+            stepResults.push({ label: action.label, ok: false, detail: expRes.error ?? 'Failed' });
+            notes.push(expRes.error ?? 'Export failed.');
+            continue;
+          }
+          stepResults.push({ label: action.label, ok: true });
+          notes.push(`Exported video to ${outPath}`);
+          continue;
+        }
+
+        if (action.type === 'inspect_project') {
+          const st = useEditorStore.getState();
+          if (action.topic === 'clips') {
+            if (!st.project.sourcePath) {
+              notes.push('No video loaded.');
+            } else {
+              const lines = st.project.clips.map(
+                (c, i) => `• Clip ${i + 1} (${c.id}): ${c.start.toFixed(2)}s → ${c.end.toFixed(2)}s (${(c.end - c.start).toFixed(2)}s)`
+              );
+              notes.push(`Timeline Clips (${st.project.clips.length}):\n${lines.join('\n')}`);
+            }
+          } else if (action.topic === 'reels') {
+            if (st.generatedReels.length === 0) {
+              notes.push('No generated reels yet. Type "edit 1 reel in ref 5" or click a Style Reference.');
+            } else {
+              const lines = st.generatedReels.map(
+                (r) => `• Reel #${r.index}: "${r.title}" (${r.duration}s, ${r.brollCount ?? 0} B-rolls)`
+              );
+              notes.push(`Generated Reels (${st.generatedReels.length}):\n${lines.join('\n')}`);
+              generatedReelsSnapshot = st.generatedReels.map((r) => ({
+                index: r.index,
+                outputPath: r.outputPath,
+                title: r.title ?? `Reel #${r.index}`,
+              }));
+            }
+          } else if (action.topic === 'luts') {
+            const list =
+              st.colorLuts.length > 0
+                ? st.colorLuts.map((l) => `• ${l.name} ("${l.id}")`).join('\n')
+                : 'No LUTs loaded.';
+            notes.push(`Color LUTs (${st.colorLuts.length}):\n${list}`);
+          } else if (action.topic === 'options') {
+            const o = st.reelOptions;
+            notes.push(
+              [
+                `Active Video Settings:`,
+                `• Style: ${st.activeStyleId ?? 'None rendered yet'}`,
+                `• Title: ${st.activeTitle || '(auto-picked from Whisper speech)'}`,
+                `• Music: ${o.includeBgm ? `ON (${o.musicMode})` : 'No Music'}`,
+                `• Transitions + SFX: ${o.includeTransitions ? 'ON' : 'OFF'}`,
+                `• Speaker Framing: ${o.personFocus}`,
+                `• Color LUT: ${o.colorLut}`,
+                `• Demucs Clean Vocals: ${o.cleanVocals ? 'ON' : 'OFF'}`,
+              ].join('\n')
+            );
+          }
+          stepResults.push({ label: action.label, ok: true });
+          continue;
+        }
+
+        if (action.type === 'remove_range') {
+          const st = useEditorStore.getState();
+          if (!st.project.sourcePath) {
+            stepResults.push({ label: action.label, ok: false, detail: 'Open a video first' });
+            notes.push('Open a video first before cutting out a range.');
+            continue;
+          }
+          const clipContaining = st.project.clips.find(
+            (c) => action.start >= c.start && action.end <= c.end
+          );
+          if (!clipContaining) {
+            stepResults.push({
+              label: action.label,
+              ok: false,
+              detail: 'Range spans outside a single clip',
+            });
+            notes.push(
+              `Could not cut ${action.start}s–${action.end}s: make sure both times lie inside an existing clip.`
+            );
+            continue;
+          }
+          try {
+            if (action.start > clipContaining.start + 0.15) {
+              editEngine.splitAt(action.start);
+            }
+            const afterStartSplit = useEditorStore.getState().project.clips;
+            const targetSecond = afterStartSplit.find(
+              (c) => action.end > c.start + 0.15 && action.end < c.end - 0.15
+            );
+            if (targetSecond) {
+              editEngine.splitAt(action.end);
+            }
+            const afterEndSplit = useEditorStore.getState().project.clips;
+            const clipToDelete = afterEndSplit.find(
+              (c) =>
+                Math.abs(c.start - action.start) < 0.2 &&
+                Math.abs(c.end - action.end) < 0.2
+            );
+            if (!clipToDelete) {
+              throw new Error('Could not isolate exact range to remove.');
+            }
+            if (afterEndSplit.length <= 1) {
+              throw new Error('Cannot remove the entire remaining video.');
+            }
+            editEngine.deleteClip(clipToDelete.id);
+            stepResults.push({ label: action.label, ok: true });
+            notes.push(
+              `Removed ${action.start}s–${action.end}s (${clipToDelete.id}) from the timeline.`
+            );
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Failed to cut range.';
+            stepResults.push({ label: action.label, ok: false, detail: msg });
+            notes.push(msg);
+          }
           continue;
         }
 
@@ -254,7 +479,7 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
             stepResults.push({ label: action.label, ok: false, detail: 'Open a video first' });
             addChatMessage({
               role: 'assistant',
-              text: 'Open a raw video first, then click or chat any style reference.',
+              text: 'Open a raw video first, then click or chat any edit change.',
               status: 'error',
               steps: stepResults,
             });
@@ -263,25 +488,42 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
 
           const opts = useEditorStore.getState().reelOptions;
           const effIncludeBgm = action.includeBgm ?? opts.includeBgm;
-          const effMusicMode = action.musicMode && action.musicMode !== 'none' ? action.musicMode : opts.musicMode;
+          const effMusicMode =
+            action.musicMode && action.musicMode !== 'none' ? action.musicMode : opts.musicMode;
           const effTransitions = action.includeTransitions ?? opts.includeTransitions;
           const effPersonFocus = action.personFocus ?? opts.personFocus;
           const effColorLut = action.colorLut ?? opts.colorLut;
           const effCleanVocals = action.cleanVocals ?? opts.cleanVocals;
           const count = action.count ?? 1;
+          const effTitle = action.title ?? (stateBefore.activeTitle || undefined);
+
+          // Persist applied changes into live UI toggles & active context
+          useEditorStore.getState().setReelOptions({
+            includeBgm: effIncludeBgm,
+            musicMode: effMusicMode,
+            includeTransitions: effTransitions,
+            personFocus: effPersonFocus,
+            colorLut: effColorLut,
+            cleanVocals: effCleanVocals,
+          });
+          useEditorStore.getState().setActiveRenderContext({
+            styleId: action.styleId,
+            title: effTitle ?? '',
+            count,
+          });
 
           useEditorStore.getState().clearGeneratedReels();
           useEditorStore.setState({
             isRenderingStyle: true,
             styleRenderProgress: 3,
-            styleRenderStage: `Analyzing raw video for ${count} ${action.styleName} reel${count > 1 ? 's' : ''}...`,
+            styleRenderStage: `Applying ${action.styleName} edit (${count} reel${count > 1 ? 's' : ''})...`,
           });
           try {
             const res = await window.videoEditorAPI.renderReelStyle({
               styleId: action.styleId,
               project: curProject,
               count,
-              title: action.title,
+              title: effTitle,
               includeBgm: effIncludeBgm,
               musicMode: effIncludeBgm ? effMusicMode : 'none',
               includeTransitions: effTransitions,
@@ -293,21 +535,30 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
             if (firstOutput) {
               await editEngine.loadVideo(firstOutput);
             }
+            const renderedList = useEditorStore.getState().generatedReels;
+            generatedReelsSnapshot = renderedList.map((r) => ({
+              index: r.index,
+              outputPath: r.outputPath,
+              title: r.title ?? `Reel #${r.index}`,
+            }));
             stepResults.push({ label: action.label, ok: true });
             const totalGenerated = res.reels?.length ?? 1;
             const stats = [
               `${totalGenerated} reel${totalGenerated > 1 ? 's' : ''} ready`,
+              effColorLut !== 'none' ? `LUT: ${effColorLut}` : null,
               res.usedWhisper ? `${res.wordCount ?? 0} words` : null,
-              res.brollFiles?.length ? `B-rolls: ${res.brollFiles.join(', ')}` : res.brollCount ? `${res.brollCount} B-rolls` : null,
+              res.brollFiles?.length
+                ? `B-rolls: ${res.brollFiles.join(', ')}`
+                : res.brollCount
+                  ? `${res.brollCount} B-rolls`
+                  : null,
               res.usedBgm ? 'Ducked BGM' : 'No Music',
               res.usedTransitions ? 'Transitions + SFX' : 'Hard cuts',
-              res.usedPersonTracking ? 'Face-tracked framing' : null,
+              res.usedPersonTracking ? `Speaker tracked (${effPersonFocus})` : null,
             ]
               .filter(Boolean)
               .join(' · ');
-            notes.push(
-              `Complete in ${res.styleName} (${stats}).\nOpen the Presets tab to Play all reels or click Download.`
-            );
+            notes.push(`Updated video in ${res.styleName} (${stats}).`);
           } finally {
             useEditorStore.setState({
               isRenderingStyle: false,
@@ -408,6 +659,7 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
         text: finalText,
         status: stepResults.some((s) => !s.ok) ? 'error' : 'ok',
         steps: stepResults,
+        generatedReelsSnapshot,
       });
     } catch (err) {
       addChatMessage({
@@ -564,14 +816,24 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
               >
                 <button
                   type="button"
-                  onClick={() => void executePrompt(`@${skill.id}`)}
-                  title={skill.description || skill.name}
+                  onClick={() => void executePrompt(`what is @${skill.id}`)}
+                  title={`${skill.description || skill.name} (Click for guide)`}
                   className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                 >
                   <span className="shrink-0 rounded bg-indigo-500/20 px-1 py-0.5 text-[9px] font-semibold uppercase text-indigo-300">
                     Skill
                   </span>
                   <span className="truncate font-medium text-zinc-100">{skill.name}</span>
+                </button>
+                <button
+                  type="button"
+                  data-edit-id={`chat-run-skill-${skill.id}`}
+                  disabled={disabled || running || !project.sourcePath}
+                  onClick={() => void executePrompt(`apply @${skill.id}`)}
+                  title={project.sourcePath ? `Run skill "${skill.name}" on video` : 'Open a video first'}
+                  className="rounded bg-indigo-600/80 p-1 text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  <Sparkles className="h-3 w-3" />
                 </button>
               </div>
             ))
@@ -647,6 +909,40 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
         </div>
       </div>
 
+      {/* Active Target Context Bar */}
+      {project.sourcePath && (
+        <div
+          data-edit-id="chat-active-context"
+          className="flex flex-wrap items-center gap-1.5 rounded-lg border border-zinc-800/80 bg-zinc-900/50 px-2 py-1 text-[10px] text-zinc-400"
+        >
+          <span className="font-semibold text-indigo-300">
+            {activeStyleId
+              ? styleById.get(activeStyleId)?.shortLabel ?? activeStyleId
+              : 'Raw Timeline'}
+          </span>
+          <span>·</span>
+          <span>{generatedReels.length > 0 ? `${generatedReels.length} reel${generatedReels.length > 1 ? 's' : ''}` : `${project.clips.length} clip${project.clips.length > 1 ? 's' : ''}`}</span>
+          {reelOptions.colorLut !== 'none' && (
+            <>
+              <span>·</span>
+              <span className="text-amber-300">LUT: {reelOptions.colorLut}</span>
+            </>
+          )}
+          {reelOptions.cleanVocals && (
+            <>
+              <span>·</span>
+              <span className="text-emerald-300">Demucs</span>
+            </>
+          )}
+          {activeTitle && (
+            <>
+              <span>·</span>
+              <span className="truncate text-zinc-300">&ldquo;{activeTitle}&rdquo;</span>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Messages Feed */}
       <div
         data-edit-id="chat-messages"
@@ -692,6 +988,32 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
                   ))}
                 </div>
               )}
+
+              {msg.generatedReelsSnapshot && msg.generatedReelsSnapshot.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1 border-t border-zinc-800/80 pt-1.5">
+                  {msg.generatedReelsSnapshot.map((r) => (
+                    <div key={`${msg.id}-reel-${r.index}`} className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => void executePrompt(`play reel ${r.index}`)}
+                        className="flex items-center gap-1 rounded-md border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-100 hover:bg-zinc-700"
+                        title={r.title}
+                      >
+                        <Play className="h-2.5 w-2.5 text-emerald-400" />
+                        <span>Reel #{r.index}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void executePrompt(`download reel ${r.index}`)}
+                        className="rounded-md border border-indigo-500/40 bg-indigo-600/20 p-1 text-indigo-200 hover:bg-indigo-600/40"
+                        title={`Download Reel #${r.index}`}
+                      >
+                        <Download className="h-2.5 w-2.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         ))}
@@ -703,6 +1025,41 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
           </div>
         )}
         <div ref={messagesEndRef} />
+      </div>
+
+      {/* Quick Change Suggestion Chips */}
+      <div className="flex flex-wrap gap-1 px-0.5">
+        {(activeStyleId
+          ? [
+              { label: reelOptions.includeBgm ? 'No music' : 'Add music', cmd: reelOptions.includeBgm ? 'remove music from video' : 'add music to video' },
+              { label: 'Golden Hour', cmd: 'apply golden hour look' },
+              { label: 'Left speaker', cmd: 'focus left speaker' },
+              { label: 'Clean vocals', cmd: 'clean vocals with demucs' },
+              { label: 'Download', cmd: 'download' },
+            ]
+          : project.sourcePath
+            ? [
+                { label: 'Edit Ref 5', cmd: 'generate 1 reel in ref 5' },
+                { label: 'Golden Hour', cmd: 'apply golden hour look to this video' },
+                { label: 'Crop 9:16', cmd: 'crop to 9:16' },
+                { label: 'Clean vocals', cmd: 'clean vocals in this video' },
+              ]
+            : [
+                { label: 'Open video', cmd: 'open video' },
+                { label: 'List references', cmd: 'list references' },
+                { label: 'List skills', cmd: 'list skills' },
+              ]
+        ).map((chip) => (
+          <button
+            key={chip.label}
+            type="button"
+            disabled={disabled || running}
+            onClick={() => void executePrompt(chip.cmd)}
+            className="rounded-md border border-zinc-800 bg-zinc-900/90 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:border-indigo-500/50 hover:text-white disabled:opacity-40"
+          >
+            {chip.label}
+          </button>
+        ))}
       </div>
 
       {/* Composer + @ Mention Autocomplete */}

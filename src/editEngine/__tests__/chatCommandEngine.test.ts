@@ -102,4 +102,105 @@ describe('chatCommandEngine (offline zero-token)', () => {
     expect(res.actions[0]).toMatchObject({ type: 'tool', tool: 'set_trim', args: { start: 5, end: 12 } });
     expect(res.actions[1]).toMatchObject({ type: 'tool', tool: 'set_crop_aspect', args: { ratio: '9:16' } });
   });
+
+  it('re-renders live video when activeStyleId exists and user asks for changes like title, music, LUT, or speaker focus', () => {
+    const res = parseChatCommand(
+      'can you please change title to "Why Love Fails", remove music, and apply golden hour',
+      {
+        presets: samplePresets,
+        project: sampleProject,
+        playhead: 0,
+        reelStyles: sampleStyles,
+        activeStyleId: 'ref-5-viral',
+        activeCount: 2,
+      }
+    );
+    expect(res.kind).toBe('actions');
+    if (res.kind !== 'actions') return;
+    expect(res.actions).toHaveLength(1);
+    expect(res.actions[0]).toMatchObject({
+      type: 'render_style',
+      styleId: 'ref-5-viral',
+      count: 2,
+      title: 'Why Love Fails',
+      includeBgm: false,
+      colorLut: 'golden-hour',
+    });
+  });
+
+  it('supports Antigravity-style section removal, reel playback switching, downloads, and runnable skills', () => {
+    const cutRes = parseChatCommand('cut out 5s to 9s in this video', {
+      presets: samplePresets,
+      project: sampleProject,
+      playhead: 0,
+      reelStyles: sampleStyles,
+    });
+    expect(cutRes.kind).toBe('actions');
+    if (cutRes.kind === 'actions') {
+      expect(cutRes.actions[0]).toMatchObject({ type: 'remove_range', start: 5, end: 9 });
+    }
+
+    const switchRes = parseChatCommand('play reel 2', {
+      presets: samplePresets,
+      project: sampleProject,
+      playhead: 0,
+      reelStyles: sampleStyles,
+      generatedReelsCount: 3,
+    });
+    expect(switchRes.kind).toBe('actions');
+    if (switchRes.kind === 'actions') {
+      expect(switchRes.actions[0]).toMatchObject({ type: 'switch_reel', index: 2 });
+    }
+
+    const dlRes = parseChatCommand('download reel 2', {
+      presets: samplePresets,
+      project: sampleProject,
+      playhead: 0,
+      reelStyles: sampleStyles,
+      generatedReelsCount: 3,
+    });
+    expect(dlRes.kind).toBe('actions');
+    if (dlRes.kind === 'actions') {
+      expect(dlRes.actions[0]).toMatchObject({ type: 'download_reel', index: 2 });
+    }
+
+    const skillRes = parseChatCommand('apply @demucs', {
+      presets: samplePresets,
+      project: sampleProject,
+      playhead: 0,
+      reelStyles: sampleStyles,
+      skills: [
+        {
+          id: 'demucs',
+          name: 'Demucs',
+          description: 'Vocal isolation',
+          path: '/tmp/demucs.md',
+          category: 'audio-video',
+          content: 'Vocal isolation',
+        },
+      ],
+    });
+    expect(skillRes.kind).toBe('actions');
+    if (skillRes.kind === 'actions') {
+      expect(skillRes.actions[0]).toMatchObject({
+        type: 'render_style',
+        cleanVocals: true,
+      });
+    }
+  });
+
+  it('understands natural "edit any one reel in this video" requests', () => {
+    const res = parseChatCommand('edit any one reel in this video', {
+      presets: samplePresets,
+      project: sampleProject,
+      playhead: 0,
+      reelStyles: sampleStyles,
+    });
+    expect(res.kind).toBe('actions');
+    if (res.kind !== 'actions') return;
+    expect(res.actions[0]).toMatchObject({
+      type: 'render_style',
+      styleId: 'ref-5-viral',
+    });
+  });
 });
