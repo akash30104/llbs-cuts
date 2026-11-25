@@ -27,8 +27,8 @@ import {
 import { analyzeReferenceVideo, copyReferenceIntoPresetAssets } from './referenceAnalyzer';
 import { loadSettings, resetSettings, saveSettings } from './settings';
 import { type AppSettings, qualityToCrf } from './settingsSchema';
-import { type AiChatRequest, runAiChatTurn } from './aiChat';
 import {
+  copyReelToDestination,
   loadSkillsAndStyles,
   type RenderReelStyleRequest,
   startReelStyleRender,
@@ -449,16 +449,31 @@ export function registerIpcHandlers(
     if (activeReelRender) {
       throw new Error('A reel style render is already in progress.');
     }
-    const ctrl = startReelStyleRender(req, (progress) => {
-      const win = getWindow();
-      if (win && !win.isDestroyed()) {
-        win.webContents.send('skills:render-progress', progress);
+    const ctrl = startReelStyleRender(
+      req,
+      (progress) => {
+        const win = getWindow();
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('skills:render-progress', progress);
+        }
+      },
+      (reel) => {
+        allowMediaPath(reel.outputPath);
+        const win = getWindow();
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('skills:reel-generated', reel);
+        }
       }
-    });
+    );
     activeReelRender = ctrl;
     try {
       const res = await ctrl.promise;
       allowMediaPath(res.outputPath);
+      if (res.reels) {
+        for (const r of res.reels) {
+          allowMediaPath(r.outputPath);
+        }
+      }
       return res;
     } finally {
       activeReelRender = null;
@@ -469,5 +484,24 @@ export function registerIpcHandlers(
     activeReelRender?.cancel();
   });
 
-  ipcMain.handle('ai:chat-turn', async (_event, req: AiChatRequest) => runAiChatTurn(req));
+  ipcMain.handle(
+    'skills:download-reel',
+    async (_event, sourcePath: string, suggestedName?: string): Promise<string | null> => {
+      const win = getWindow();
+      const defaultPath = suggestedName || path.basename(sourcePath) || 'reel.mp4';
+      const options: Electron.SaveDialogOptions = {
+        title: 'Save Generated Reel',
+        defaultPath,
+        filters: [{ name: 'MP4 Video', extensions: ['mp4'] }],
+      };
+      const result = win
+        ? await dialog.showSaveDialog(win, options)
+        : await dialog.showSaveDialog(options);
+      if (result.canceled || !result.filePath) {
+        return null;
+      }
+      await copyReelToDestination(sourcePath, result.filePath);
+      return result.filePath;
+    }
+  );
 }

@@ -522,6 +522,446 @@ def esc_ffmpeg(path_or_text: str) -> str:
     )
 
 
+def render_single_reel(
+    *,
+    input_path: Path,
+    style_id: str,
+    output_path: Path,
+    ffmpeg_bin: str,
+    reel_dir: Path,
+    custom_title: str,
+    user_crop: Optional[Dict[str, Any]],
+    user_clips: Optional[List[Dict[str, float]]],
+    has_audio: bool,
+    meta: Dict[str, Any],
+    win_start: float,
+    win_end: float,
+    segments: List[Dict[str, Any]],
+    silences: List[Tuple[float, float]],
+    used_whisper: bool,
+    reel_index: int,
+    reel_total: int,
+    prog_start: int,
+    prog_span: int,
+    tmp_dir: Path,
+) -> Tuple[int, Dict[str, Any]]:
+    win_dur = max(0.5, win_end - win_start)
+    ordered_segs, auto_title = pick_editorial_plan(segments, silences, win_dur, style_id, user_clips)
+    banner_title = custom_title.strip() or auto_title
+    if reel_total > 1 and custom_title.strip():
+        banner_title = f"{custom_title.strip()} #{reel_index}"
+
+    timeline_words: List[Dict[str, Any]] = []
+    cur_t = 0.0
+    insert_reset_pause = (
+        style_id == "ref-5-viral"
+        and len(ordered_segs) >= 2
+        and sum(s["end"] - s["start"] for s in ordered_segs) > 12.0
+    )
+    pause_after_idx = 0 if insert_reset_pause else -1
+
+    for idx, seg in enumerate(ordered_segs):
+        seg_dur = seg["end"] - seg["start"]
+        for w in seg["words"]:
+            rel_s = max(0.0, float(w["start"]) - seg["start"])
+            rel_e = min(seg_dur, max(rel_s + 0.08, float(w["end"]) - seg["start"]))
+            timeline_words.append({
+                "word": w["word"],
+                "t_start": round(cur_t + rel_s, 3),
+                "t_end": round(cur_t + rel_e, 3),
+            })
+        cur_t += seg_dur
+        if idx == pause_after_idx:
+            cur_t += 1.0
+
+    total_timeline_dur = max(0.5, cur_t)
+    full_text = " ".join(s.get("text", "") for s in ordered_segs)
+
+    broll_slots = pick_brolls_for_timeline(
+        reel_dir / "assets" / "brolls",
+        full_text,
+        style_id,
+        total_timeline_dur,
+        ffmpeg_bin,
+    )
+
+    ass_path = tmp_dir / f"subtitles_{reel_index}.ass"
+    has_ass = build_ass_subtitles(timeline_words, style_id, ass_path)
+
+    audio_dir = reel_dir / "assets" / "audio"
+    bgm_file_map = {
+        "ref-5-viral": ("ref5_bgm.mp3", -23),
+        "ref-3-kinetic": ("ramayan_flute_bgm.mp3", -23),
+        "ref-4-split": ("ramayan_flute_bgm.mp3", -23),
+        "ref-11-banner": ("ramayan_flute_bgm.mp3", -23),
+        "ref-header-banner": ("bgm_bed.mp3", -20),
+    }
+    bgm_name, bgm_db = bgm_file_map.get(style_id, ("ramayan_flute_bgm.mp3", -23))
+    bgm_path = audio_dir / bgm_name
+    use_bgm = has_audio and bgm_path.exists()
+
+    label_prefix = f"Reel {reel_index}/{reel_total}: " if reel_total > 1 else ""
+    emit_progress(prog_start + int(prog_span * 0.15), f"{label_prefix}Assembling cuts & framing in {style_id}...")
+
+    ff_inputs: List[str] = ["-y"]
+    if win_start > 0.05:
+        ff_inputs.extend(["-ss", f"{win_start:.3f}"])
+    if win_end < meta["duration"] - 0.1:
+        ff_inputs.extend(["-t", f"{win_dur + 0.5:.3f}"])
+    ff_inputs.extend(["-i", str(input_path)])
+
+    for slot in broll_slots:
+        ff_inputs.extend(["-stream_loop", "-1", "-i", slot["path"]])
+    if use_bgm:
+        ff_inputs.extend(["-stream_loop", "-1", "-i", str(bgm_path)])
+
+    filter_parts: List[str] = []
+    v_concat_labels: List[str] = []
+    a_concat_labels: List[str] = []
+
+    crop_chain = ""
+    if user_crop and all(k in user_crop for k in ("x", "y", "width", "height")):
+        crop_chain = f"crop={int(user_crop['width'])}:{int(user_crop['height'])}:{int(user_crop['x'])}:{int(user_crop['y'])},"
+
+    if style_id == "ref-3-kinetic":
+        base_v_fmt = (
+            f"{crop_chain}eq=contrast=1.12:saturation=0.85:brightness=-0.02,colorbalance=rs=0.04:gs=0.02:bs=-0.04,"
+            "scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608,setsar=1,pad=1080:1920:0:656:color=black"
+        )
+        broll_v_fmt = "scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608,setsar=1"
+        broll_y = 656
+    elif style_id in ("ref-11-banner", "ref-header-banner"):
+        base_v_fmt = (
+            f"{crop_chain}eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03,"
+            "scale=1080:940:force_original_aspect_ratio=increase,crop=1080:940,setsar=1,pad=1080:1920:0:558:color=black"
+        )
+        broll_v_fmt = "scale=1080:940:force_original_aspect_ratio=increase,crop=1080:940,setsar=1"
+        broll_y = 558
+    elif style_id == "ref-4-split":
+        if not crop_chain and meta["width"] >= meta["height"] * 1.45:
+            half_w = (meta["width"] // 2) & ~1
+            half_h = meta["height"] & ~1
+            base_v_fmt = (
+                "split=2[splL][splR];"
+                f"[splL]crop={half_w}:{half_h}:0:0,scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,setsar=1[topH];"
+                f"[splR]crop={half_w}:{half_h}:{half_w}:0,scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,setsar=1[botH];"
+                "[topH][botH]vstack=inputs=2,eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03,drawbox=x=0:y=959:w=1080:h=2:color=black:t=fill"
+            )
+        else:
+            base_v_fmt = (
+                f"{crop_chain}eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03,"
+                "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
+            )
+        broll_v_fmt = "scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608,setsar=1,pad=1080:1920:0:656:color=black"
+        broll_y = 0
+    else:
+        base_v_fmt = (
+            f"{crop_chain}eq=contrast=1.08:saturation=1.05,"
+            "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
+        )
+        broll_v_fmt = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
+        broll_y = 0
+
+    for idx, seg in enumerate(ordered_segs):
+        filter_parts.append(
+            f"[0:v]trim=start={seg['start']:.3f}:end={seg['end']:.3f},setpts=PTS-STARTPTS,fps=30[vseg{idx}]"
+        )
+        v_concat_labels.append(f"[vseg{idx}]")
+        if has_audio:
+            filter_parts.append(
+                f"[0:a]atrim=start={seg['start']:.3f}:end={seg['end']:.3f},asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aseg{idx}]"
+            )
+            a_concat_labels.append(f"[aseg{idx}]")
+        if idx == pause_after_idx:
+            filter_parts.append("color=c=#0A0A0A:s=1080x1920:r=30:d=1.0[vpause]")
+            v_concat_labels.append("[vpause]")
+            if has_audio:
+                filter_parts.append("anullsrc=r=48000:cl=stereo:d=1.0[apause]")
+                a_concat_labels.append("[apause]")
+
+    if style_id == "ref-4-split" and "split=2" in base_v_fmt:
+        if len(v_concat_labels) == 1:
+            filter_parts.append(f"{v_concat_labels[0]}copy[vrawcat]")
+        else:
+            filter_parts.append(f"{''.join(v_concat_labels)}concat=n={len(v_concat_labels)}:v=1:a=0[vrawcat]")
+        filter_parts.append(f"[vrawcat]{base_v_fmt}[vstyled]")
+    else:
+        if len(v_concat_labels) == 1:
+            filter_parts.append(f"{v_concat_labels[0]}{base_v_fmt}[vstyled]")
+        else:
+            filter_parts.append(f"{''.join(v_concat_labels)}concat=n={len(v_concat_labels)}:v=1:a=0,{base_v_fmt}[vstyled]")
+
+    if has_audio:
+        if len(a_concat_labels) == 1:
+            filter_parts.append(f"{a_concat_labels[0]}loudnorm=I=-14:TP=-1.0:LRA=11,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[dialog]")
+        else:
+            filter_parts.append(f"{''.join(a_concat_labels)}concat=n={len(a_concat_labels)}:v=0:a=1,loudnorm=I=-14:TP=-1.0:LRA=11,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[dialog]")
+
+    cur_v = "[vstyled]"
+    for b_idx, slot in enumerate(broll_slots):
+        in_idx = 1 + b_idx
+        filter_parts.append(
+            f"[{in_idx}:v]trim=0:{slot['dur']:.3f},setpts=PTS-STARTPTS+{slot['timeline_start']:.3f}/TB,fps=30,{broll_v_fmt}[vb{b_idx}]"
+        )
+        next_v = f"[vov{b_idx}]"
+        filter_parts.append(
+            f"{cur_v}[vb{b_idx}]overlay=x=0:y={broll_y}:enable='between(t,{slot['timeline_start']:.3f},{slot['timeline_end']:.3f})'{next_v}"
+        )
+        cur_v = next_v
+
+    fonts_dir = reel_dir / "assets" / "fonts"
+    has_indic_title = bool(re.search(r"[\u0900-\u0DFF]", banner_title))
+    font_mont = fonts_dir / ("NotoSansTamil-Bold.ttf" if has_indic_title else "Montserrat-Regular.ttf")
+    if not font_mont.exists():
+        font_mont = fonts_dir / "Montserrat-Regular.ttf"
+    font_arg = f":fontfile='{esc_ffmpeg(str(font_mont))}'" if font_mont.exists() else ""
+    safe_title = esc_ffmpeg(banner_title)
+
+    post_filters: List[str] = []
+    if style_id in ("ref-11-banner", "ref-header-banner"):
+        banner_hex = "0xFF8400" if style_id == "ref-11-banner" else "0xEA8207"
+        post_filters.append("hue=s=0:enable='lt(t,0.6)'")
+        post_filters.append(f"drawbox=x=0:y=408:w=1080:h=150:color={banner_hex}:t=fill")
+        post_filters.append("drawbox=x=0:y=408:w=1080:h=3:color=black:t=fill")
+        post_filters.append("drawbox=x=0:y=555:w=1080:h=3:color=black:t=fill")
+        post_filters.append(
+            f"drawtext=text='{safe_title}'{font_arg}:fontsize=44:fontcolor=black:x=(w-text_w)/2:y=408+(150-text_h)/2"
+        )
+    elif style_id == "ref-4-split":
+        post_filters.append("drawbox=x=0:y=820:w=1080:h=280:color=0x0A0A0A@0.85:t=fill")
+        post_filters.append("drawbox=x=0:y=820:w=1080:h=3:color=white:t=fill")
+        post_filters.append("drawbox=x=0:y=1097:w=1080:h=3:color=white:t=fill")
+    elif style_id == "ref-5-viral" and safe_title:
+        post_filters.append("drawbox=x=90:y=220:w=900:h=110:color=0xFFF200@0.95:t=fill")
+        post_filters.append(
+            f"drawtext=text='{safe_title}'{font_arg}:fontsize=44:fontcolor=0x0A0A0A:x=(w-text_w)/2:y=220+(110-text_h)/2"
+        )
+
+    if has_ass:
+        fonts_arg = f":fontsdir='{esc_ffmpeg(str(fonts_dir))}'" if fonts_dir.exists() else ""
+        post_filters.append(f"ass='{esc_ffmpeg(str(ass_path))}'{fonts_arg}")
+
+    post_filters.extend(["fps=30", "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709", "format=yuv420p"])
+    filter_parts.append(f"{cur_v}{','.join(post_filters)}[vout]")
+
+    if has_audio:
+        if use_bgm:
+            bgm_idx = 1 + len(broll_slots)
+            fade_out_st = max(0.0, total_timeline_dur - 2.0)
+            filter_parts.append(
+                f"[{bgm_idx}:a]atrim=0:{total_timeline_dur:.3f},asetpts=PTS-STARTPTS,volume={bgm_db}dB,afade=t=in:st=0:d=1.0,afade=t=out:st={fade_out_st:.3f}:d=2.0,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[bgm]"
+            )
+            filter_parts.append("[dialog][bgm]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[aout]")
+        else:
+            filter_parts.append("[dialog]acopy[aout]")
+
+    emit_progress(prog_start + int(prog_span * 0.25), f"{label_prefix}Rendering styled 9:16 reel...")
+    ff_cmd = [
+        ffmpeg_bin,
+        *ff_inputs,
+        "-progress", "pipe:1",
+        "-nostats",
+        "-filter_complex", ";".join(filter_parts),
+        "-map", "[vout]",
+        *(["-map", "[aout]"] if has_audio else ["-an"]),
+        "-t", f"{total_timeline_dur:.3f}",
+        "-c:v", "libx264",
+        "-preset", "fast",
+        "-crf", "19",
+        "-pix_fmt", "yuv420p",
+        "-color_primaries", "bt709",
+        "-color_trc", "bt709",
+        "-colorspace", "bt709",
+        *(["-c:a", "aac", "-b:a", "192k"] if has_audio else []),
+        "-movflags", "+faststart",
+        str(output_path),
+    ]
+
+    proc = subprocess.Popen(ff_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    assert proc.stdout is not None and proc.stderr is not None
+    stderr_chunks: List[str] = []
+
+    def drain_stderr() -> None:
+        assert proc.stderr is not None
+        for err_line in proc.stderr:
+            stderr_chunks.append(err_line)
+            if len(stderr_chunks) > 200:
+                stderr_chunks.pop(0)
+
+    err_thread = threading.Thread(target=drain_stderr, daemon=True)
+    err_thread.start()
+
+    for line in proc.stdout:
+        m = re.match(r"^out_time_us=(\d+)", line.strip())
+        if m and total_timeline_dur > 0:
+            sec = int(m.group(1)) / 1_000_000.0
+            frac = min(1.0, max(0.0, sec / total_timeline_dur))
+            pct = prog_start + int(prog_span * (0.25 + 0.72 * frac))
+            emit_progress(pct, f"{label_prefix}Rendering styled 9:16 reel...")
+
+    ret = proc.wait()
+    err_thread.join(timeout=2.0)
+    stderr_out = "".join(stderr_chunks)
+    if ret != 0:
+        print(f"FFmpeg render failed (code {ret}): {stderr_out[-600:]}", file=sys.stderr)
+        return ret, {}
+
+    summary = {
+        "index": reel_index,
+        "total": reel_total,
+        "outputPath": str(output_path),
+        "styleId": style_id,
+        "title": banner_title,
+        "duration": round(total_timeline_dur, 2),
+        "clips": [
+            {
+                "start": round(win_start + s["start"], 3),
+                "end": round(win_start + s["end"], 3),
+                "role": s["role"],
+            }
+            for s in ordered_segs
+        ],
+        "wordCount": len(timeline_words),
+        "brollCount": len(broll_slots),
+        "usedWhisper": used_whisper,
+        "usedBgm": use_bgm,
+    }
+    return 0, summary
+
+
+def discover_windows_for_reels(
+    *,
+    ffmpeg_bin: str,
+    full_wav_path: Optional[Path],
+    duration: float,
+    count: int,
+    style_id: str,
+    whisper_model: str,
+    user_clips: List[Dict[str, float]],
+    tmp_dir: Path,
+) -> List[Tuple[float, float, Optional[Dict[str, Any]]]]:
+    """
+    Choose `count` non-overlapping viral windows [(win_start, win_end, cached_transcript_or_None)].
+    For long videos (> 180s), scans M candidate slices quickly with Whisper `tiny` and picks
+    top-scoring non-overlapping windows so full word-timestamp Whisper only runs on chosen windows.
+    """
+    max_reel_len = 60.0 if style_id == "ref-header-banner" else 88.0
+
+    # Respect user manual range if trimmed
+    range_start = 0.0
+    range_end = duration
+    if user_clips and (
+        len(user_clips) > 1
+        or (len(user_clips) == 1 and (user_clips[0]["start"] > 0.25 or user_clips[0]["end"] < duration - 0.5))
+    ):
+        range_start = max(0.0, float(user_clips[0]["start"]))
+        range_end = min(duration, float(user_clips[-1]["end"]))
+        if range_end - range_start < 2.0:
+            range_start, range_end = 0.0, duration
+
+    avail_dur = max(0.5, range_end - range_start)
+
+    if count == 1 and avail_dur <= 180.0:
+        return [(range_start, range_end, None)]
+
+    # If video is short relative to requested reel count, divide evenly along natural boundaries
+    if avail_dur <= count * 30.0 or full_wav_path is None:
+        win_len = avail_dur / count
+        return [
+            (round(range_start + i * win_len, 3), round(range_start + (i + 1) * win_len, 3), None)
+            for i in range(count)
+        ]
+
+    # Video > 180s (or multi-reel <= 180s): discover candidate anchors via Whisper
+    target_win = min(max_reel_len, max(35.0, avail_dur / max(count, 2)))
+    if avail_dur <= 180.0:
+        emit_progress(22, "Transcribing audio to find top viral reels...")
+        slice_wav = tmp_dir / "full_range.wav"
+        if range_start > 0.05 or range_end < duration - 0.1:
+            run_cmd([
+                ffmpeg_bin, "-y", "-ss", f"{range_start:.3f}", "-t", f"{avail_dur:.3f}",
+                "-i", str(full_wav_path), str(slice_wav),
+            ])
+        else:
+            slice_wav = full_wav_path
+        transcript = transcribe_with_whisper(str(slice_wav), whisper_model)
+        segs = transcript.get("segments") or []
+        candidates: List[Tuple[float, float, float]] = []
+        step = max(20.0, (avail_dur - target_win) / max(1, count * 3))
+        pos = 0.0
+        while pos + 15.0 < avail_dur:
+            w_end = min(avail_dur, pos + target_win)
+            win_segs = [s for s in segs if float(s.get("end", 0)) > pos and float(s.get("start", 0)) < w_end]
+            best_s = max([score_segment(s) for s in win_segs], default=0.5)
+            candidates.append((best_s, range_start + pos, range_start + w_end))
+            pos += step
+        candidates.sort(reverse=True)
+        picked: List[Tuple[float, float, Optional[Dict[str, Any]]]] = []
+        for _sc, cs, ce in candidates:
+            if any(not (ce <= ps + 1.0 or cs >= pe - 1.0) for ps, pe, _ in picked):
+                continue
+            picked.append((round(cs, 3), round(ce, 3), None))
+            if len(picked) >= count:
+                break
+        if len(picked) < count:
+            seg_len = avail_dur / count
+            picked = [
+                (round(range_start + i * seg_len, 3), round(range_start + (i + 1) * seg_len, 3), None)
+                for i in range(count)
+            ]
+        return sorted(picked, key=lambda x: x[0])
+
+    # Long recording (> 180s): fast scan with tiny model across M evenly distributed candidate slices
+    emit_progress(18, f"Scanning long video for top {count} viral reel moments...")
+    import whisper  # type: ignore
+
+    tiny_model = whisper.load_model("tiny")
+    num_samples = max(count * 3, 6)
+    scan_len = min(target_win, 55.0)
+    usable_span = max(scan_len, avail_dur - scan_len)
+    scored_windows: List[Tuple[float, float, float]] = []
+
+    for i in range(num_samples):
+        cand_start = range_start + (usable_span * i / max(1, num_samples - 1))
+        cand_end = min(range_end, cand_start + target_win)
+        sample_wav = tmp_dir / f"scan_{i}.wav"
+        run_cmd([
+            ffmpeg_bin, "-y", "-ss", f"{cand_start:.3f}", "-t", f"{scan_len:.3f}",
+            "-i", str(full_wav_path), str(sample_wav),
+        ])
+        emit_progress(18 + int(12 * (i + 1) / num_samples), f"Scanning segment {i + 1}/{num_samples} for hooks...")
+        try:
+            res = tiny_model.transcribe(
+                str(sample_wav),
+                word_timestamps=False,
+                fp16=False,
+                condition_on_previous_text=False,
+                no_speech_threshold=0.8,
+            )
+            segs = res.get("segments") or []
+            best_score = sum(sorted([score_segment(s) for s in segs], reverse=True)[:3])
+        except Exception:
+            best_score = 0.0
+        scored_windows.append((best_score, cand_start, cand_end))
+
+    scored_windows.sort(reverse=True)
+    picked_long: List[Tuple[float, float, Optional[Dict[str, Any]]]] = []
+    for _sc, cs, ce in scored_windows:
+        if any(not (ce <= ps + 2.0 or cs >= pe - 2.0) for ps, pe, _ in picked_long):
+            continue
+        picked_long.append((round(cs, 3), round(ce, 3), None))
+        if len(picked_long) >= count:
+            break
+
+    while len(picked_long) < count:
+        i = len(picked_long)
+        cs = round(range_start + (avail_dur * i / count), 3)
+        ce = round(min(range_end, cs + target_win), 3)
+        picked_long.append((cs, ce, None))
+
+    return sorted(picked_long, key=lambda x: x[0])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="LLBS Cuts Auto Analyze & Full Style Reel Pipeline")
     parser.add_argument("--input", required=True)
@@ -533,6 +973,7 @@ def main() -> int:
     parser.add_argument("--clips-json", default="[]")
     parser.add_argument("--crop-json", default="null")
     parser.add_argument("--whisper-model", default="base")
+    parser.add_argument("--count", type=int, default=1)
     args = parser.parse_args()
 
     input_path = Path(args.input).resolve()
@@ -540,6 +981,7 @@ def main() -> int:
     reel_dir = Path(args.reel_dir).resolve()
     ffmpeg_bin = args.ffmpeg_bin
     style_id = args.style
+    count = max(1, min(20, int(args.count)))
 
     if not input_path.exists():
         print(f"Input file not found: {input_path}", file=sys.stderr)
@@ -549,7 +991,7 @@ def main() -> int:
     tmp_dir = Path(tempfile.mkdtemp(prefix="llbs_auto_reel_"))
 
     try:
-        emit_progress(5, "Probing video & audio...")
+        emit_progress(4, "Probing video & audio...")
         meta = probe_media(ffmpeg_bin, str(input_path))
         duration = meta["duration"]
         has_audio = meta["has_audio"]
@@ -557,294 +999,99 @@ def main() -> int:
         user_clips = json.loads(args.clips_json) if args.clips_json else []
         user_crop = json.loads(args.crop_json) if args.crop_json and args.crop_json != "null" else None
 
-        segments: List[Dict[str, Any]] = []
-        silences: List[Tuple[float, float]] = []
-
+        full_wav_path: Optional[Path] = None
         if has_audio:
-            emit_progress(15, "Extracting audio for Whisper speech analysis...")
-            wav_path = tmp_dir / "audio_16k.wav"
-            run_cmd([ffmpeg_bin, "-y", "-i", str(input_path), "-vn", "-ac", "1", "-ar", "16000", str(wav_path)])
-            silences = detect_silences(ffmpeg_bin, str(input_path), duration)
+            emit_progress(10, "Extracting audio track for speech & hook analysis...")
+            full_wav_path = tmp_dir / "audio_16k.wav"
+            run_cmd([ffmpeg_bin, "-y", "-i", str(input_path), "-vn", "-ac", "1", "-ar", "16000", str(full_wav_path)])
 
-            emit_progress(28, "Transcribing dialogue & word timestamps (Whisper)...")
-            try:
-                transcript = transcribe_with_whisper(str(wav_path), args.whisper_model)
-                segments = transcript.get("segments") or []
-            except Exception as exc:
-                print(f"Whisper warning: {exc}", file=sys.stderr)
-                segments = []
-
-        emit_progress(48, "Analyzing viral hook & speech cuts...")
-        ordered_segs, auto_title = pick_editorial_plan(segments, silences, duration, style_id, user_clips)
-        banner_title = args.title.strip() or auto_title
-
-        # Compute exact output timeline mapping for words & B-roll cutaways
-        timeline_words: List[Dict[str, Any]] = []
-        cur_t = 0.0
-        insert_reset_pause = style_id == "ref-5-viral" and len(ordered_segs) >= 2 and sum(s["end"] - s["start"] for s in ordered_segs) > 12.0
-        pause_after_idx = 0 if insert_reset_pause else -1
-
-        for idx, seg in enumerate(ordered_segs):
-            seg_dur = seg["end"] - seg["start"]
-            for w in seg["words"]:
-                rel_s = max(0.0, float(w["start"]) - seg["start"])
-                rel_e = min(seg_dur, max(rel_s + 0.08, float(w["end"]) - seg["start"]))
-                timeline_words.append({
-                    "word": w["word"],
-                    "t_start": round(cur_t + rel_s, 3),
-                    "t_end": round(cur_t + rel_e, 3),
-                })
-            cur_t += seg_dur
-            if idx == pause_after_idx:
-                cur_t += 1.0  # 1-second #0A0A0A Ref5 attention reset pause
-
-        total_timeline_dur = max(0.5, cur_t)
-        full_text = " ".join(s.get("text", "") for s in ordered_segs)
-
-        emit_progress(58, "Selecting contextual B-roll cutaways...")
-        broll_slots = pick_brolls_for_timeline(
-            reel_dir / "assets" / "brolls",
-            full_text,
-            style_id,
-            total_timeline_dur,
-            ffmpeg_bin,
+        windows = discover_windows_for_reels(
+            ffmpeg_bin=ffmpeg_bin,
+            full_wav_path=full_wav_path,
+            duration=duration,
+            count=count,
+            style_id=style_id,
+            whisper_model=args.whisper_model,
+            user_clips=user_clips,
+            tmp_dir=tmp_dir,
         )
 
-        # Build ASS subtitles file
-        ass_path = tmp_dir / "subtitles.ass"
-        has_ass = build_ass_subtitles(timeline_words, style_id, ass_path)
+        reel_summaries: List[Dict[str, Any]] = []
+        total_reels = len(windows)
+        per_reel_span = max(1, (98 - 32) // max(1, total_reels))
 
-        # Resolve BGM asset per style
-        audio_dir = reel_dir / "assets" / "audio"
-        bgm_file_map = {
-            "ref-5-viral": ("ref5_bgm.mp3", -23),
-            "ref-3-kinetic": ("ramayan_flute_bgm.mp3", -23),
-            "ref-4-split": ("ramayan_flute_bgm.mp3", -23),
-            "ref-11-banner": ("ramayan_flute_bgm.mp3", -23),
-            "ref-header-banner": ("bgm_bed.mp3", -20),
-        }
-        bgm_name, bgm_db = bgm_file_map.get(style_id, ("ramayan_flute_bgm.mp3", -23))
-        bgm_path = audio_dir / bgm_name
-        use_bgm = has_audio and bgm_path.exists()
-
-        # Render assembled base clip cleanly into tmp_dir/assembled_base.mp4
-        emit_progress(68, f"Assembling cuts & framing in {style_id}...")
-        ff_inputs: List[str] = ["-y", "-i", str(input_path)]
-        for slot in broll_slots:
-            ff_inputs.extend(["-stream_loop", "-1", "-i", slot["path"]])
-        if use_bgm:
-            ff_inputs.extend(["-stream_loop", "-1", "-i", str(bgm_path)])
-
-        filter_parts: List[str] = []
-        v_concat_labels: List[str] = []
-        a_concat_labels: List[str] = []
-
-        # 1. Trim + concat editorial segments
-        crop_chain = ""
-        if user_crop and all(k in user_crop for k in ("x", "y", "width", "height")):
-            crop_chain = f"crop={int(user_crop['width'])}:{int(user_crop['height'])}:{int(user_crop['x'])}:{int(user_crop['y'])},"
-
-        # Base frame formatting per style (before overlay B-rolls & subtitles)
-        if style_id == "ref-3-kinetic":
-            base_v_fmt = (
-                f"{crop_chain}eq=contrast=1.12:saturation=0.85:brightness=-0.02,colorbalance=rs=0.04:gs=0.02:bs=-0.04,"
-                "scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608,setsar=1,pad=1080:1920:0:656:color=black"
-            )
-            broll_v_fmt = "scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608,setsar=1"
-            broll_y = 656
-        elif style_id in ("ref-11-banner", "ref-header-banner"):
-            base_v_fmt = (
-                f"{crop_chain}eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03,"
-                "scale=1080:940:force_original_aspect_ratio=increase,crop=1080:940,setsar=1,pad=1080:1920:0:558:color=black"
-            )
-            broll_v_fmt = "scale=1080:940:force_original_aspect_ratio=increase,crop=1080:940,setsar=1"
-            broll_y = 558
-        elif style_id == "ref-4-split":
-            if not crop_chain and meta["width"] >= meta["height"] * 1.45:
-                # True 50/50 vertical split screen for widescreen dual-speaker video
-                half_w = (meta["width"] // 2) & ~1
-                half_h = meta["height"] & ~1
-                base_v_fmt = (
-                    "split=2[splL][splR];"
-                    f"[splL]crop={half_w}:{half_h}:0:0,scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,setsar=1[topH];"
-                    f"[splR]crop={half_w}:{half_h}:{half_w}:0,scale=1080:960:force_original_aspect_ratio=increase,crop=1080:960,setsar=1[botH];"
-                    "[topH][botH]vstack=inputs=2,eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03,drawbox=x=0:y=959:w=1080:h=2:color=black:t=fill"
-                )
-            else:
-                base_v_fmt = (
-                    f"{crop_chain}eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03,"
-                    "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
-                )
-            broll_v_fmt = "scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608,setsar=1,pad=1080:1920:0:656:color=black"
-            broll_y = 0
-        else:
-            # ref-5-viral
-            base_v_fmt = (
-                f"{crop_chain}eq=contrast=1.08:saturation=1.05,"
-                "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
-            )
-            broll_v_fmt = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
-            broll_y = 0
-
-        for idx, seg in enumerate(ordered_segs):
-            filter_parts.append(
-                f"[0:v]trim=start={seg['start']:.3f}:end={seg['end']:.3f},setpts=PTS-STARTPTS,fps=30[vseg{idx}]"
-            )
-            v_concat_labels.append(f"[vseg{idx}]")
-            if has_audio:
-                filter_parts.append(
-                    f"[0:a]atrim=start={seg['start']:.3f}:end={seg['end']:.3f},asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aseg{idx}]"
-                )
-                a_concat_labels.append(f"[aseg{idx}]")
-            if idx == pause_after_idx:
-                filter_parts.append("color=c=#0A0A0A:s=1080x1920:r=30:d=1.0[vpause]")
-                v_concat_labels.append("[vpause]")
-                if has_audio:
-                    filter_parts.append("anullsrc=r=48000:cl=stereo:d=1.0[apause]")
-                    a_concat_labels.append("[apause]")
-
-        if style_id == "ref-4-split" and "split=2" in base_v_fmt:
-            # Concat source clips at native resolution, then split top/bottom
-            if len(v_concat_labels) == 1:
-                filter_parts.append(f"{v_concat_labels[0]}copy[vrawcat]")
-            else:
-                filter_parts.append(f"{''.join(v_concat_labels)}concat=n={len(v_concat_labels)}:v=1:a=0[vrawcat]")
-            filter_parts.append(f"[vrawcat]{base_v_fmt}[vstyled]")
-        else:
-            if len(v_concat_labels) == 1:
-                filter_parts.append(f"{v_concat_labels[0]}{base_v_fmt}[vstyled]")
-            else:
-                filter_parts.append(f"{''.join(v_concat_labels)}concat=n={len(v_concat_labels)}:v=1:a=0,{base_v_fmt}[vstyled]")
-
-        if has_audio:
-            if len(a_concat_labels) == 1:
-                filter_parts.append(f"{a_concat_labels[0]}loudnorm=I=-14:TP=-1.0:LRA=11,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[dialog]")
-            else:
-                filter_parts.append(f"{''.join(a_concat_labels)}concat=n={len(a_concat_labels)}:v=0:a=1,loudnorm=I=-14:TP=-1.0:LRA=11,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[dialog]")
-
-        # 2. Overlay contextual B-rolls onto active video window (audio continues uninterrupted!)
-        cur_v = "[vstyled]"
-        for b_idx, slot in enumerate(broll_slots):
-            in_idx = 1 + b_idx
-            filter_parts.append(
-                f"[{in_idx}:v]trim=0:{slot['dur']:.3f},setpts=PTS-STARTPTS+{slot['timeline_start']:.3f}/TB,fps=30,{broll_v_fmt}[vb{b_idx}]"
-            )
-            next_v = f"[vov{b_idx}]"
-            filter_parts.append(
-                f"{cur_v}[vb{b_idx}]overlay=x=0:y={broll_y}:enable='between(t,{slot['timeline_start']:.3f},{slot['timeline_end']:.3f})'{next_v}"
-            )
-            cur_v = next_v
-
-        # 3. Persistent Banners, 0.6s B&W Flash, and ASS Word-Synced Subtitles
-        fonts_dir = reel_dir / "assets" / "fonts"
-        has_indic_title = bool(re.search(r"[\u0900-\u0DFF]", banner_title))
-        font_mont = fonts_dir / ("NotoSansTamil-Bold.ttf" if has_indic_title else "Montserrat-Regular.ttf")
-        if not font_mont.exists():
-            font_mont = fonts_dir / "Montserrat-Regular.ttf"
-        font_arg = f":fontfile='{esc_ffmpeg(str(font_mont))}'" if font_mont.exists() else ""
-        safe_title = esc_ffmpeg(banner_title)
-
-        post_filters: List[str] = []
-        if style_id in ("ref-11-banner", "ref-header-banner"):
-            banner_hex = "0xFF8400" if style_id == "ref-11-banner" else "0xEA8207"
-            post_filters.append("hue=s=0:enable='lt(t,0.6)'")
-            post_filters.append(f"drawbox=x=0:y=408:w=1080:h=150:color={banner_hex}:t=fill")
-            post_filters.append("drawbox=x=0:y=408:w=1080:h=3:color=black:t=fill")
-            post_filters.append("drawbox=x=0:y=555:w=1080:h=3:color=black:t=fill")
-            post_filters.append(
-                f"drawtext=text='{safe_title}'{font_arg}:fontsize=44:fontcolor=black:x=(w-text_w)/2:y=408+(150-text_h)/2"
-            )
-        elif style_id == "ref-4-split":
-            post_filters.append("drawbox=x=0:y=820:w=1080:h=280:color=0x0A0A0A@0.85:t=fill")
-            post_filters.append("drawbox=x=0:y=820:w=1080:h=3:color=white:t=fill")
-            post_filters.append("drawbox=x=0:y=1097:w=1080:h=3:color=white:t=fill")
-        elif style_id == "ref-5-viral" and safe_title:
-            post_filters.append("drawbox=x=90:y=220:w=900:h=110:color=0xFFF200@0.95:t=fill")
-            post_filters.append(
-                f"drawtext=text='{safe_title}'{font_arg}:fontsize=44:fontcolor=0x0A0A0A:x=(w-text_w)/2:y=220+(110-text_h)/2"
+        for idx, (win_start, win_end, cached_tr) in enumerate(windows):
+            reel_num = idx + 1
+            win_dur = max(0.5, win_end - win_start)
+            p_base = 32 + idx * per_reel_span
+            out_file = (
+                output_path
+                if total_reels == 1
+                else output_path.parent / f"{output_path.stem}_reel_{reel_num}{output_path.suffix}"
             )
 
-        if has_ass:
-            fonts_arg = f":fontsdir='{esc_ffmpeg(str(fonts_dir))}'" if fonts_dir.exists() else ""
-            post_filters.append(f"ass='{esc_ffmpeg(str(ass_path))}'{fonts_arg}")
+            segments: List[Dict[str, Any]] = []
+            silences: List[Tuple[float, float]] = []
+            used_whisper = False
 
-        post_filters.extend(["fps=30", "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709", "format=yuv420p"])
-        filter_parts.append(f"{cur_v}{','.join(post_filters)}[vout]")
+            if has_audio and full_wav_path is not None:
+                win_wav = tmp_dir / f"win_{reel_num}.wav"
+                if win_start > 0.05 or win_end < duration - 0.1:
+                    run_cmd([
+                        ffmpeg_bin, "-y", "-ss", f"{win_start:.3f}", "-t", f"{win_dur:.3f}",
+                        "-i", str(full_wav_path), str(win_wav),
+                    ])
+                else:
+                    win_wav = full_wav_path
 
-        # 4. Audio mix (-14 LUFS dialogue + ducked BGM)
-        if has_audio:
-            if use_bgm:
-                bgm_idx = 1 + len(broll_slots)
-                fade_out_st = max(0.0, total_timeline_dur - 2.0)
-                filter_parts.append(
-                    f"[{bgm_idx}:a]atrim=0:{total_timeline_dur:.3f},asetpts=PTS-STARTPTS,volume={bgm_db}dB,afade=t=in:st=0:d=1.0,afade=t=out:st={fade_out_st:.3f}:d=2.0,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[bgm]"
-                )
-                filter_parts.append("[dialog][bgm]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[aout]")
-            else:
-                filter_parts.append("[dialog]acopy[aout]")
+                emit_progress(p_base + 2, f"Reel {reel_num}/{total_reels}: Detecting speech & word timestamps...")
+                silences = detect_silences(ffmpeg_bin, str(win_wav), win_dur)
+                try:
+                    transcript = cached_tr or transcribe_with_whisper(str(win_wav), args.whisper_model)
+                    segments = transcript.get("segments") or []
+                    used_whisper = len(segments) > 0
+                except Exception as exc:
+                    print(f"Whisper warning on reel {reel_num}: {exc}", file=sys.stderr)
+                    segments = []
 
-        emit_progress(75, "Rendering styled 9:16 reel with subtitles & mastered audio...")
-        ff_cmd = [
-            ffmpeg_bin,
-            *ff_inputs,
-            "-progress", "pipe:1",
-            "-nostats",
-            "-filter_complex", ";".join(filter_parts),
-            "-map", "[vout]",
-            *(["-map", "[aout]"] if has_audio else ["-an"]),
-            "-t", f"{total_timeline_dur:.3f}",
-            "-c:v", "libx264",
-            "-preset", "fast",
-            "-crf", "19",
-            "-pix_fmt", "yuv420p",
-            "-color_primaries", "bt709",
-            "-color_trc", "bt709",
-            "-colorspace", "bt709",
-            *(["-c:a", "aac", "-b:a", "192k"] if has_audio else []),
-            "-movflags", "+faststart",
-            str(output_path),
-        ]
+            ret, summary = render_single_reel(
+                input_path=input_path,
+                style_id=style_id,
+                output_path=out_file,
+                ffmpeg_bin=ffmpeg_bin,
+                reel_dir=reel_dir,
+                custom_title=args.title,
+                user_crop=user_crop,
+                user_clips=user_clips if total_reels == 1 and win_start == 0.0 and abs(win_end - duration) < 0.2 else None,
+                has_audio=has_audio,
+                meta=meta,
+                win_start=win_start,
+                win_end=win_end,
+                segments=segments,
+                silences=silences,
+                used_whisper=used_whisper,
+                reel_index=reel_num,
+                reel_total=total_reels,
+                prog_start=p_base + 4,
+                prog_span=max(8, per_reel_span - 4),
+                tmp_dir=tmp_dir,
+            )
+            if ret != 0:
+                return ret
 
-        proc = subprocess.Popen(ff_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        assert proc.stdout is not None and proc.stderr is not None
-        stderr_chunks: List[str] = []
-
-        def drain_stderr() -> None:
-            assert proc.stderr is not None
-            for err_line in proc.stderr:
-                stderr_chunks.append(err_line)
-                if len(stderr_chunks) > 200:
-                    stderr_chunks.pop(0)
-
-        err_thread = threading.Thread(target=drain_stderr, daemon=True)
-        err_thread.start()
-
-        for line in proc.stdout:
-            m = re.match(r"^out_time_us=(\d+)", line.strip())
-            if m and total_timeline_dur > 0:
-                sec = int(m.group(1)) / 1_000_000.0
-                pct = 75 + min(24, int((sec / total_timeline_dur) * 24))
-                emit_progress(pct, "Rendering styled 9:16 reel...")
-        ret = proc.wait()
-        err_thread.join(timeout=2.0)
-        stderr_out = "".join(stderr_chunks)
-        if ret != 0:
-            print(f"FFmpeg render failed (code {ret}): {stderr_out[-600:]}", file=sys.stderr)
-            return ret
+            reel_summaries.append(summary)
+            print("REEL_DONE " + json.dumps(summary), flush=True)
 
         emit_progress(100, "Complete")
-        summary = {
-            "outputPath": str(output_path),
-            "styleId": style_id,
-            "title": banner_title,
-            "duration": round(total_timeline_dur, 2),
-            "clips": [{"start": s["start"], "end": s["end"], "role": s["role"]} for s in ordered_segs],
-            "wordCount": len(timeline_words),
-            "brollCount": len(broll_slots),
-            "usedWhisper": len(segments) > 0,
-            "usedBgm": use_bgm,
-        }
-        print("RESULT " + json.dumps(summary), flush=True)
+        if total_reels == 1 and reel_summaries:
+            final_payload = {**reel_summaries[0], "reels": reel_summaries}
+        else:
+            final_payload = {
+                "outputPath": reel_summaries[0]["outputPath"] if reel_summaries else str(output_path),
+                "styleId": style_id,
+                "reels": reel_summaries,
+            }
+        print("RESULT " + json.dumps(final_payload), flush=True)
         return 0
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)

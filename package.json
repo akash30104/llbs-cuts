@@ -69,6 +69,10 @@
         "from": "dist-mcp",
         "to": "dist-mcp",
         "filter": ["**/*"]
+      },
+      {
+        "from": "scripts/auto_reel_pipeline.py",
+        "to": "scripts/auto_reel_pipeline.py"
       }
     ],
     "asarUnpack": [

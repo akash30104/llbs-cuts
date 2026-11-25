@@ -147,7 +147,13 @@ const api = {
     ipcRenderer.on('skills:render-progress', listener);
     return () => ipcRenderer.removeListener('skills:render-progress', listener);
   },
-  runAiChatTurn: (req: unknown) => ipcRenderer.invoke('ai:chat-turn', req),
+  onReelStyleGenerated: (cb: (reel: unknown) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, reel: unknown) => cb(reel);
+    ipcRenderer.on('skills:reel-generated', listener);
+    return () => ipcRenderer.removeListener('skills:reel-generated', listener);
+  },
+  downloadGeneratedReel: (sourcePath: string, suggestedName?: string): Promise<string | null> =>
+    ipcRenderer.invoke('skills:download-reel', sourcePath, suggestedName),
 
   // Settings & Logs
   getSettings: (): Promise<{ settings: AppSettings; wasReset: boolean }> =>

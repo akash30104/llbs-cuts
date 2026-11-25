@@ -17,6 +17,7 @@ import { editEngine } from '../editEngine';
 import { planPresetApplication } from '../presets/applyEngine';
 import type { Preset } from '../presets/schema';
 import { useEditorStore } from '../store/useEditorStore';
+import { GenerateReelsModal } from './GenerateReelsModal';
 import { ReviewPresetModal } from './ReviewPresetModal';
 
 interface PresetsPanelProps {
@@ -33,14 +34,16 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
   const presetWarnings = useEditorStore((s) => s.presetWarnings);
   const selectedPresetId = useEditorStore((s) => s.selectedPresetId);
   const highlightedPresetId = useEditorStore((s) => s.highlightedPresetId);
+  const generatedReels = useEditorStore((s) => s.generatedReels);
+  const rawSourcePath = useEditorStore((s) => s.rawSourcePath);
+  const clearGeneratedReels = useEditorStore((s) => s.clearGeneratedReels);
   const setSelectedPresetId = useEditorStore((s) => s.setSelectedPresetId);
-  const setInspectorTab = useEditorStore((s) => s.setInspectorTab);
-  const addChatMessage = useEditorStore((s) => s.addChatMessage);
   const setToast = useEditorStore((s) => s.setToast);
 
   const [subTab, setSubTab] = useState<'refs' | 'skills'>('refs');
   const [expandedSkillId, setExpandedSkillId] = useState<string | null>(null);
   const [renderTitle, setRenderTitle] = useState('');
+  const [pendingStyleId, setPendingStyleId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortMode>('newest');
@@ -112,6 +115,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
   );
 
   const selectedStyle = selectedPreset ? styleById.get(selectedPreset.id) ?? null : null;
+  const pendingStyle = pendingStyleId ? styleById.get(pendingStyleId) ?? null : null;
 
   const filteredSkills = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -124,32 +128,53 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
     );
   }, [skills, search]);
 
-  const handleRenderStyle = async (styleId: string) => {
+  const requestGenerateReels = (styleId: string) => {
+    if (disabled || !project.sourcePath) return;
+    setSelectedPresetId(styleId);
+    setPendingStyleId(styleId);
+  };
+
+  const handleRenderStyle = async (styleId: string, count: number, customTitle: string) => {
     if (disabled || !project.sourcePath) return;
     const styleObj = styleById.get(styleId);
+    setPendingStyleId(null);
+
+    if (rawSourcePath && project.sourcePath !== rawSourcePath) {
+      await editEngine.loadVideo(rawSourcePath);
+    }
+    const targetProject = useEditorStore.getState().project;
+    if (!targetProject.sourcePath) return;
+
+    clearGeneratedReels();
     useEditorStore.setState({
       isRenderingStyle: true,
       styleRenderProgress: 3,
-      styleRenderStage: `Analyzing raw video for ${styleObj?.shortLabel ?? styleId}...`,
+      styleRenderStage: `Analyzing raw video for ${count} ${styleObj?.shortLabel ?? styleId} reel${count > 1 ? 's' : ''}...`,
     });
     try {
       const res = await window.videoEditorAPI.renderReelStyle({
         styleId,
-        project,
-        title: renderTitle.trim() || undefined,
+        project: targetProject,
+        count,
+        title: customTitle.trim() || undefined,
         includeBgm: true,
       });
       await window.videoEditorAPI.touchPresetLastUsed(styleId);
       await refreshPresets();
-      await editEngine.loadVideo(res.outputPath);
+      const firstOutput = res.reels?.[0]?.outputPath || res.outputPath;
+      if (firstOutput) {
+        await editEngine.loadVideo(firstOutput);
+      }
+      const totalGenerated = res.reels?.length ?? 1;
       const summaryParts = [
+        `${totalGenerated} reel${totalGenerated > 1 ? 's' : ''} ready`,
         res.usedWhisper ? `${res.wordCount ?? 0} words subtitled` : null,
         res.brollCount ? `${res.brollCount} B-rolls` : null,
         res.usedBgm ? '-14 LUFS + BGM' : null,
       ].filter(Boolean);
       setToast({
         type: 'success',
-        text: `Full ${res.styleName} edit loaded (${summaryParts.join(' · ') || 'ready'}) -> ${res.outputPath}`,
+        text: `${res.styleName} complete (${summaryParts.join(' · ')})`,
       });
     } catch (err) {
       setToast({
@@ -161,6 +186,20 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         isRenderingStyle: false,
         styleRenderProgress: 0,
         styleRenderStage: '',
+      });
+    }
+  };
+
+  const handleDownloadReel = async (outputPath: string, fileName: string) => {
+    try {
+      const savedPath = await window.videoEditorAPI.downloadGeneratedReel(outputPath, fileName);
+      if (savedPath) {
+        setToast({ type: 'success', text: `Downloaded reel -> ${savedPath}` });
+      }
+    } catch (err) {
+      setToast({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to download reel.',
       });
     }
   };
@@ -502,22 +541,10 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                     >
                       {expanded ? 'Hide rules' : 'View rules'}
                     </button>
-                    <button
-                      type="button"
-                      data-edit-id={`skill-use-chat-${skill.id}`}
-                      onClick={() => {
-                        addChatMessage({
-                          role: 'assistant',
-                          text: `Skill: ${skill.name}\n${skill.description || ''}\n\n${skill.content.slice(0, 700)}${skill.content.length > 700 ? '\n…' : ''}`,
-                          status: 'info',
-                        });
-                        setInspectorTab('chat');
-                      }}
-                      className="flex items-center gap-1 rounded-md bg-indigo-600/90 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
-                    >
-                      <Sparkles className="h-3 w-3" />
-                      <span>Open in Chat</span>
-                    </button>
+                    <span className="flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                      <Sparkles className="h-2.5 w-2.5" />
+                      <span>Active in Pipeline</span>
+                    </span>
                   </div>
 
                   {expanded && (
@@ -538,6 +565,97 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
           isDraggingRef ? 'rounded-xl ring-2 ring-indigo-400 ring-offset-2 ring-offset-zinc-900' : ''
         }`}
       >
+        {generatedReels.length > 0 && (
+          <div
+            data-edit-id="generated-reels-list"
+            className="space-y-2 rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+                <span className="text-xs font-semibold text-emerald-200">
+                  Generated Reels ({generatedReels.length})
+                </span>
+              </div>
+              {rawSourcePath && project.sourcePath !== rawSourcePath && (
+                <button
+                  type="button"
+                  data-edit-id="back-to-raw-video-button"
+                  disabled={disabled}
+                  onClick={() => void editEngine.loadVideo(rawSourcePath)}
+                  className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-zinc-800 disabled:opacity-40"
+                >
+                  Back to Raw Video
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              {generatedReels.map((reel) => {
+                const isActive = project.sourcePath === reel.outputPath;
+                return (
+                  <div
+                    key={reel.id}
+                    data-edit-id={`generated-reel-card-${reel.index}`}
+                    className={`rounded-lg border p-2 text-xs transition ${
+                      isActive
+                        ? 'border-emerald-400 bg-emerald-950/50'
+                        : 'border-zinc-800 bg-zinc-950/80'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
+                            Reel {reel.index}/{reel.total}
+                          </span>
+                          <span className="truncate font-medium text-zinc-100">
+                            {reel.title || reel.styleName}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-[10px] text-zinc-400">
+                          {[
+                            reel.duration ? `${reel.duration.toFixed(1)}s` : null,
+                            reel.wordCount ? `${reel.wordCount} words` : null,
+                            reel.brollCount ? `${reel.brollCount} B-rolls` : null,
+                            reel.usedBgm ? '-14 LUFS + BGM' : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ') || reel.fileName}
+                        </p>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          data-edit-id={`play-generated-reel-${reel.index}`}
+                          disabled={disabled}
+                          onClick={() => void editEngine.loadVideo(reel.outputPath)}
+                          className="flex items-center gap-1 rounded bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
+                          title="Preview reel in player"
+                        >
+                          <Play className="h-3 w-3" />
+                          <span>{isActive ? 'Playing' : 'Play'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-edit-id={`download-generated-reel-${reel.index}`}
+                          disabled={disabled}
+                          onClick={() => void handleDownloadReel(reel.outputPath, reel.fileName)}
+                          className="flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/20 px-2 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/30 disabled:opacity-40"
+                          title="Save reel .mp4 to your computer"
+                        >
+                          <Download className="h-3 w-3" />
+                          <span>Download</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {filteredPresets.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-zinc-700 bg-zinc-950/50 p-6 text-center">
             <Film className="mb-2 h-7 w-7 text-zinc-500" />
@@ -580,7 +698,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                 onClick={() => {
                   setSelectedPresetId(preset.id);
                   if (project.sourcePath && styleById.has(preset.id) && !disabled) {
-                    void handleRenderStyle(preset.id);
+                    requestGenerateReels(preset.id);
                   }
                 }}
                 onMouseEnter={() => setHoveredId(preset.id)}
@@ -682,14 +800,13 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                           disabled={disabled || !project.sourcePath}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelectedPresetId(preset.id);
-                            void handleRenderStyle(preset.id);
+                            requestGenerateReels(preset.id);
                           }}
-                          title="Analyze uploaded video with Whisper & render full Reel Editor edit"
+                          title="Choose how many reels to analyze & generate in this style"
                           className="flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <Sparkles className="h-3 w-3" />
-                          <span>Full Edit</span>
+                          <span>Generate Reels</span>
                         </button>
                       )}
                     </div>
@@ -799,10 +916,10 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                 type="button"
                 data-edit-id="render-selected-style-button"
                 disabled={disabled || !project.sourcePath}
-                onClick={() => void handleRenderStyle(selectedStyle.id)}
+                onClick={() => requestGenerateReels(selectedStyle.id)}
                 className="flex-1 rounded-lg border border-amber-500/40 bg-amber-500/20 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {`Full Edit (${selectedStyle.shortLabel})`}
+                {`Generate Reels (${selectedStyle.shortLabel})`}
               </button>
             )}
           </div>
@@ -810,6 +927,19 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
       )}
       </>
       )}
+
+      <GenerateReelsModal
+        open={Boolean(pendingStyle)}
+        style={pendingStyle}
+        initialTitle={renderTitle}
+        onCancel={() => setPendingStyleId(null)}
+        onConfirm={(count, title) => {
+          setRenderTitle(title);
+          if (pendingStyle) {
+            void handleRenderStyle(pendingStyle.id, count, title);
+          }
+        }}
+      />
 
       <ReviewPresetModal
         open={Boolean(reviewState)}

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   buildReelStyleFfmpegArgs,
+  copyReelToDestination,
   loadInstalledSkills,
   loadReelEditorStyles,
   parseSkillMarkdown,
@@ -97,5 +98,18 @@ description: >-
     expect(filterArg).toContain('0xFF8400');
     expect(filterArg).toContain('loudnorm=I=-14');
     expect(filterArg).toContain('Lessons from Ramayana');
+  });
+
+  it('copies a generated reel to download destination and errors when missing', async () => {
+    const srcFile = path.join(tmpRoot, 'reel_1.mp4');
+    const dstFile = path.join(tmpRoot, 'downloads', 'my-reel.mp4');
+    fs.writeFileSync(srcFile, 'fake-mp4-data', 'utf8');
+
+    await copyReelToDestination(srcFile, dstFile);
+    expect(fs.readFileSync(dstFile, 'utf8')).toBe('fake-mp4-data');
+
+    await expect(
+      copyReelToDestination(path.join(tmpRoot, 'nonexistent.mp4'), dstFile)
+    ).rejects.toThrow(/not found/i);
   });
 });

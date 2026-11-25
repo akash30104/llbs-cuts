@@ -42,10 +42,29 @@ export interface SkillsAndStylesPayload {
 export interface RenderReelStyleRequest {
   styleId: string;
   project: ProjectState;
+  count?: number;
   outputPath?: string;
   title?: string;
   includeBgm?: boolean;
   whisperModel?: string;
+}
+
+export interface GeneratedReelItem {
+  id: string;
+  index: number;
+  total: number;
+  outputPath: string;
+  fileName: string;
+  styleId: string;
+  styleName: string;
+  title?: string;
+  duration?: number;
+  clips?: Array<{ start: number; end: number; role: string }>;
+  wordCount?: number;
+  brollCount?: number;
+  usedWhisper?: boolean;
+  usedBgm?: boolean;
+  createdAt: string;
 }
 
 export interface RenderReelStyleResult {
@@ -59,6 +78,20 @@ export interface RenderReelStyleResult {
   brollCount?: number;
   usedWhisper?: boolean;
   usedBgm?: boolean;
+  reels?: GeneratedReelItem[];
+}
+
+export async function copyReelToDestination(
+  sourcePath: string,
+  destinationPath: string
+): Promise<void> {
+  const src = path.resolve(sourcePath);
+  const dst = path.resolve(destinationPath);
+  if (!fs.existsSync(src)) {
+    throw new Error(`Generated reel file not found: ${src}`);
+  }
+  await fs.promises.mkdir(path.dirname(dst), { recursive: true });
+  await fs.promises.copyFile(src, dst);
 }
 
 export function getSkillsRootDir(): string {
@@ -514,7 +547,8 @@ function resolvePipelineScriptPath(): string | null {
 
 export function startReelStyleRender(
   req: RenderReelStyleRequest,
-  onProgress: (info: { percent: number; stage: string }) => void
+  onProgress: (info: { percent: number; stage: string }) => void,
+  onReelGenerated?: (reel: GeneratedReelItem) => void
 ): { cancel: () => void; promise: Promise<RenderReelStyleResult> } {
   const styles = loadReelEditorStyles();
   const style = styles.find((s) => s.id === req.styleId);
@@ -525,6 +559,7 @@ export function startReelStyleRender(
     throw new Error('Open a video first before editing in a style.');
   }
 
+  const count = Math.max(1, Math.min(20, Math.round(req.count ?? 1)));
   const reelDir = getReelEditorDir();
   const sourceStem =
     path.basename(req.project.sourcePath, path.extname(req.project.sourcePath)) || 'reel';
@@ -546,8 +581,10 @@ export function startReelStyleRender(
   // Prefer full Python + Whisper + Indic Viral Hooks + B-roll + ASS Subtitles pipeline when available
   if (fs.existsSync(venvPython) && scriptPath) {
     const promise = new Promise<RenderReelStyleResult>((resolve, reject) => {
-      logger.info(`Auto-analyzing & editing "${style.name}" via Whisper pipeline -> ${path.basename(resolvedOut)}`);
-      onProgress({ percent: 3, stage: `Starting ${style.shortLabel} analysis...` });
+      logger.info(
+        `Auto-analyzing & editing ${count} reel(s) in "${style.name}" via Whisper pipeline -> ${path.basename(resolvedOut)}`
+      );
+      onProgress({ percent: 3, stage: `Starting ${style.shortLabel} analysis (${count} reel${count > 1 ? 's' : ''})...` });
       proc = spawn(
         venvPython,
         [
@@ -570,6 +607,8 @@ export function startReelStyleRender(
           JSON.stringify(req.project.crop),
           '--whisper-model',
           req.whisperModel || 'base',
+          '--count',
+          String(count),
         ],
         {
           env: {
@@ -582,6 +621,32 @@ export function startReelStyleRender(
       let stdoutBuf = '';
       let stderr = '';
       let parsedSummary: Partial<RenderReelStyleResult> | null = null;
+      const generatedReels: GeneratedReelItem[] = [];
+
+      const normalizeReelItem = (raw: Record<string, unknown>, idxFallback: number): GeneratedReelItem => {
+        const outP = path.resolve(String(raw.outputPath || resolvedOut));
+        const idx = typeof raw.index === 'number' ? raw.index : idxFallback;
+        const total = typeof raw.total === 'number' ? raw.total : count;
+        return {
+          id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+          index: idx,
+          total,
+          outputPath: outP,
+          fileName: path.basename(outP),
+          styleId: String(raw.styleId || style.id),
+          styleName: style.name,
+          title: typeof raw.title === 'string' ? raw.title : undefined,
+          duration: typeof raw.duration === 'number' ? raw.duration : undefined,
+          clips: Array.isArray(raw.clips)
+            ? (raw.clips as Array<{ start: number; end: number; role: string }>)
+            : undefined,
+          wordCount: typeof raw.wordCount === 'number' ? raw.wordCount : undefined,
+          brollCount: typeof raw.brollCount === 'number' ? raw.brollCount : undefined,
+          usedWhisper: typeof raw.usedWhisper === 'boolean' ? raw.usedWhisper : undefined,
+          usedBgm: typeof raw.usedBgm === 'boolean' ? raw.usedBgm : undefined,
+          createdAt: new Date().toISOString(),
+        };
+      };
 
       proc.stdout?.on('data', (chunk: Buffer) => {
         stdoutBuf += chunk.toString();
@@ -591,6 +656,15 @@ export function startReelStyleRender(
           const progMatch = line.match(/^PROGRESS\s+(\d+)\s+(.+)$/);
           if (progMatch) {
             onProgress({ percent: Number(progMatch[1]), stage: progMatch[2].trim() });
+          } else if (line.startsWith('REEL_DONE ')) {
+            try {
+              const raw = JSON.parse(line.slice(10)) as Record<string, unknown>;
+              const item = normalizeReelItem(raw, generatedReels.length + 1);
+              generatedReels.push(item);
+              onReelGenerated?.(item);
+            } catch {
+              // ignore malformed reel notification
+            }
           } else if (line.startsWith('RESULT ')) {
             try {
               parsedSummary = JSON.parse(line.slice(7)) as Partial<RenderReelStyleResult>;
@@ -615,18 +689,25 @@ export function startReelStyleRender(
           reject(new Error(`Reel edit failed (code ${code}): ${stderr.slice(-500).trim()}`));
           return;
         }
+        if (generatedReels.length === 0 && parsedSummary?.outputPath) {
+          const fallbackItem = normalizeReelItem(parsedSummary as unknown as Record<string, unknown>, 1);
+          generatedReels.push(fallbackItem);
+          onReelGenerated?.(fallbackItem);
+        }
+        const firstReel = generatedReels[0];
         onProgress({ percent: 100, stage: 'Complete' });
         resolve({
-          outputPath: resolvedOut,
+          outputPath: firstReel?.outputPath || parsedSummary?.outputPath || resolvedOut,
           styleId: style.id,
           styleName: style.name,
-          title: parsedSummary?.title,
-          duration: parsedSummary?.duration,
-          clips: parsedSummary?.clips,
-          wordCount: parsedSummary?.wordCount,
-          brollCount: parsedSummary?.brollCount,
-          usedWhisper: parsedSummary?.usedWhisper,
-          usedBgm: parsedSummary?.usedBgm,
+          title: firstReel?.title ?? parsedSummary?.title,
+          duration: firstReel?.duration ?? parsedSummary?.duration,
+          clips: firstReel?.clips ?? parsedSummary?.clips,
+          wordCount: firstReel?.wordCount ?? parsedSummary?.wordCount,
+          brollCount: firstReel?.brollCount ?? parsedSummary?.brollCount,
+          usedWhisper: firstReel?.usedWhisper ?? parsedSummary?.usedWhisper,
+          usedBgm: firstReel?.usedBgm ?? parsedSummary?.usedBgm,
+          reels: generatedReels,
         });
       });
     });
@@ -686,6 +767,21 @@ export function startReelStyleRender(
         reject(new Error(`Reel render failed (code ${code}): ${stderr.slice(-400).trim()}`));
         return;
       }
+      const fallbackItem: GeneratedReelItem = {
+        id: `${Date.now()}-1`,
+        index: 1,
+        total: 1,
+        outputPath: resolvedOut,
+        fileName: path.basename(resolvedOut),
+        styleId: style.id,
+        styleName: style.name,
+        title: req.title,
+        duration: Math.round(totalDuration * 100) / 100,
+        usedWhisper: false,
+        usedBgm: style.hasBgmAsset,
+        createdAt: new Date().toISOString(),
+      };
+      onReelGenerated?.(fallbackItem);
       onProgress({ percent: 100, stage: 'Complete' });
       resolve({
         outputPath: resolvedOut,
@@ -693,6 +789,7 @@ export function startReelStyleRender(
         styleName: style.name,
         usedWhisper: false,
         usedBgm: style.hasBgmAsset,
+        reels: [fallbackItem],
       });
     });
   });

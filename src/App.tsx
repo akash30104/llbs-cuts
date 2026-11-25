@@ -107,8 +107,28 @@ export default function App() {
     const unsubStyleProg = window.videoEditorAPI?.onReelStyleProgress?.((p) => {
       useEditorStore.setState({ styleRenderProgress: p.percent, styleRenderStage: p.stage });
     });
-    return () => unsubStyleProg?.();
+    const unsubReelGen = window.videoEditorAPI?.onReelStyleGenerated?.((reel) => {
+      useEditorStore.getState().addGeneratedReel(reel);
+    });
+    return () => {
+      unsubStyleProg?.();
+      unsubReelGen?.();
+    };
   }, []);
+
+  // Track the original raw video path separately from generated reel previews
+  useEffect(() => {
+    const src = project.sourcePath;
+    if (!src) return;
+    const state = useEditorStore.getState();
+    const isGeneratedPreview = state.generatedReels.some((r) => r.outputPath === src);
+    if (!isGeneratedPreview && state.rawSourcePath !== src) {
+      if (state.rawSourcePath && state.rawSourcePath !== src && state.generatedReels.length > 0) {
+        state.clearGeneratedReels();
+      }
+      state.setRawSourcePath(src);
+    }
+  }, [project.sourcePath]);
 
   // Global renderer & main-process error handlers
   useEffect(() => {
