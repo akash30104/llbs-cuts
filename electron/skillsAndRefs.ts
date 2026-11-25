@@ -611,6 +611,7 @@ export function startReelStyleRender(
           String(count),
         ],
         {
+          detached: process.platform !== 'win32',
           env: {
             ...process.env,
             PATH: `${path.dirname(ffmpegBin)}${path.delimiter}${process.env.PATH ?? ''}`,
@@ -714,8 +715,32 @@ export function startReelStyleRender(
 
     const cancel = () => {
       cancelled = true;
-      if (proc && !proc.killed) {
-        proc.kill('SIGTERM');
+      if (proc && proc.pid) {
+        const pid = proc.pid;
+        try {
+          if (process.platform !== 'win32') {
+            process.kill(-pid, 'SIGTERM');
+          } else {
+            proc.kill('SIGTERM');
+          }
+        } catch {
+          try {
+            proc.kill('SIGTERM');
+          } catch {
+            // ignore already-exited process
+          }
+        }
+        setTimeout(() => {
+          try {
+            if (process.platform !== 'win32') {
+              process.kill(-pid, 'SIGKILL');
+            } else {
+              proc?.kill('SIGKILL');
+            }
+          } catch {
+            // already terminated
+          }
+        }, 1200);
       }
     };
 

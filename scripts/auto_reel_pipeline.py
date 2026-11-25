@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -991,6 +992,7 @@ def main() -> int:
     tmp_dir = Path(tempfile.mkdtemp(prefix="llbs_auto_reel_"))
 
     try:
+        signal.signal(signal.SIGTERM, lambda _s, _f: sys.exit(143))
         emit_progress(4, "Probing video & audio...")
         meta = probe_media(ffmpeg_bin, str(input_path))
         duration = meta["duration"]
@@ -1001,9 +1003,49 @@ def main() -> int:
 
         full_wav_path: Optional[Path] = None
         if has_audio:
-            emit_progress(10, "Extracting audio track for speech & hook analysis...")
-            full_wav_path = tmp_dir / "audio_16k.wav"
-            run_cmd([ffmpeg_bin, "-y", "-i", str(input_path), "-vn", "-ac", "1", "-ar", "16000", str(full_wav_path)])
+            cached_wav = reel_dir / f"{input_path.stem}_audio_16k.wav"
+            if (
+                cached_wav.exists()
+                and cached_wav.stat().st_size > 1024
+                and cached_wav.stat().st_mtime >= input_path.stat().st_mtime
+            ):
+                emit_progress(17, "Loaded cached 16kHz audio track for analysis...")
+                full_wav_path = cached_wav
+            else:
+                emit_progress(10, "Extracting audio track for speech & hook analysis...")
+                full_wav_path = tmp_dir / "audio_16k.wav"
+                wav_proc = subprocess.Popen(
+                    [
+                        ffmpeg_bin, "-y", "-i", str(input_path),
+                        "-vn", "-ac", "1", "-ar", "16000",
+                        "-progress", "pipe:1", "-nostats", str(full_wav_path),
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                assert wav_proc.stdout is not None and wav_proc.stderr is not None
+                wav_err: List[str] = []
+
+                def drain_wav_err() -> None:
+                    assert wav_proc.stderr is not None
+                    for ln in wav_proc.stderr:
+                        wav_err.append(ln)
+                        if len(wav_err) > 100:
+                            wav_err.pop(0)
+
+                wav_t = threading.Thread(target=drain_wav_err, daemon=True)
+                wav_t.start()
+                for ln in wav_proc.stdout:
+                    mm = re.match(r"^out_time_us=(\d+)", ln.strip())
+                    if mm and duration > 0:
+                        sec = int(mm.group(1)) / 1_000_000.0
+                        pct = 10 + min(7, int((sec / duration) * 7))
+                        emit_progress(pct, "Extracting audio track for speech & hook analysis...")
+                wav_ret = wav_proc.wait()
+                wav_t.join(timeout=2.0)
+                if wav_ret != 0:
+                    raise subprocess.CalledProcessError(wav_ret, wav_proc.args, stderr="".join(wav_err))
 
         windows = discover_windows_for_reels(
             ffmpeg_bin=ffmpeg_bin,
