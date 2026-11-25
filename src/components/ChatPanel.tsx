@@ -10,6 +10,7 @@ import {
   Play,
   Plus,
   Send,
+  Settings,
   Sparkles,
   Trash2,
   XCircle,
@@ -105,11 +106,13 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
   const skills = useEditorStore((s) => s.skills);
   const reelStyles = useEditorStore((s) => s.reelStyles);
   const project = useEditorStore((s) => s.project);
+  const settings = useEditorStore((s) => s.settings);
   const chatMessages = useEditorStore((s) => s.chatMessages);
   const addChatMessage = useEditorStore((s) => s.addChatMessage);
   const clearChatMessages = useEditorStore((s) => s.clearChatMessages);
   const setInspectorTab = useEditorStore((s) => s.setInspectorTab);
   const setSelectedPresetId = useEditorStore((s) => s.setSelectedPresetId);
+  const setSettingsOpen = useEditorStore((s) => s.setSettingsOpen);
 
   const [libraryMode, setLibraryMode] = useState<'styles' | 'skills'>('styles');
   const [input, setInput] = useState('');
@@ -205,30 +208,96 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
     setInput('');
 
     const current = useEditorStore.getState();
-    const parsed = parseChatCommand(prompt, {
-      presets: current.presets,
-      project: current.project,
-      playhead: current.playhead,
-      skills: current.skills,
-      reelStyles: current.reelStyles,
-    });
+    let actionsToRun: ChatAction[] = [];
+    let aiIntroText = '';
 
-    if (parsed.kind === 'reply') {
-      addChatMessage({ role: 'assistant', text: parsed.text, status: 'info' });
-      return;
+    // If user configured Gemini / OpenAI / Ollama in Settings, use the LLM tool-calling agent first
+    if (
+      current.settings.aiProvider !== 'builtin' &&
+      !prompt.startsWith('@') &&
+      window.videoEditorAPI?.runAiChatTurn
+    ) {
+      setRunning(true);
+      try {
+        const aiRes = await window.videoEditorAPI.runAiChatTurn({
+          prompt,
+          history: current.chatMessages
+            .filter((m) => m.id !== 'chat-welcome')
+            .map((m) => ({ role: m.role, text: m.text })),
+          project: current.project,
+          presets: current.presets,
+        });
+
+        if (aiRes.usedProvider !== 'fallback') {
+          if (aiRes.toolCalls.length === 0) {
+            addChatMessage({
+              role: 'assistant',
+              text: aiRes.reply || 'No edits planned.',
+              status: 'info',
+            });
+            setRunning(false);
+            return;
+          }
+          aiIntroText = aiRes.reply;
+          actionsToRun = aiRes.toolCalls.map((tc): ChatAction => {
+            if (tc.tool === 'render_style') {
+              const sid = String(tc.args.style_id ?? 'ref-5-viral');
+              const st = current.reelStyles.find((r) => r.id === sid);
+              return {
+                type: 'render_style',
+                styleId: sid,
+                styleName: st?.name ?? sid,
+                title: typeof tc.args.title === 'string' ? tc.args.title : undefined,
+                label: tc.label,
+              };
+            }
+            if (tc.tool === 'export_video' && !tc.args.output_path) {
+              return { type: 'pick_export', label: tc.label };
+            }
+            return { type: 'tool', tool: tc.tool, args: tc.args, label: tc.label };
+          });
+        }
+      } catch (err) {
+        addChatMessage({
+          role: 'assistant',
+          text: err instanceof Error ? err.message : 'AI provider error.',
+          status: 'error',
+        });
+        setRunning(false);
+        return;
+      }
     }
 
-    if (parsed.kind === 'unknown') {
-      addChatMessage({ role: 'assistant', text: parsed.text, status: 'error' });
-      return;
+    if (actionsToRun.length === 0) {
+      const parsed = parseChatCommand(prompt, {
+        presets: current.presets,
+        project: current.project,
+        playhead: current.playhead,
+        skills: current.skills,
+        reelStyles: current.reelStyles,
+      });
+
+      if (parsed.kind === 'reply') {
+        addChatMessage({ role: 'assistant', text: parsed.text, status: 'info' });
+        setRunning(false);
+        return;
+      }
+
+      if (parsed.kind === 'unknown') {
+        addChatMessage({ role: 'assistant', text: parsed.text, status: 'error' });
+        setRunning(false);
+        return;
+      }
+
+      actionsToRun = parsed.actions;
     }
 
     setRunning(true);
     const stepResults: Array<{ label: string; ok: boolean; detail?: string }> = [];
-    const notes: string[] = [];
+    const notes: string[] = aiIntroText ? [aiIntroText] : [];
 
     try {
-      for (const action of parsed.actions) {
+      for (const action of actionsToRun) {
         if (action.type === 'render_style') {
           const curProject = useEditorStore.getState().project;
           if (!curProject.sourcePath) {
@@ -529,25 +598,45 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
         </div>
       </div>
 
-      {/* Chat Header + Clear */}
-      <div className="flex items-center justify-between px-0.5">
+      {/* Chat Header + Engine Badge + Clear */}
+      <div className="flex items-center justify-between gap-1 px-0.5">
         <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
           <MessageSquare className="h-3.5 w-3.5 text-indigo-400" />
           <span>Edit Chat</span>
         </span>
-        {chatMessages.length > 1 && (
+        <div className="flex items-center gap-1">
           <button
             type="button"
-            data-edit-id="chat-clear-button"
-            disabled={running}
-            onClick={clearChatMessages}
-            title="Clear chat history"
-            className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+            data-edit-id="chat-engine-settings"
+            onClick={() => setSettingsOpen(true)}
+            title="Configure Gemini / OpenAI / Local Ollama AI model for free-form chat"
+            className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300 hover:border-zinc-700 hover:text-white"
           >
-            <Trash2 className="h-3 w-3" />
-            <span>Clear</span>
+            <Settings className="h-2.5 w-2.5 text-indigo-400" />
+            <span>
+              {settings.aiProvider === 'builtin'
+                ? 'Offline AI'
+                : settings.aiProvider === 'gemini'
+                  ? 'Gemini'
+                  : settings.aiProvider === 'openai'
+                    ? 'OpenAI'
+                    : 'Ollama'}
+            </span>
           </button>
-        )}
+          {chatMessages.length > 1 && (
+            <button
+              type="button"
+              data-edit-id="chat-clear-button"
+              disabled={running}
+              onClick={clearChatMessages}
+              title="Clear chat history"
+              className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+            >
+              <Trash2 className="h-3 w-3" />
+              <span>Clear</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Messages Feed */}

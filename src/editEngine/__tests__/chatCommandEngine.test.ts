@@ -221,6 +221,44 @@ describe('chatCommandEngine', () => {
     }
   });
 
+  it('handles free-form reel edit requests, relative trims, and split counts offline', () => {
+    const autoReel = parseChatCommand('edit any one reel in this video', CTX);
+    expect(autoReel).toEqual({
+      kind: 'actions',
+      actions: [
+        {
+          type: 'tool',
+          tool: 'apply_preset',
+          args: { preset_id: 'custom-ref-1' },
+          label: 'Apply "Fast Vlog Cut"',
+        },
+      ],
+    });
+
+    expect(parseChatCommand('remove first 5s', CTX)).toEqual({
+      kind: 'actions',
+      actions: [{ type: 'tool', tool: 'set_trim', args: { start: 5, end: 30 }, label: 'Trim 5s to 30s' }],
+    });
+
+    expect(parseChatCommand('remove last 5s', CTX)).toEqual({
+      kind: 'actions',
+      actions: [{ type: 'tool', tool: 'set_trim', args: { start: 0, end: 25 }, label: 'Trim 0s to 25s' }],
+    });
+
+    expect(parseChatCommand('split into 3 clips', CTX)).toEqual({
+      kind: 'actions',
+      actions: [
+        { type: 'tool', tool: 'split_at', args: { time: 10 }, label: 'Split at 10s' },
+        { type: 'tool', tool: 'split_at', args: { time: 20 }, label: 'Split at 20s' },
+      ],
+    });
+
+    expect(parseChatCommand('make it vertical', CTX)).toEqual({
+      kind: 'actions',
+      actions: [{ type: 'tool', tool: 'set_crop_aspect', args: { ratio: '9:16' }, label: 'Crop to 9:16' }],
+    });
+  });
+
   it('returns help or unknown message gracefully', () => {
     expect(parseChatCommand('help', CTX).kind).toBe('reply');
     expect(parseChatCommand('make coffee', CTX).kind).toBe('unknown');

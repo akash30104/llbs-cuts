@@ -143,6 +143,7 @@ const api = {
     ipcRenderer.on('skills:render-progress', listener);
     return () => ipcRenderer.removeListener('skills:render-progress', listener);
   },
+  runAiChatTurn: (req: unknown) => ipcRenderer.invoke('ai:chat-turn', req),
 
   // Settings & Logs
   getSettings: (): Promise<{ settings: AppSettings; wasReset: boolean }> =>

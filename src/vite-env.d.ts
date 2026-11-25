@@ -57,6 +57,7 @@ export interface McpConfigInfo {
   connected: boolean;
 }
 
+import type { AiChatRequest, AiChatResponse } from '../electron/aiChat';
 import type { AutosaveData } from '../electron/autosave';
 import type { AppSettings } from '../electron/settingsSchema';
 import type {
@@ -67,7 +68,14 @@ import type {
 } from '../electron/skillsAndRefs';
 import type { Preset, PresetLoadResult } from './presets/schema';
 
-export type { ReelStyleInfo, RenderReelStyleRequest, SkillInfo, SkillsAndStylesPayload };
+export type {
+  AiChatRequest,
+  AiChatResponse,
+  ReelStyleInfo,
+  RenderReelStyleRequest,
+  SkillInfo,
+  SkillsAndStylesPayload,
+};
 
 export interface AnalyzedReference {
   id: string;
@@ -113,6 +121,7 @@ export interface VideoEditorAPI {
   renderReelStyle: (req: RenderReelStyleRequest) => Promise<{ outputPath: string; styleName: string }>;
   cancelReelStyleRender: () => Promise<void>;
   onReelStyleProgress: (cb: (progress: { percent: number }) => void) => () => void;
+  runAiChatTurn: (req: AiChatRequest) => Promise<AiChatResponse>;
   getSettings: () => Promise<{ settings: AppSettings; wasReset: boolean }>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>;
   resetSettings: () => Promise<AppSettings>;

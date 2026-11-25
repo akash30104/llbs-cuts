@@ -1,5 +1,5 @@
 import { FolderOpen, RotateCcw, Settings, X } from 'lucide-react';
-import type { CursorSpeed, ExportQuality, ThemeMode } from '../../electron/settingsSchema';
+import type { AiProvider, CursorSpeed, ExportQuality, ThemeMode } from '../../electron/settingsSchema';
 import { useEditorStore } from '../store/useEditorStore';
 
 interface SettingsModalProps {
@@ -178,6 +178,88 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                 className="h-4 w-4 rounded border-zinc-600 bg-zinc-900 text-indigo-500"
               />
             </label>
+          </div>
+
+          {/* AI Chat Engine */}
+          <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3.5">
+            <h3 className="font-semibold uppercase tracking-wider text-zinc-400">
+              In-App AI Chat Engine
+            </h3>
+
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="settings-ai-provider" className="text-zinc-200">
+                Provider
+              </label>
+              <select
+                id="settings-ai-provider"
+                data-edit-id="settings-ai-provider"
+                value={settings.aiProvider}
+                onChange={(e) => void update({ aiProvider: e.target.value as AiProvider })}
+                className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100"
+              >
+                <option value="builtin">Built-in Offline (No key needed)</option>
+                <option value="gemini">Google Gemini API</option>
+                <option value="openai">OpenAI API</option>
+                <option value="ollama">Local Ollama</option>
+              </select>
+            </div>
+
+            {(settings.aiProvider === 'gemini' || settings.aiProvider === 'openai') && (
+              <div>
+                <label htmlFor="settings-ai-key" className="mb-1 block text-zinc-300">
+                  {settings.aiProvider === 'gemini' ? 'Gemini API Key' : 'OpenAI API Key'}
+                </label>
+                <input
+                  id="settings-ai-key"
+                  type="password"
+                  data-edit-id="settings-ai-key"
+                  value={settings.aiApiKey}
+                  onChange={(e) => void update({ aiApiKey: e.target.value })}
+                  placeholder={settings.aiProvider === 'gemini' ? 'AIza...' : 'sk-...'}
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                />
+              </div>
+            )}
+
+            {settings.aiProvider === 'ollama' && (
+              <div>
+                <label htmlFor="settings-ollama-url" className="mb-1 block text-zinc-300">
+                  Ollama URL
+                </label>
+                <input
+                  id="settings-ollama-url"
+                  type="text"
+                  data-edit-id="settings-ollama-url"
+                  value={settings.ollamaBaseUrl}
+                  onChange={(e) => void update({ ollamaBaseUrl: e.target.value })}
+                  placeholder="http://127.0.0.1:11434"
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                />
+              </div>
+            )}
+
+            {settings.aiProvider !== 'builtin' && (
+              <div>
+                <label htmlFor="settings-ai-model" className="mb-1 block text-zinc-300">
+                  Model (optional override)
+                </label>
+                <input
+                  id="settings-ai-model"
+                  type="text"
+                  data-edit-id="settings-ai-model"
+                  value={settings.aiModel}
+                  onChange={(e) => void update({ aiModel: e.target.value })}
+                  placeholder={
+                    settings.aiProvider === 'gemini'
+                      ? 'gemini-2.5-flash'
+                      : settings.aiProvider === 'openai'
+                        ? 'gpt-4o-mini'
+                        : 'qwen2.5'
+                  }
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-zinc-100"
+                />
+              </div>
+            )}
           </div>
 
           {/* Appearance */}

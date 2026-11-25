@@ -27,6 +27,7 @@ import {
 import { analyzeReferenceVideo, copyReferenceIntoPresetAssets } from './referenceAnalyzer';
 import { loadSettings, resetSettings, saveSettings } from './settings';
 import { type AppSettings, qualityToCrf } from './settingsSchema';
+import { type AiChatRequest, runAiChatTurn } from './aiChat';
 import {
   loadSkillsAndStyles,
   type RenderReelStyleRequest,
@@ -467,4 +468,6 @@ export function registerIpcHandlers(
   ipcMain.handle('skills:render-cancel', async () => {
     activeReelRender?.cancel();
   });
+
+  ipcMain.handle('ai:chat-turn', async (_event, req: AiChatRequest) => runAiChatTurn(req));
 }

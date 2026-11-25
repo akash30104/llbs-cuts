@@ -213,21 +213,32 @@ function extractTitleOption(text: string): string | undefined {
   return undefined;
 }
 
-function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction | null {
+function getActiveRange(project: ProjectState): { start: number; end: number } {
+  if (!project.clips || project.clips.length === 0) {
+    return { start: 0, end: Math.max(0, project.duration) };
+  }
+  return {
+    start: project.clips[0].start,
+    end: project.clips[project.clips.length - 1].end,
+  };
+}
+
+function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction[] | null {
   const trimmed = clause.trim();
   const lower = trimmed.toLowerCase();
+  const single = (a: ChatAction): ChatAction[] => [a];
 
   // Undo / Redo
   if (/^(?:please\s+)?undo\b/.test(lower)) {
-    return { type: 'tool', tool: 'undo', args: {}, label: 'Undo last edit' };
+    return single({ type: 'tool', tool: 'undo', args: {}, label: 'Undo last edit' });
   }
   if (/^(?:please\s+)?redo\b/.test(lower)) {
-    return { type: 'tool', tool: 'redo', args: {}, label: 'Redo edit' };
+    return single({ type: 'tool', tool: 'redo', args: {}, label: 'Redo edit' });
   }
 
   // State / Status
   if (/^(?:what(?:'s| is)\s+(?:the\s+)?(?:state|status|loaded)|status|state|info)\??$/.test(lower)) {
-    return { type: 'tool', tool: 'get_state', args: {}, label: 'Check project status' };
+    return single({ type: 'tool', tool: 'get_state', args: {}, label: 'Check project status' });
   }
 
   // List presets / pre-references
@@ -237,46 +248,46 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction |
     ) ||
     /^(?:presets?|pre-?references?|references?|styles?)$/i.test(lower)
   ) {
-    return { type: 'tool', tool: 'list_presets', args: {}, label: 'List Reel style references' };
+    return single({ type: 'tool', tool: 'list_presets', args: {}, label: 'List Reel style references' });
   }
 
   // Cursor speed
   const speedMatch = lower.match(/\b(?:cursor(?:\s+speed)?|speed)\s+(?:to\s+)?(slow|normal|fast|instant)\b/);
   if (speedMatch && CURSOR_SPEEDS.includes(speedMatch[1] as CursorSpeed)) {
-    return {
+    return single({
       type: 'tool',
       tool: 'set_cursor_speed',
       args: { speed: speedMatch[1] },
       label: `Set AI cursor speed to ${speedMatch[1]}`,
-    };
+    });
   }
 
   // Add reference / create preset from reference
   if (/^(?:please\s+)?(?:add|create|new|import)\s+(?:a\s+)?(?:pre-?)?(?:reference|ref)\b/i.test(lower)) {
     const videoPath = extractPathArg(trimmed);
     if (videoPath) {
-      return {
+      return single({
         type: 'tool',
         tool: 'create_preset_from_reference',
         args: { video_path: videoPath },
         label: `Analyze reference ${videoPath.split(/[\\/]/).pop()}`,
-      };
+      });
     }
-    return { type: 'pick_reference', label: 'Pick a reference video' };
+    return single({ type: 'pick_reference', label: 'Pick a reference video' });
   }
 
   // Open video
   if (/^(?:please\s+)?(?:open|load)\b/i.test(lower)) {
     const filePath = extractPathArg(trimmed);
     if (filePath) {
-      return {
+      return single({
         type: 'tool',
         tool: 'open_video',
         args: { path: filePath },
         label: `Open ${filePath.split(/[\\/]/).pop()}`,
-      };
+      });
     }
-    return { type: 'pick_video', label: 'Choose a video file' };
+    return single({ type: 'pick_video', label: 'Choose a video file' });
   }
 
   // Render in a Reel Editor Style Reference (e.g. "render ref 5", "render @Ref 11 with title \"...\"")
@@ -292,17 +303,18 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction |
           }
         }
         return null;
-      })();
+      })() ||
+      (styles.find((s) => s.id === 'ref-5-viral') ?? styles[0] ?? null);
 
-    if (targetStyle) {
+    if (targetStyle && (matchedPreset || STYLE_ALIASES.some((a) => a.regex.test(trimmed)) || /\breel|style|this\s+video|video\b/i.test(lower))) {
       const title = extractTitleOption(trimmed);
-      return {
+      return single({
         type: 'render_style',
         styleId: targetStyle.id,
         styleName: targetStyle.name,
         title,
         label: `Render ${targetStyle.name}`,
-      };
+      });
     }
   }
 
@@ -310,22 +322,22 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction |
   if (/^(?:please\s+)?(?:export|render|save(?:\s+video)?)\b/i.test(lower)) {
     const outPath = extractPathArg(trimmed);
     if (outPath) {
-      return {
+      return single({
         type: 'tool',
         tool: 'export_video',
         args: { output_path: outPath },
         label: `Export to ${outPath.split(/[\\/]/).pop()}`,
-      };
+      });
     }
-    return { type: 'pick_export', label: 'Choose export destination' };
+    return single({ type: 'pick_export', label: 'Choose export destination' });
   }
 
   // Reset trim / crop
   if (/\breset\s+trim\b/.test(lower)) {
-    return { type: 'tool', tool: 'reset_trim', args: {}, label: 'Reset trim' };
+    return single({ type: 'tool', tool: 'reset_trim', args: {}, label: 'Reset trim' });
   }
-  if (/\breset\s+crop\b/.test(lower)) {
-    return { type: 'tool', tool: 'reset_crop', args: {}, label: 'Reset crop' };
+  if (/\b(?:reset\s+crop|uncrop|full\s*frame)\b/.test(lower)) {
+    return single({ type: 'tool', tool: 'reset_crop', args: {}, label: 'Reset crop' });
   }
 
   // Preview or apply or delete preset / pre-reference by name or @mention
@@ -334,42 +346,73 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction |
   const matchedPreset = matchPresetInText(trimmed, ctx.presets);
   if (matchedPreset) {
     if (wantsDeletePreset) {
-      return {
+      return single({
         type: 'tool',
         tool: 'delete_preset',
         args: { preset_id: matchedPreset.id },
         label: `Delete preset "${matchedPreset.name}"`,
-      };
+      });
     }
     if (wantsPreview) {
-      return {
+      return single({
         type: 'tool',
         tool: 'preview_preset',
         args: { preset_id: matchedPreset.id },
         label: `Preview "${matchedPreset.name}"`,
-      };
+      });
     }
-    return {
+    return single({
       type: 'tool',
       tool: 'apply_preset',
       args: { preset_id: matchedPreset.id },
       label: `Apply "${matchedPreset.name}"`,
-    };
+    });
   }
 
-  // Trim: "trim 5s to 12s", "trim from 00:05 to 00:12", "cut first 15s"
-  const firstNMatch = lower.match(
-    /\b(?:trim|keep|cut)\s+(?:the\s+)?first\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i
+  // Natural relative trims: "remove first 5s", "remove last 5s", "make it 30s"
+  const removeFirstMatch = lower.match(/\b(?:remove|cut|skip|trim\s+off)\s+(?:the\s+)?first\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i);
+  if (removeFirstMatch) {
+    const offset = parseChatTimeToken(removeFirstMatch[1]);
+    const range = getActiveRange(ctx.project);
+    if (offset !== null && offset > 0 && range.end > range.start + offset) {
+      const nextStart = Math.round((range.start + offset) * 1000) / 1000;
+      return single({
+        type: 'tool',
+        tool: 'set_trim',
+        args: { start: nextStart, end: range.end },
+        label: `Trim ${nextStart}s to ${range.end}s`,
+      });
+    }
+  }
+
+  const removeLastMatch = lower.match(/\b(?:remove|cut|trim\s+off|shorten\s+by)\s+(?:the\s+)?last\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i);
+  if (removeLastMatch) {
+    const offset = parseChatTimeToken(removeLastMatch[1]);
+    const range = getActiveRange(ctx.project);
+    if (offset !== null && offset > 0 && range.end - offset > range.start) {
+      const nextEnd = Math.round((range.end - offset) * 1000) / 1000;
+      return single({
+        type: 'tool',
+        tool: 'set_trim',
+        args: { start: range.start, end: nextEnd },
+        label: `Trim ${range.start}s to ${nextEnd}s`,
+      });
+    }
+  }
+
+  const makeDurationMatch = lower.match(
+    /\b(?:make\s+it|keep|trim\s+(?:the\s+)?first|cut\s+(?:the\s+)?first|shorten\s+to)\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i
   );
-  if (firstNMatch) {
-    const end = parseChatTimeToken(firstNMatch[1]);
-    if (end !== null && end > 0) {
-      return {
+  if (makeDurationMatch) {
+    const dur = parseChatTimeToken(makeDurationMatch[1]);
+    if (dur !== null && dur > 0) {
+      const end = ctx.project.duration > 0 ? Math.min(dur, ctx.project.duration) : dur;
+      return single({
         type: 'tool',
         tool: 'set_trim',
         args: { start: 0, end },
         label: `Trim 0s to ${end}s`,
-      };
+      });
     }
   }
 
@@ -380,12 +423,51 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction |
     const start = parseChatTimeToken(trimRangeMatch[1]);
     const end = parseChatTimeToken(trimRangeMatch[2]);
     if (start !== null && end !== null) {
-      return {
+      return single({
         type: 'tool',
         tool: 'set_trim',
         args: { start, end },
         label: `Trim ${start}s to ${end}s`,
-      };
+      });
+    }
+  }
+
+  // Split every N seconds / split into N clips / split in half
+  const splitEveryMatch = lower.match(/\b(?:split|cut)\s+every\s+([0-9:.]+(?:\s*(?:seconds?|secs?|s))?)\b/i);
+  if (splitEveryMatch) {
+    const step = parseChatTimeToken(splitEveryMatch[1]);
+    const range = getActiveRange(ctx.project);
+    if (step !== null && step >= 0.5 && range.end - range.start > step) {
+      const actions: ChatAction[] = [];
+      for (let t = range.start + step; t < range.end - 0.3; t += step) {
+        const rounded = Math.round(t * 1000) / 1000;
+        actions.push({ type: 'tool', tool: 'split_at', args: { time: rounded }, label: `Split at ${rounded}s` });
+      }
+      if (actions.length > 0) return actions;
+    }
+  }
+
+  const splitIntoMatch = lower.match(/\b(?:split|cut|divide)\s+(?:into\s+)?(\d+)\s+(?:clips|parts|cuts)\b/i);
+  if (splitIntoMatch) {
+    const count = Math.min(12, Math.max(2, Number(splitIntoMatch[1])));
+    const range = getActiveRange(ctx.project);
+    const span = range.end - range.start;
+    if (span >= count * 0.4) {
+      const step = span / count;
+      const actions: ChatAction[] = [];
+      for (let i = 1; i < count; i += 1) {
+        const t = Math.round((range.start + step * i) * 1000) / 1000;
+        actions.push({ type: 'tool', tool: 'split_at', args: { time: t }, label: `Split at ${t}s` });
+      }
+      if (actions.length > 0) return actions;
+    }
+  }
+
+  if (/\b(?:split|cut)\s+(?:it\s+)?in\s+half\b/i.test(lower)) {
+    const range = getActiveRange(ctx.project);
+    const mid = Math.round(((range.start + range.end) / 2) * 1000) / 1000;
+    if (mid > range.start) {
+      return single({ type: 'tool', tool: 'split_at', args: { time: mid }, label: `Split at ${mid}s` });
     }
   }
 
@@ -396,24 +478,24 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction |
   if (splitMatch) {
     const t = parseChatTimeToken(splitMatch[1]);
     if (t !== null) {
-      return { type: 'tool', tool: 'split_at', args: { time: t }, label: `Split at ${t}s` };
+      return single({ type: 'tool', tool: 'split_at', args: { time: t }, label: `Split at ${t}s` });
     }
   }
   if (/^(?:please\s+)?split(?:\s+(?:here|now|clip|at\s+playhead))?$/i.test(lower)) {
     const t = Math.round(ctx.playhead * 1000) / 1000;
-    return { type: 'tool', tool: 'split_at', args: { time: t }, label: `Split at ${t}s` };
+    return single({ type: 'tool', tool: 'split_at', args: { time: t }, label: `Split at ${t}s` });
   }
 
   // Delete clip
   if (/\b(?:delete|remove)\b/i.test(lower) && /\bclip\b/i.test(lower)) {
     const clipId = resolveClipIdFromText(trimmed, ctx.project);
     if (clipId) {
-      return {
+      return single({
         type: 'tool',
         tool: 'delete_clip',
         args: { clip_id: clipId },
         label: `Delete ${clipId}`,
-      };
+      });
     }
   }
 
@@ -426,12 +508,12 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction |
     const y = Number(rectMatch[2]);
     const width = Number(rectMatch[3]);
     const height = Number(rectMatch[4]);
-    return {
+    return single({
       type: 'tool',
       tool: 'set_crop',
       args: { x, y, width, height },
       label: `Crop ${width}x${height} at (${x}, ${y})`,
-    };
+    });
   }
   const fourNumsCrop = trimmed.match(/\bcrop\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\b/i);
   if (fourNumsCrop) {
@@ -439,31 +521,62 @@ function parseSingleClause(clause: string, ctx: ChatParserContext): ChatAction |
     const y = Number(fourNumsCrop[2]);
     const width = Number(fourNumsCrop[3]);
     const height = Number(fourNumsCrop[4]);
-    return {
+    return single({
       type: 'tool',
       tool: 'set_crop',
       args: { x, y, width, height },
       label: `Crop ${width}x${height} at (${x}, ${y})`,
-    };
+    });
   }
 
-  // Crop aspect ratio: "crop 9:16", "crop to 1:1", "aspect 4:5", "free crop", "9:16"
+  // Crop aspect ratio: "crop 9:16", "crop to 1:1", "aspect 4:5", "free crop", "vertical", "square"
   const aspectMatch = lower.match(/\b(9:16|1:1|4:5|16:9)\b/);
   if (aspectMatch && ASPECT_RATIOS.includes(aspectMatch[1] as AspectRatioOption)) {
-    return {
+    return single({
       type: 'tool',
       tool: 'set_crop_aspect',
       args: { ratio: aspectMatch[1] },
       label: `Crop to ${aspectMatch[1]}`,
-    };
+    });
   }
   if (/\b(?:free\s+crop|crop\s+(?:to\s+)?free|aspect\s+free)\b/i.test(lower)) {
-    return {
+    return single({
       type: 'tool',
       tool: 'set_crop_aspect',
       args: { ratio: 'free' },
       label: 'Set crop to Free',
-    };
+    });
+  }
+  if (/\bvertical\b/i.test(lower)) {
+    return single({ type: 'tool', tool: 'set_crop_aspect', args: { ratio: '9:16' }, label: 'Crop to 9:16' });
+  }
+  if (/\bsquare\b/i.test(lower)) {
+    return single({ type: 'tool', tool: 'set_crop_aspect', args: { ratio: '1:1' }, label: 'Crop to 1:1' });
+  }
+  if (/\bportrait\b/i.test(lower)) {
+    return single({ type: 'tool', tool: 'set_crop_aspect', args: { ratio: '4:5' }, label: 'Crop to 4:5' });
+  }
+  if (/\b(?:landscape|widescreen)\b/i.test(lower)) {
+    return single({ type: 'tool', tool: 'set_crop_aspect', args: { ratio: '16:9' }, label: 'Crop to 16:9' });
+  }
+
+  // Broad reel-edit intent ("edit any one reel in this video", "make a reel", "auto edit", "edit this video")
+  if (
+    /\b(?:edit|make|create|cut|style)\b.*\b(?:reel|short|video)\b/i.test(lower) ||
+    /\bauto\s*edit\b/i.test(lower)
+  ) {
+    const preferred =
+      ctx.presets.find((p) => !p.builtIn) ??
+      ctx.presets.find((p) => p.id === 'ref-5-viral') ??
+      ctx.presets[0];
+    if (preferred) {
+      return single({
+        type: 'tool',
+        tool: 'apply_preset',
+        args: { preset_id: preferred.id },
+        label: `Apply "${preferred.name}"`,
+      });
+    }
   }
 
   return null;
@@ -513,7 +626,7 @@ export function parseChatCommand(input: string, ctx: ChatParserContext): ChatPar
   // Direct @PresetName
   const directWhole = parseSingleClause(trimmed, ctx);
   if (directWhole && trimmed.startsWith('@') && !trimmed.includes(',') && !trimmed.includes(';')) {
-    return { kind: 'actions', actions: [directWhole] };
+    return { kind: 'actions', actions: directWhole };
   }
 
   const clauses = splitPromptClauses(trimmed);
@@ -527,7 +640,7 @@ export function parseChatCommand(input: string, ctx: ChatParserContext): ChatPar
         text: `I didn't recognize "${clause}".\n\n${buildHelpReply(ctx.presets, skills)}`,
       };
     }
-    actions.push(parsed);
+    actions.push(...parsed);
   }
 
   if (actions.length === 0) {
