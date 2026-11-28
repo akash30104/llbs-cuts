@@ -3,7 +3,6 @@ import { Crop, MessageSquare, RotateCcw, SlidersHorizontal, Sparkles } from 'luc
 import { editEngine, getTrimRange } from '../editEngine';
 import { type AspectRatioOption, useEditorStore } from '../store/useEditorStore';
 import { formatTime, parseTime } from '../utils/time';
-import { AiActivityPanel } from './AiActivityPanel';
 import { ChatPanel } from './ChatPanel';
 import { PresetsPanel } from './PresetsPanel';
 
@@ -185,7 +184,6 @@ export function Inspector({ disabled = false }: InspectorProps) {
       ) : inspectorTab === 'presets' ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-4">
           <PresetsPanel disabled={disabled} />
-          <AiActivityPanel />
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
@@ -422,8 +420,6 @@ export function Inspector({ disabled = false }: InspectorProps) {
               </div>
             </div>
           )}
-
-          <AiActivityPanel />
         </div>
       )}
     </aside>
