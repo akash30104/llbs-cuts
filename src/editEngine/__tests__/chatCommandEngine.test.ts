@@ -203,4 +203,92 @@ describe('chatCommandEngine (offline zero-token)', () => {
       styleId: 'ref-5-viral',
     });
   });
+
+  it('handles Antigravity conversational edits, filler phrases, size/position, broll, pacing, and stubborn reference', () => {
+    const stubbornStyles = [
+      ...sampleStyles,
+      {
+        id: 'ref-kinetic-script',
+        name: 'Kinetic Script — Stubborn Heart',
+        shortLabel: 'Stubborn Heart',
+        sourcePath: '/tmp/stubborn.md',
+        palette: ['#F3E218', '#FFFFFF', '#0A0A0A'],
+        framingRule: '9:16',
+        subtitleRule: 'ASS',
+        audioRule: '-14 LUFS',
+        colorFilter: 'eq=contrast=1.08',
+        bgmDb: -23,
+        hasBgmAsset: true,
+        fontsAvailable: ['Poppins-Light.ttf'],
+      },
+    ];
+    const stubbornPresets: Preset[] = [
+      ...samplePresets,
+      {
+        version: 1,
+        id: 'a2e2182b-dc30-476d-ae95-9ffb11d61f5c',
+        name: 'Universe often falls in love with the stubborn heart ❤️',
+        description: 'Locked Reference 2',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        builtIn: false,
+        locked: true,
+        reference: { duration: 20, width: 1080, height: 1920 },
+        crop: { aspect: '9:16', anchor: 'center' },
+        length: { mode: 'max', seconds: 60 },
+        rhythm: { mode: 'none', shotLengths: [] },
+        tags: ['stubborn', 'kinetic'],
+      },
+    ];
+
+    const moveAndGrow = parseChatCommand(
+      'its not good, yes, move text down and increase all text size',
+      {
+        presets: stubbornPresets,
+        project: sampleProject,
+        playhead: 0,
+        reelStyles: stubbornStyles,
+        activeStyleId: 'ref-kinetic-script',
+      }
+    );
+    expect(moveAndGrow.kind).toBe('actions');
+    if (moveAndGrow.kind === 'actions') {
+      const renderAct = moveAndGrow.actions.find((a) => a.type === 'render_style');
+      expect(renderAct).toBeDefined();
+      if (renderAct && renderAct.type === 'render_style') {
+        expect(renderAct.subtitleYOffset).toBeGreaterThan(0);
+        expect(renderAct.titleScale).toBeGreaterThan(1);
+        expect(renderAct.subtitleScale).toBeGreaterThan(1);
+      }
+    }
+
+    const stubbornRes = parseChatCommand('use stubborn reference', {
+      presets: stubbornPresets,
+      project: sampleProject,
+      playhead: 0,
+      reelStyles: stubbornStyles,
+    });
+    expect(stubbornRes.kind).toBe('actions');
+    if (stubbornRes.kind === 'actions') {
+      expect(stubbornRes.actions[0]).toMatchObject({
+        type: 'render_style',
+        styleId: 'ref-kinetic-script',
+      });
+    }
+
+    const brollPacingRes = parseChatCommand('remove broll and faster cuts', {
+      presets: stubbornPresets,
+      project: sampleProject,
+      playhead: 0,
+      reelStyles: stubbornStyles,
+      activeStyleId: 'ref-5-viral',
+    });
+    expect(brollPacingRes.kind).toBe('actions');
+    if (brollPacingRes.kind === 'actions') {
+      expect(brollPacingRes.actions[0]).toMatchObject({
+        type: 'render_style',
+        enableBroll: false,
+        cutPacing: 'fast',
+      });
+    }
+  });
 });

@@ -397,6 +397,38 @@ server.tool(
   async ({ preset_id }) => forwardTool('delete_preset', { preset_id })
 );
 
+server.tool(
+  'list_skills',
+  'List all installed Reel Editor & LLBS Cuts skills (id, name, category, description, path) and available color LUTs.',
+  {},
+  async () => forwardTool('list_skills', {})
+);
+
+server.tool(
+  'list_reel_styles',
+  'List all available Reel Editor template styles (e.g. ref3, ref4, ref5, ref11, dual-banner) with palette, framing, subtitle, and audio rules.',
+  {},
+  async () => forwardTool('list_reel_styles', {})
+);
+
+server.tool(
+  'render_reel_style',
+  'Analyze the currently open video and render one or more stylized viral reels using the Reel Editor skills, Whisper transcription, indic-viral-hooks, B-roll matching, animated subtitles, BGM, and optional color LUT.',
+  {
+    style_id: z.string().min(1).describe('Reel style ID (from list_reel_styles, e.g. "ref5", "ref3", "ref4", "ref11", "dual-banner").'),
+    count: z.number().int().min(1).max(20).optional().describe('Number of reels to generate (1-20, default 1).'),
+    output_path: z.string().optional().describe('Optional absolute output MP4 path. Defaults to the EXPORT folder.'),
+    title: z.string().optional().describe('Optional custom header/hook title.'),
+    music_mode: z.enum(['auto', 'none', 'ref5', 'flute', 'epic', 'bed']).optional().describe('Background music mode (default "auto").'),
+    include_transitions: z.boolean().optional().describe('Enable scene transitions (default true).'),
+    person_focus: z.enum(['auto', 'left', 'right', 'center']).optional().describe('Person framing focus (default "auto").'),
+    color_lut: z.string().optional().describe('Optional color LUT ID from list_skills (or "none").'),
+    clean_vocals: z.boolean().optional().describe('Enable Demucs vocal cleanup (default false).'),
+    whisper_model: z.string().optional().describe('Whisper model size (e.g. "base", "small", "medium"; default "base").'),
+  },
+  async (args) => forwardTool('render_reel_style', args, EXPORT_TIMEOUT_MS)
+);
+
 async function main(): Promise<void> {
   bridgeClient.ensureConnected().catch(() => {
     // App may be started later

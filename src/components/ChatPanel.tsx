@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AtSign,
-  BookOpen,
   Bot,
   CheckCircle2,
   Download,
@@ -112,7 +111,6 @@ const PERSON_CYCLE: PersonFocusMode[] = ['auto', 'left', 'right', 'center'];
 export function ChatPanel({ disabled = false }: ChatPanelProps) {
   const presets = useEditorStore((s) => s.presets);
   const skills = useEditorStore((s) => s.skills);
-  const vendorRepos = useEditorStore((s) => s.vendorRepos);
   const reelStyles = useEditorStore((s) => s.reelStyles);
   const project = useEditorStore((s) => s.project);
   const generatedReels = useEditorStore((s) => s.generatedReels);
@@ -127,7 +125,6 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
   const setInspectorTab = useEditorStore((s) => s.setInspectorTab);
   const setSelectedPresetId = useEditorStore((s) => s.setSelectedPresetId);
 
-  const [libraryMode, setLibraryMode] = useState<'styles' | 'skills' | 'repos'>('styles');
   const [input, setInput] = useState('');
   const [running, setRunning] = useState(false);
   const [mentionIdx, setMentionIdx] = useState(0);
@@ -406,6 +403,8 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
                 `• Speaker Framing: ${o.personFocus}`,
                 `• Color LUT: ${o.colorLut}`,
                 `• Demucs Clean Vocals: ${o.cleanVocals ? 'ON' : 'OFF'}`,
+                `• Title / Subtitle Size: ${Math.round((o.titleScale ?? 1) * 100)}% / ${Math.round((o.subtitleScale ?? 1) * 100)}%`,
+                `• B-Roll / Pacing: ${o.enableBroll === false ? 'OFF' : 'ON'} / ${o.cutPacing ?? 'normal'}${o.accentColor ? ` • Accent: ${o.accentColor}` : ''}`,
               ].join('\n')
             );
           } else if (action.topic === 'repos') {
@@ -504,6 +503,13 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
           const effPersonFocus = action.personFocus ?? opts.personFocus;
           const effColorLut = action.colorLut ?? opts.colorLut;
           const effCleanVocals = action.cleanVocals ?? opts.cleanVocals;
+          const effTitleScale = action.titleScale ?? opts.titleScale;
+          const effSubtitleScale = action.subtitleScale ?? opts.subtitleScale;
+          const effTitleYOffset = action.titleYOffset ?? opts.titleYOffset;
+          const effSubtitleYOffset = action.subtitleYOffset ?? opts.subtitleYOffset;
+          const effEnableBroll = action.enableBroll ?? opts.enableBroll;
+          const effCutPacing = action.cutPacing ?? opts.cutPacing;
+          const effAccentColor = action.accentColor !== undefined ? action.accentColor : opts.accentColor;
           const count = action.count ?? 1;
           const effTitle = action.title ?? (stateBefore.activeTitle || undefined);
 
@@ -515,6 +521,13 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
             personFocus: effPersonFocus,
             colorLut: effColorLut,
             cleanVocals: effCleanVocals,
+            titleScale: effTitleScale,
+            subtitleScale: effSubtitleScale,
+            titleYOffset: effTitleYOffset,
+            subtitleYOffset: effSubtitleYOffset,
+            enableBroll: effEnableBroll,
+            cutPacing: effCutPacing,
+            accentColor: effAccentColor,
           });
           useEditorStore.getState().setActiveRenderContext({
             styleId: action.styleId,
@@ -540,6 +553,13 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
               personFocus: effPersonFocus,
               colorLut: effColorLut,
               cleanVocals: effCleanVocals,
+              titleScale: effTitleScale,
+              subtitleScale: effSubtitleScale,
+              titleYOffset: effTitleYOffset,
+              subtitleYOffset: effSubtitleYOffset,
+              enableBroll: effEnableBroll,
+              cutPacing: effCutPacing,
+              accentColor: effAccentColor,
             });
             const firstOutput = res.reels?.[0]?.outputPath || res.outputPath;
             if (firstOutput) {
@@ -694,46 +714,10 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
       {/* Reel Editor Style References & Installed Skills */}
       <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-2">
         <div className="mb-1.5 flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1 rounded-lg bg-zinc-900 p-0.5">
-            <button
-              type="button"
-              data-edit-id="chat-mode-styles"
-              onClick={() => setLibraryMode('styles')}
-              className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
-                libraryMode === 'styles'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Film className="h-3 w-3" />
-              <span>Styles ({orderedPresets.length})</span>
-            </button>
-            <button
-              type="button"
-              data-edit-id="chat-mode-skills"
-              onClick={() => setLibraryMode('skills')}
-              className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
-                libraryMode === 'skills'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <BookOpen className="h-3 w-3" />
-              <span>Skills ({skills.length})</span>
-            </button>
-            <button
-              type="button"
-              data-edit-id="chat-mode-repos"
-              onClick={() => setLibraryMode('repos')}
-              className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
-                libraryMode === 'repos'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <span>Repos ({vendorRepos.length})</span>
-            </button>
-          </div>
+          <span className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
+            <Film className="h-3 w-3 text-indigo-400" />
+            <span>References ({orderedPresets.length})</span>
+          </span>
 
           <button
             type="button"
@@ -751,8 +735,7 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
           data-edit-id="chat-prerefs-list"
           className="max-h-32 space-y-1 overflow-y-auto pr-0.5"
         >
-          {libraryMode === 'styles' ? (
-            orderedPresets.length === 0 ? (
+          {orderedPresets.length === 0 ? (
               <p className="text-[11px] text-zinc-500">
                 No style references found. Click &ldquo;Add ref&rdquo; to analyze one.
               </p>
@@ -824,71 +807,7 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
                   </div>
                 );
               })
-            )
-          ) : libraryMode === 'skills' ? (
-            skills.length === 0 ? (
-              <p className="text-[11px] text-zinc-500">
-                No skills found in bundled skills/ or ~/.gemini/config/skills/.
-              </p>
-            ) : (
-              skills.map((skill) => (
-                <div
-                  key={skill.id}
-                  data-edit-id={`chat-skill-${skill.id}`}
-                  className="flex items-center justify-between gap-1.5 rounded-lg border border-zinc-800/90 bg-zinc-900/70 px-2 py-1 text-xs hover:border-zinc-700"
-                >
-                  <button
-                    type="button"
-                    onClick={() => void executePrompt(`what is @${skill.id}`)}
-                    title={`${skill.description || skill.name} (Click for guide)`}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-                  >
-                    <span className="shrink-0 rounded bg-indigo-500/20 px-1 py-0.5 text-[9px] font-semibold uppercase text-indigo-300">
-                      Skill
-                    </span>
-                    <span className="truncate font-medium text-zinc-100">{skill.name}</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-edit-id={`chat-run-skill-${skill.id}`}
-                    disabled={disabled || running || !project.sourcePath}
-                    onClick={() => void executePrompt(`apply @${skill.id}`)}
-                    title={project.sourcePath ? `Run skill "${skill.name}" on video` : 'Open a video first'}
-                    className="rounded bg-indigo-600/80 p-1 text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-35"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                  </button>
-                </div>
-              ))
-            )
-          ) : vendorRepos.length === 0 ? (
-            <p className="text-[11px] text-zinc-500">No bundled GitHub repositories found.</p>
-          ) : (
-            vendorRepos.map((repo) => (
-              <div
-                key={repo.id}
-                data-edit-id={`chat-repo-${repo.id}`}
-                className="flex items-center justify-between gap-1.5 rounded-lg border border-zinc-800/90 bg-zinc-900/70 px-2 py-1 text-xs hover:border-zinc-700"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.5 text-[9px] font-semibold uppercase text-emerald-300">
-                      Repo
-                    </span>
-                    <span className="truncate font-medium text-zinc-100">{repo.name}</span>
-                    {repo.commit && (
-                      <span className="shrink-0 font-mono text-[9px] text-zinc-500">{repo.commit}</span>
-                    )}
-                  </div>
-                  {repo.purpose && (
-                    <p className="truncate text-[10px] text-zinc-400" title={repo.purpose}>
-                      {repo.purpose}
-                    </p>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
+            )}
         </div>
       </div>
 
@@ -1082,23 +1001,25 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
       <div className="flex flex-wrap gap-1 px-0.5">
         {(activeStyleId
           ? [
+              { label: 'Move text down', cmd: 'move text down' },
+              { label: 'Bigger text', cmd: 'increase all text size' },
+              { label: reelOptions.enableBroll === false ? 'Add B-roll' : 'Remove B-roll', cmd: reelOptions.enableBroll === false ? 'add broll' : 'remove broll' },
               { label: reelOptions.includeBgm ? 'No music' : 'Add music', cmd: reelOptions.includeBgm ? 'remove music from video' : 'add music to video' },
-              { label: 'Golden Hour', cmd: 'apply golden hour look' },
-              { label: 'Left speaker', cmd: 'focus left speaker' },
               { label: 'Clean vocals', cmd: 'clean vocals with demucs' },
               { label: 'Download', cmd: 'download' },
             ]
           : project.sourcePath
             ? [
-                { label: 'Edit Ref 5', cmd: 'generate 1 reel in ref 5' },
-                { label: 'Golden Hour', cmd: 'apply golden hour look to this video' },
-                { label: 'Crop 9:16', cmd: 'crop to 9:16' },
+                { label: 'Stubborn ref', cmd: 'edit 1 reel in stubborn reference' },
+                { label: 'Orange Banner', cmd: 'edit 1 reel in ref 11' },
+                { label: 'Bigger text', cmd: 'increase all text size' },
+                { label: 'Move text down', cmd: 'move text down' },
                 { label: 'Clean vocals', cmd: 'clean vocals in this video' },
               ]
             : [
                 { label: 'Open video', cmd: 'open video' },
                 { label: 'List references', cmd: 'list references' },
-                { label: 'List skills', cmd: 'list skills' },
+                { label: 'Help', cmd: 'help' },
               ]
         ).map((chip) => (
           <button

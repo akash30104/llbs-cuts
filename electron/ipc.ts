@@ -13,6 +13,7 @@ import {
   startThumbnailStripGeneration,
 } from './ffmpeg';
 import { logger } from './logger';
+import { killAllChildProcesses } from './processCleanup';
 import type { Preset } from './presetSchema';
 import {
   deletePreset,
@@ -51,6 +52,28 @@ export function isExportActive(): boolean {
 
 export function cancelActiveExport(): void {
   activeExport?.cancel();
+}
+
+export function shutdownAllBackgroundWork(): void {
+  try {
+    activeExport?.cancel();
+    activeExport = null;
+  } catch {
+    // ignore
+  }
+  try {
+    activeThumbs?.cancel();
+    activeThumbs = null;
+  } catch {
+    // ignore
+  }
+  try {
+    activeReelRender?.cancel();
+    activeReelRender = null;
+  } catch {
+    // ignore
+  }
+  killAllChildProcesses();
 }
 
 const MIME_BY_EXT: Record<string, string> = {

@@ -69,6 +69,7 @@ function summarizePreset(p: Preset) {
     },
     tags: p.tags,
     builtIn: Boolean(p.builtIn),
+    locked: Boolean(p.locked),
   };
 }
 
@@ -235,8 +236,20 @@ async function preValidateTool(req: McpToolRequest): Promise<void> {
     case 'delete_preset': {
       const presets = await ensurePresetsLoaded();
       const target = findPresetByIdOrName(presets, String(args.preset_id ?? ''));
-      if (target.builtIn) {
-        throw new Error(`Built-in preset "${target.name}" cannot be deleted.`);
+      if (target.builtIn || target.locked) {
+        throw new Error(`Preset "${target.name}" is locked and cannot be deleted.`);
+      }
+      return;
+    }
+    case 'list_skills':
+    case 'list_reel_styles':
+      return;
+    case 'render_reel_style': {
+      if (!project.sourcePath || project.clips.length === 0) {
+        throw new Error('No video loaded. Call open_video(path) first.');
+      }
+      if (!String(args.style_id ?? '').trim()) {
+        throw new Error('style_id is required.');
       }
       return;
     }
@@ -753,6 +766,68 @@ async function executeToolAndBuildResult(
       return {
         result: { deleted: target.id, name: target.name },
         logNote: `Deleted preset: ${target.name}`,
+      };
+    }
+
+    case 'list_skills': {
+      const payload = await window.videoEditorAPI.getSkillsAndStyles();
+      return {
+        result: {
+          skillsDir: payload.skillsDir,
+          reelEditorDir: payload.reelEditorDir,
+          skills: payload.skills.map((s) => ({
+            id: s.id,
+            name: s.name,
+            category: s.category,
+            description: s.description,
+            path: s.path,
+          })),
+          luts: payload.luts,
+        },
+        logNote: `Listed ${payload.skills.length} skills`,
+      };
+    }
+
+    case 'list_reel_styles': {
+      const payload = await window.videoEditorAPI.getSkillsAndStyles();
+      return {
+        result: {
+          styles: payload.styles,
+        },
+        logNote: `Listed ${payload.styles.length} reel styles`,
+      };
+    }
+
+    case 'render_reel_style': {
+      const project = useEditorStore.getState().project;
+      if (!project.sourcePath || project.clips.length === 0) {
+        throw new Error('No video loaded. Call open_video(path) first.');
+      }
+      const styleId = String(args.style_id ?? '').trim();
+      if (!styleId) {
+        throw new Error('style_id is required.');
+      }
+      const result = await window.videoEditorAPI.renderReelStyle({
+        styleId,
+        project,
+        count: typeof args.count === 'number' ? args.count : undefined,
+        outputPath: typeof args.output_path === 'string' ? args.output_path : undefined,
+        title: typeof args.title === 'string' ? args.title : undefined,
+        musicMode: typeof args.music_mode === 'string'
+          ? (args.music_mode as 'auto' | 'none' | 'ref5' | 'flute' | 'epic' | 'bed')
+          : undefined,
+        includeTransitions:
+          typeof args.include_transitions === 'boolean' ? args.include_transitions : undefined,
+        personFocus: typeof args.person_focus === 'string'
+          ? (args.person_focus as 'auto' | 'left' | 'right' | 'center')
+          : undefined,
+        colorLut: typeof args.color_lut === 'string' ? args.color_lut : undefined,
+        cleanVocals: typeof args.clean_vocals === 'boolean' ? args.clean_vocals : undefined,
+        whisperModel: typeof args.whisper_model === 'string' ? args.whisper_model : undefined,
+      });
+      return {
+        result,
+        logNote: `Rendered reel (${styleId}) -> ${result.outputPath}`,
       };
     }
 

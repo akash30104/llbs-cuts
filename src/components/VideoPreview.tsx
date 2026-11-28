@@ -4,7 +4,7 @@ import { editEngine, getTrimRange } from '../editEngine';
 import { useEditorStore } from '../store/useEditorStore';
 
 interface VideoPreviewProps {
-  videoRef: React.RefObject<HTMLVideoElement>;
+  videoRef: React.RefObject<HTMLVideoElement | null>;
   disabled?: boolean;
   children?: React.ReactNode;
 }
@@ -17,9 +17,26 @@ export function VideoPreview({ videoRef, disabled = false, children }: VideoPrev
   const setPlayhead = useEditorStore((s) => s.setPlayhead);
   const setIsPlaying = useEditorStore((s) => s.setIsPlaying);
   const setAppError = useEditorStore((s) => s.setAppError);
+  const colorGrade = useEditorStore((s) => s.colorGrade);
+  const beforeColorPreview = useEditorStore((s) => s.beforeColorPreview);
+  const textOverlays = useEditorStore((s) => s.textOverlays);
+  const updateTextOverlay = useEditorStore((s) => s.updateTextOverlay);
+  const removeTextOverlay = useEditorStore((s) => s.removeTextOverlay);
 
   const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [editingOverlayId, setEditingOverlayId] = useState<string | null>(null);
   const seekingFromStoreRef = useRef(false);
+
+  const previewCssFilter = (() => {
+    if (!colorGrade || beforeColorPreview || colorGrade.strength <= 0) return undefined;
+    const s = Math.max(0, Math.min(100, colorGrade.strength)) / 100;
+    const contrast = 1 + (colorGrade.contrast - 1) * s;
+    const saturate = 1 + (colorGrade.saturation - 1) * s;
+    const brightness = 1 + colorGrade.brightness * s;
+    const sepia = colorGrade.temperature > 0 ? Math.min(0.25, colorGrade.temperature * 0.4 * s) : 0;
+    const hue = colorGrade.tint * 20 * s;
+    return `contrast(${contrast.toFixed(3)}) saturate(${saturate.toFixed(3)}) brightness(${brightness.toFixed(3)}) sepia(${sepia.toFixed(3)}) hue-rotate(${hue.toFixed(1)}deg)`;
+  })();
 
   const mediaUrl = project.sourcePath
     ? `media://video/stream?path=${encodeURIComponent(project.sourcePath)}`
@@ -161,8 +178,63 @@ export function VideoPreview({ videoRef, disabled = false, children }: VideoPrev
             onError={() => void handleVideoError()}
             onClick={() => !disabled && setIsPlaying(!isPlaying)}
             data-edit-id="video-preview"
+            style={previewCssFilter ? { filter: previewCssFilter } : undefined}
             className="max-h-[calc(100vh-270px)] max-w-full cursor-pointer rounded bg-black shadow-2xl"
           />
+          {textOverlays.length > 0 && (
+            <div className="pointer-events-none absolute inset-x-4 inset-y-6 z-10 overflow-hidden">
+              {textOverlays.map((ov) => {
+                const isEditing = editingOverlayId === ov.id;
+                return (
+                  <div
+                    key={ov.id}
+                    style={{ top: `${ov.yPct}%` }}
+                    className="pointer-events-auto absolute inset-x-0 flex -translate-y-1/2 items-center justify-center px-3"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        value={ov.text}
+                        onChange={(e) => updateTextOverlay(ov.id, e.target.value)}
+                        onBlur={() => setEditingOverlayId(null)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === 'Escape') setEditingOverlayId(null);
+                        }}
+                        className="w-full max-w-[85%] rounded border border-amber-400 bg-black/85 px-2.5 py-1 text-center text-sm font-bold text-white outline-none"
+                      />
+                    ) : (
+                      <div className="group relative inline-flex items-center gap-1 rounded bg-black/55 px-2.5 py-1 shadow-md">
+                        <span
+                          onClick={() => setEditingOverlayId(ov.id)}
+                          title="Click to edit text"
+                          style={{ color: ov.color }}
+                          className={`cursor-text font-bold tracking-wide drop-shadow-[0_2px_3px_rgba(0,0,0,0.95)] ${
+                            ov.kind === 'title'
+                              ? 'text-base uppercase'
+                              : ov.kind === 'emphasis'
+                                ? 'text-sm uppercase'
+                                : 'text-xs'
+                          }`}
+                        >
+                          {ov.text}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeTextOverlay(ov.id)}
+                          className="ml-1 hidden rounded px-1 text-[10px] text-zinc-300 hover:bg-red-600/80 hover:text-white group-hover:inline-block"
+                          title="Remove text"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {children}
         </div>
       ) : (

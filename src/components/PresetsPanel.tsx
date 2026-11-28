@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  BookOpen,
   Copy,
   Download,
   Edit3,
   Film,
   FolderInput,
+  Lock,
   Play,
   Plus,
   Search,
@@ -29,7 +29,6 @@ type SortMode = 'recent' | 'name' | 'newest';
 export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
   const project = useEditorStore((s) => s.project);
   const presets = useEditorStore((s) => s.presets);
-  const skills = useEditorStore((s) => s.skills);
   const reelStyles = useEditorStore((s) => s.reelStyles);
   const colorLuts = useEditorStore((s) => s.colorLuts);
   const presetWarnings = useEditorStore((s) => s.presetWarnings);
@@ -43,12 +42,9 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
   const setSelectedPresetId = useEditorStore((s) => s.setSelectedPresetId);
   const setToast = useEditorStore((s) => s.setToast);
 
-  const [subTab, setSubTab] = useState<'refs' | 'skills'>('refs');
-  const [expandedSkillId, setExpandedSkillId] = useState<string | null>(null);
   const [renderTitle, setRenderTitle] = useState('');
   const [pendingStyleId, setPendingStyleId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [activeTag, setActiveTag] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortMode>('newest');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [isDraggingRef, setIsDraggingRef] = useState(false);
@@ -71,18 +67,9 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
     useEditorStore.setState({ presets: res.presets, presetWarnings: res.warnings });
   };
 
-  const allTags = useMemo(() => {
-    const set = new Set<string>();
-    for (const p of presets) {
-      for (const t of p.tags) set.add(t);
-    }
-    return Array.from(set).sort();
-  }, [presets]);
-
   const filteredPresets = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = presets.filter((p) => {
-      if (activeTag && !p.tags.includes(activeTag)) return false;
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -100,7 +87,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
       }
       return b.createdAt.localeCompare(a.createdAt);
     });
-  }, [presets, search, activeTag, sortBy]);
+  }, [presets, search, sortBy]);
 
   const selectedPreset = useMemo(
     () => presets.find((p) => p.id === selectedPresetId) ?? filteredPresets[0] ?? null,
@@ -119,17 +106,6 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
 
   const selectedStyle = selectedPreset ? styleById.get(selectedPreset.id) ?? null : null;
   const pendingStyle = pendingStyleId ? styleById.get(pendingStyleId) ?? null : null;
-
-  const filteredSkills = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return skills;
-    return skills.filter(
-      (sk) =>
-        sk.name.toLowerCase().includes(q) ||
-        sk.description.toLowerCase().includes(q) ||
-        sk.id.toLowerCase().includes(q)
-    );
-  }, [skills, search]);
 
   const requestGenerateReels = (styleId: string) => {
     if (disabled || !project.sourcePath) return;
@@ -151,6 +127,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
     if (rawSourcePath && project.sourcePath !== rawSourcePath) {
       await editEngine.loadVideo(rawSourcePath);
     }
+    editEngine.resetCrop({ recordHistory: false });
     const targetProject = useEditorStore.getState().project;
     if (!targetProject.sourcePath) return;
 
@@ -171,12 +148,19 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         project: targetProject,
         count,
         title: customTitle.trim() || undefined,
-        includeBgm: options.includeBgm,
-        musicMode: options.includeBgm ? options.musicMode : 'none',
-        includeTransitions: options.includeTransitions,
-        personFocus: options.personFocus,
+        includeBgm: options.includeBgm ?? true,
+        musicMode: options.musicMode ?? 'auto',
+        includeTransitions: options.includeTransitions ?? true,
+        personFocus: options.personFocus ?? 'auto',
         colorLut: options.colorLut,
-        cleanVocals: options.cleanVocals,
+        cleanVocals: options.cleanVocals ?? false,
+        titleScale: options.titleScale,
+        subtitleScale: options.subtitleScale,
+        titleYOffset: options.titleYOffset,
+        subtitleYOffset: options.subtitleYOffset,
+        enableBroll: options.enableBroll,
+        cutPacing: options.cutPacing,
+        accentColor: options.accentColor,
       });
       await window.videoEditorAPI.touchPresetLastUsed(styleId);
       await refreshPresets();
@@ -257,6 +241,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
           mode: analyzed.rhythmMode,
           shotLengths: analyzed.shotLengths,
         },
+        styleProfile: analyzed.styleProfile,
         tags: analyzed.shotLengths.length > 0 ? ['custom', 'cuts'] : ['custom'],
       };
       setReviewState({ preset: draft, isNewReference: true });
@@ -304,6 +289,31 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
     if (disabled || !project.sourcePath) return;
     try {
       const { warnings } = editEngine.applyPreset(preset);
+      const store = useEditorStore.getState();
+      if (preset.styleProfile?.colorGrade) {
+        const g = preset.styleProfile.colorGrade;
+        store.setColorGrade({
+          label: preset.name,
+          contrast: g.contrast,
+          saturation: g.saturation,
+          brightness: g.brightness,
+          temperature: g.temperature,
+          tint: g.tint,
+          strength: g.strength ?? 100,
+          ffmpegFilter: g.ffmpegFilter,
+          cubeLutPath: g.cubeLutPath,
+        });
+        store.setBeforeColorPreview(false);
+      }
+      if (preset.styleProfile) {
+        store.setSfxTimes(preset.styleProfile.sfxTimestamps ?? []);
+        store.setReelOptions({
+          includeBgm: true,
+          includeTransitions: true,
+          musicMode: 'auto',
+          personFocus: 'auto',
+        });
+      }
       await window.videoEditorAPI.touchPresetLastUsed(preset.id);
       await refreshPresets();
       if (warnings.length > 0) {
@@ -385,38 +395,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
       onDragLeave={() => setIsDraggingRef(false)}
       onDrop={handleDropReference}
     >
-      {/* Style Refs / My Skills switcher */}
-      <div className="grid grid-cols-2 gap-1 rounded-lg border border-zinc-800 bg-zinc-950 p-1">
-        <button
-          type="button"
-          data-edit-id="presets-subtab-refs"
-          onClick={() => setSubTab('refs')}
-          className={`flex items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition ${
-            subTab === 'refs'
-              ? 'bg-zinc-800 text-zinc-100'
-              : 'text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          <Film className="h-3.5 w-3.5 text-indigo-400" />
-          <span>Style Refs ({presets.length})</span>
-        </button>
-        <button
-          type="button"
-          data-edit-id="presets-subtab-skills"
-          onClick={() => setSubTab('skills')}
-          className={`flex items-center justify-center gap-1.5 rounded-md py-1 text-xs font-medium transition ${
-            subTab === 'skills'
-              ? 'bg-zinc-800 text-zinc-100'
-              : 'text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          <BookOpen className="h-3.5 w-3.5 text-indigo-400" />
-          <span>My Skills ({skills.length})</span>
-        </button>
-      </div>
-
       {/* Top actions */}
-      {subTab === 'refs' && (
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -440,7 +419,6 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
           <span>Import</span>
         </button>
       </div>
-      )}
 
       {/* Reference Analysis Progress */}
       {analyzing && (
@@ -491,95 +469,6 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         </select>
       </div>
 
-      {/* Tag filter chips (Style Refs only) */}
-      {subTab === 'refs' && allTags.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          <button
-            type="button"
-            onClick={() => setActiveTag(null)}
-            className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
-              activeTag === null
-                ? 'bg-indigo-600 text-white'
-                : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            All
-          </button>
-          {allTags.map((tag) => (
-            <button
-              key={tag}
-              type="button"
-              data-edit-id={`preset-tag-${tag}`}
-              onClick={() => setActiveTag(activeTag === tag ? null : tag)}
-              className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
-                activeTag === tag
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-zinc-800 text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              #{tag}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {subTab === 'skills' ? (
-        <div data-edit-id="skills-list" className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
-          {filteredSkills.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-zinc-700 p-4 text-center text-xs text-zinc-400">
-              No matching skills found in ~/.gemini/config/skills/.
-            </p>
-          ) : (
-            filteredSkills.map((skill) => {
-              const expanded = expandedSkillId === skill.id;
-              return (
-                <div
-                  key={skill.id}
-                  data-edit-id={`skill-card-${skill.id}`}
-                  className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-2.5 text-xs"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-300">
-                          {skill.category}
-                        </span>
-                        <h4 className="truncate font-semibold text-zinc-100">{skill.name}</h4>
-                      </div>
-                      {skill.description && (
-                        <p className="mt-1 line-clamp-2 text-[11px] text-zinc-400">
-                          {skill.description}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-zinc-800/70 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setExpandedSkillId(expanded ? null : skill.id)}
-                      className="text-[11px] font-medium text-zinc-400 hover:text-zinc-200"
-                    >
-                      {expanded ? 'Hide rules' : 'View rules'}
-                    </button>
-                    <span className="flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
-                      <Sparkles className="h-2.5 w-2.5" />
-                      <span>Active in Pipeline</span>
-                    </span>
-                  </div>
-
-                  {expanded && (
-                    <pre className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-900 p-2 font-mono text-[10px] leading-relaxed text-zinc-300">
-                      {skill.content}
-                    </pre>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-      ) : (
-      <>
       {/* Cards Grid */}
       <div
         className={`min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1 ${
@@ -782,6 +671,15 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                         <h4 className="truncate text-xs font-semibold text-zinc-100">
                           {preset.name}
                         </h4>
+                        {preset.locked && (
+                          <span
+                            title="Locked reference preset — editing and deleting disabled"
+                            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-amber-500/35 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-amber-300"
+                          >
+                            <Lock className="h-2.5 w-2.5" />
+                            <span>Locked</span>
+                          </span>
+                        )}
                         {styleById.get(preset.id)?.palette.map((hex) => (
                           <span
                             key={hex}
@@ -840,19 +738,21 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                     </div>
 
                     <div className="flex items-center gap-0.5">
-                      <button
-                        type="button"
-                        data-edit-id={`preset-edit-${preset.id}`}
-                        disabled={disabled}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setReviewState({ preset, isNewReference: false });
-                        }}
-                        title="Edit preset"
-                        className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-40"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                      </button>
+                      {!preset.locked && !preset.builtIn && (
+                        <button
+                          type="button"
+                          data-edit-id={`preset-edit-${preset.id}`}
+                          disabled={disabled}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setReviewState({ preset, isNewReference: false });
+                          }}
+                          title="Edit preset"
+                          className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-40"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         data-edit-id={`preset-duplicate-${preset.id}`}
@@ -879,7 +779,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                       >
                         <Download className="h-3.5 w-3.5" />
                       </button>
-                      {!preset.builtIn && (
+                      {!preset.builtIn && !preset.locked && (
                         <button
                           type="button"
                           data-edit-id={`preset-delete-${preset.id}`}
@@ -939,21 +839,31 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
             >
               {project.sourcePath ? `Apply Cuts` : 'Open a video first'}
             </button>
-            {selectedStyle && (
-              <button
-                type="button"
-                data-edit-id="render-selected-style-button"
-                disabled={disabled || !project.sourcePath}
-                onClick={() => requestGenerateReels(selectedStyle.id)}
-                className="flex-1 rounded-lg border border-amber-500/40 bg-amber-500/20 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {`Generate Reels (${selectedStyle.shortLabel})`}
-              </button>
-            )}
+            <button
+              type="button"
+              data-edit-id="render-selected-style-button"
+              disabled={disabled || !project.sourcePath || (!selectedStyle && reelStyles.length === 0)}
+              onClick={() => {
+                const nameLow = selectedPreset.name.toLowerCase();
+                const autoStyle =
+                  selectedStyle?.id ??
+                  (nameLow.includes('rounded') || nameLow.includes('career') || nameLow.includes('basement')
+                    ? 'ref-rounded-career'
+                    : nameLow.includes('orange') || nameLow.includes('business') || nameLow.includes('entrepreneur') || nameLow.includes('whatsapp')
+                      ? 'ref-11-banner'
+                      : 'ref-kinetic-script');
+                if (!autoStyle) return;
+                setReelOptions({
+                  colorLut: selectedPreset.styleProfile?.colorGrade?.cubeLutPath || 'none',
+                });
+                requestGenerateReels(autoStyle);
+              }}
+              className="flex-1 rounded-lg border border-amber-500/40 bg-amber-500/20 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {selectedStyle ? `Generate Reels (${selectedStyle.shortLabel})` : 'Generate Like Reference'}
+            </button>
           </div>
         </div>
-      )}
-      </>
       )}
 
       <GenerateReelsModal

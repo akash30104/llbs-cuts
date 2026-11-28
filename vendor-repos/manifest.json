@@ -115,5 +115,320 @@
     "category": "transcription",
     "purpose": "Multilingual Tamil / Tanglish / English speech recognition with word timestamps & translation",
     "readmeFile": "README.md"
+  },
+  {
+    "id": "claude-video-skills",
+    "name": "Claude Video Skills",
+    "url": "https://github.com/imtamiliniyan/claude-video-skills.git",
+    "commit": "69b8f5f",
+    "category": "style",
+    "purpose": "Video processing skills, Tamil/Tanglish subtitles, and reference templates",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "claude-code-video-editing",
+    "name": "Claude Code Video Editing",
+    "url": "https://github.com/vyn-store/claude-code-video-editing.git",
+    "commit": "7733ed9",
+    "category": "video-editing",
+    "purpose": "Video editing skills and command workflows",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "video-alchemy",
+    "name": "Video Alchemy",
+    "url": "https://github.com/kingbootoshi/video-alchemy.git",
+    "commit": "3c7fd6b",
+    "category": "video-editing",
+    "purpose": "Programmatic FFmpeg video creation toolkit",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "video-editor-plugin",
+    "name": "Video Editor Plugin",
+    "url": "https://github.com/ElSalvatore-sys/video-editor-plugin.git",
+    "commit": "c8caf29",
+    "category": "video-editing",
+    "purpose": "Video editor integration plugins",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "clipsai",
+    "name": "ClipsAI",
+    "url": "https://github.com/ClipsAI/clipsai.git",
+    "commit": "8e73c8a",
+    "category": "ai-clipping",
+    "purpose": "Automated podcast clipping & dynamic reframing",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "auto-editor",
+    "name": "Auto-Editor",
+    "url": "https://github.com/WyattBlue/auto-editor.git",
+    "commit": "16abfd3",
+    "category": "silence-cut",
+    "purpose": "Automated silence/motion cutting engine",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "PySceneDetect",
+    "name": "PySceneDetect",
+    "url": "https://github.com/Breakthrough/PySceneDetect.git",
+    "commit": "facff3b",
+    "category": "scene-cut",
+    "purpose": "Content-aware scene and camera-cut detection",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "AI-Youtube-Shorts-Generator",
+    "name": "AI YouTube Shorts Generator",
+    "url": "https://github.com/Anil-matcha/AI-Youtube-Shorts-Generator.git",
+    "commit": "4cfa5f0",
+    "category": "shorts",
+    "purpose": "Highlight extraction & vertical face-tracking shorts",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "jumpcutter",
+    "name": "Jumpcutter",
+    "url": "https://github.com/carykh/jumpcutter.git",
+    "commit": "64536b0",
+    "category": "silence-cut",
+    "purpose": "Automatic silent-gap speedup and cut",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "opensource-clipping",
+    "name": "Opensource Clipping",
+    "url": "https://github.com/NaufalRizqullah/opensource-clipping.git",
+    "commit": "1d89eb0",
+    "category": "face-tracking",
+    "purpose": "Deadband face tracking with scene-cut reset",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "Vedit",
+    "name": "Vedit",
+    "url": "https://github.com/OpenOrbitLabs/Vedit.git",
+    "commit": "bffaf13",
+    "category": "video-editing",
+    "purpose": "AI video editing toolkit",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "chopify",
+    "name": "Chopify",
+    "url": "https://github.com/mehbul/chopify.git",
+    "commit": "9363aa4",
+    "category": "ai-clipping",
+    "purpose": "Short-form video chopping pipeline",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "openshorts",
+    "name": "OpenShorts",
+    "url": "https://github.com/mutonby/openshorts.git",
+    "commit": "be28b3b",
+    "category": "shorts",
+    "purpose": "Open-source short-form video clipper",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "NovaClip",
+    "name": "NovaClip",
+    "url": "https://github.com/samolubukun/NovaClip.git",
+    "commit": "70e561e",
+    "category": "ai-clipping",
+    "purpose": "Automated video clipping workflow",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "druvemedia-clipforge",
+    "name": "ClipForge (DruveMedia)",
+    "url": "https://github.com/druvemedia/clipforge.git",
+    "commit": "62bda5f",
+    "category": "ai-clipping",
+    "purpose": "Short-form clip assembly engine",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "podcast-shorts-factory",
+    "name": "Podcast Shorts Factory",
+    "url": "https://github.com/krakonjac300-pixel/podcast-shorts-factory.git",
+    "commit": "a58f8ee",
+    "category": "podcast",
+    "purpose": "Podcast highlight to vertical shorts factory",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "purffle-shorts",
+    "name": "Purffle Shorts",
+    "url": "https://github.com/Chamanrajragu/purffle-shorts.git",
+    "commit": "514fd25",
+    "category": "shorts",
+    "purpose": "Automated vertical shorts generator",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "clippyme",
+    "name": "ClippyMe",
+    "url": "https://github.com/fralapo/clippyme.git",
+    "commit": "00b2f3a",
+    "category": "ai-clipping",
+    "purpose": "Clip detection and vertical formatting",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "OpenClipper",
+    "name": "OpenClipper",
+    "url": "https://github.com/GrepCut/OpenClipper.git",
+    "commit": "33492f9",
+    "category": "ai-clipping",
+    "purpose": "Open-source video clipper",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "autoclip",
+    "name": "AutoClip",
+    "url": "https://github.com/artbyjazi/autoclip.git",
+    "commit": "5d0eac3",
+    "category": "ai-clipping",
+    "purpose": "Automated clip extraction",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "ViralCutter",
+    "name": "ViralCutter",
+    "url": "https://github.com/RafaelGodoyEbert/ViralCutter.git",
+    "commit": "dbe3215",
+    "category": "shorts",
+    "purpose": "Viral short-form video cutter",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "vibeclip",
+    "name": "VibeClip",
+    "url": "https://github.com/oktaydbk54/vibeclip.git",
+    "commit": "da54082",
+    "category": "ai-clipping",
+    "purpose": "Vibe-driven short clip editor",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "podcli",
+    "name": "PodCLI",
+    "url": "https://github.com/nmbrthirteen/podcli.git",
+    "commit": "7b8da79",
+    "category": "podcast",
+    "purpose": "CLI podcast clip generator",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "kdenlive",
+    "name": "Kdenlive",
+    "url": "https://github.com/KDE/kdenlive.git",
+    "commit": "715f5f4",
+    "category": "nle",
+    "purpose": "Open-source non-linear video editor",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "shotcut",
+    "name": "Shotcut",
+    "url": "https://github.com/mltframework/shotcut.git",
+    "commit": "95cc8e2",
+    "category": "nle",
+    "purpose": "Cross-platform MLT video editor",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "openshot-qt",
+    "name": "OpenShot",
+    "url": "https://github.com/OpenShot/openshot-qt.git",
+    "commit": "f168c51",
+    "category": "nle",
+    "purpose": "OpenShot video editor",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "OpenCut",
+    "name": "OpenCut",
+    "url": "https://github.com/OpenCut-app/OpenCut.git",
+    "commit": "e668010",
+    "category": "nle",
+    "purpose": "Open-source web/desktop video editor",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "moviepy",
+    "name": "MoviePy",
+    "url": "https://github.com/Zulko/moviepy.git",
+    "commit": "211e4b1",
+    "category": "compositing",
+    "purpose": "Python programmatic video editing & compositing",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "remotion",
+    "name": "Remotion",
+    "url": "https://github.com/remotion-dev/remotion.git",
+    "commit": "19e4da7",
+    "category": "motion",
+    "purpose": "React-based programmatic video creation",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "gl-transitions",
+    "name": "GL Transitions",
+    "url": "https://github.com/gl-transitions/gl-transitions.git",
+    "commit": "eb1b3fe",
+    "category": "transitions",
+    "purpose": "GLSL shader transition collection",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "libopenshot",
+    "name": "libopenshot",
+    "url": "https://github.com/OpenShot/libopenshot.git",
+    "commit": "2411cc2",
+    "category": "nle",
+    "purpose": "C++ video editing library",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "lossless-cut",
+    "name": "LosslessCut",
+    "url": "https://github.com/mifi/lossless-cut.git",
+    "commit": "a30b053",
+    "category": "trim",
+    "purpose": "Lossless FFmpeg video trimmer/cutter",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "vidcutter",
+    "name": "VidCutter",
+    "url": "https://github.com/ozmartian/vidcutter.git",
+    "commit": "62d9b06",
+    "category": "trim",
+    "purpose": "Fast FFmpeg video cutter and joiner",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "clip-forge",
+    "name": "Clip-Forge",
+    "url": "https://github.com/JeremySNR/clip-forge.git",
+    "commit": "861ab2a",
+    "category": "face-tracking",
+    "purpose": "Speaker-aware 9:16 auto zoom & camera switch",
+    "readmeFile": "README.md"
+  },
+  {
+    "id": "FynCut",
+    "name": "FynCut",
+    "url": "https://github.com/iyashjayesh/FynCut.git",
+    "commit": "d6cd741",
+    "category": "face-tracking",
+    "purpose": "Active speaker pan & 9:16 crop",
+    "readmeFile": "README.md"
   }
 ]

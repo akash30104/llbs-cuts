@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "id": "cd153c50-5d05-48d2-b8a8-7d431863788e",
+  "name": "Orange Banner — Business vs Entrepreneur",
+  "description": "Analyzed from WhatsApp Video 2026-11-26 at 12.56.36 AM (1080x1920)",
+  "createdAt": "2026-11-26T14:46:34.927Z",
+  "lastUsedAt": "2026-11-28T17:38:50.331Z",
+  "builtIn": false,
+  "reference": {
+    "videoPath": "WhatsApp Video 2026-11-26 at 12.56.36 AM.mp4",
+    "thumbnailPath": "assets/cd153c50-5d05-48d2-b8a8-7d431863788e/thumbnail.jpg",
+    "previewPath": "assets/cd153c50-5d05-48d2-b8a8-7d431863788e/preview.mp4",
+    "duration": 60.07,
+    "width": 1080,
+    "height": 1920
+  },
+  "crop": {
+    "aspect": "9:16",
+    "anchor": "center"
+  },
+  "length": {
+    "mode": "exact",
+    "seconds": 60.1
+  },
+  "rhythm": {
+    "mode": "pattern",
+    "shotLengths": [
+      19.57,
+      6.5,
+      34
+    ]
+  },
+  "tags": [
+    "custom",
+    "cuts"
+  ],
+  "locked": true
+}

@@ -1,9 +1,10 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { getFfmpegPath, type ProjectState } from './ffmpeg';
 import { logger } from './logger';
+import { killProcessTree, registerChildProcess } from './processCleanup';
 
 export interface SkillInfo {
   id: string;
@@ -75,6 +76,13 @@ export interface RenderReelStyleRequest {
   colorLut?: string;
   cleanVocals?: boolean;
   whisperModel?: string;
+  titleScale?: number;
+  subtitleScale?: number;
+  titleYOffset?: number;
+  subtitleYOffset?: number;
+  enableBroll?: boolean;
+  cutPacing?: 'fast' | 'medium' | 'slow';
+  accentColor?: string;
 }
 
 export interface GeneratedReelItem {
@@ -157,19 +165,48 @@ export function getReelEditorDir(): string {
 }
 
 function getExternalReelWorkspaceDir(): string {
-  return (
-    process.env.LLBS_REEL_EDITOR_DIR ||
-    path.join(os.homedir(), '.gemini', 'antigravity', 'scratch', 'reel-editor')
-  );
+  if (process.env.LLBS_REEL_EDITOR_DIR) return process.env.LLBS_REEL_EDITOR_DIR;
+  const parentCandidates = [
+    path.resolve(__dirname, '..', '..'),
+    path.resolve(process.cwd(), '..'),
+    path.join(os.homedir(), 'Downloads', 'REEL EDITOR'),
+    path.join(os.homedir(), 'Downloads', 'reel-editor'),
+  ];
+  for (const candidate of parentCandidates) {
+    if (
+      fs.existsSync(path.join(candidate, 'brolls')) ||
+      fs.existsSync(path.join(candidate, 'internet_brolls')) ||
+      fs.existsSync(path.join(candidate, 'RAW VIDEOS')) ||
+      fs.existsSync(path.join(candidate, '.agents', 'skills'))
+    ) {
+      return candidate;
+    }
+  }
+  return path.join(os.homedir(), '.gemini', 'antigravity', 'scratch', 'reel-editor');
 }
 
 function resolvePythonExecutable(reelDir: string): string | null {
+  if (process.env.LLBS_PYTHON_BIN && fs.existsSync(process.env.LLBS_PYTHON_BIN)) {
+    return process.env.LLBS_PYTHON_BIN;
+  }
+  const extDir = getExternalReelWorkspaceDir();
   const candidates = [
+    path.join(reelDir, '.venv', 'Scripts', 'python.exe'),
     path.join(reelDir, '.venv', 'bin', 'python'),
-    path.join(getExternalReelWorkspaceDir(), '.venv', 'bin', 'python'),
+    path.join(extDir, '.venv', 'Scripts', 'python.exe'),
+    path.join(extDir, '.venv', 'bin', 'python'),
   ];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
+  }
+  const pathBins = process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python'];
+  for (const bin of pathBins) {
+    try {
+      execFileSync(bin, ['--version'], { stdio: 'ignore', timeout: 3000 });
+      return bin;
+    } catch {
+      // Try next Python binary on PATH
+    }
   }
   return null;
 }
@@ -189,12 +226,16 @@ export function getVendorReposDir(): string {
 
 function resolveBrollDirs(reelDir: string): string[] {
   const extDir = getExternalReelWorkspaceDir();
+  const downloadsReel = path.join(os.homedir(), 'Downloads', 'REEL EDITOR');
   const candidates = [
-    path.join(reelDir, 'assets', 'brolls'),
+    process.env.LLBS_BROLLS_DIR || '',
+    process.platform === 'win32' && fs.existsSync('D:\\') ? 'D:\\llbs-brolls' : '',
+    path.join(os.homedir(), 'llbs-brolls'),
     path.join(reelDir, 'assets', 'brolls_6596'),
-    path.join(extDir, 'assets', 'brolls'),
+    path.join(extDir, 'internet_brolls'),
     path.join(extDir, 'assets', 'brolls_6596'),
-  ];
+    path.join(downloadsReel, 'internet_brolls'),
+  ].filter(Boolean);
   const seen = new Set<string>();
   const out: string[] = [];
   for (const c of candidates) {
@@ -350,29 +391,35 @@ export function parseSkillMarkdown(raw: string, fallbackId: string): {
 }
 
 export function loadInstalledSkills(): SkillInfo[] {
-  const skillsDir = getSkillsRootDir();
-  if (!fs.existsSync(skillsDir)) return [];
-
-  const entries = fs.readdirSync(skillsDir, { withFileTypes: true });
+  const primaryDir = getSkillsRootDir();
+  const extSkillsDir = process.env.LLBS_SKILLS_DIR
+    ? ''
+    : path.join(getExternalReelWorkspaceDir(), '.agents', 'skills');
+  const skillDirs = [primaryDir, extSkillsDir].filter((d, idx, arr) => d && arr.indexOf(d) === idx && fs.existsSync(d));
   const skills: SkillInfo[] = [];
+  const seenIds = new Set<string>();
 
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const skillMd = path.join(skillsDir, entry.name, 'SKILL.md');
-    if (!fs.existsSync(skillMd)) continue;
-    try {
-      const raw = fs.readFileSync(skillMd, 'utf8');
-      const parsed = parseSkillMarkdown(raw, entry.name);
-      skills.push({
-        id: entry.name,
-        name: parsed.name || entry.name,
-        description: parsed.description,
-        path: skillMd,
-        category: classifySkill(entry.name),
-        content: parsed.body,
-      });
-    } catch {
-      // Skip unreadable skill file
+  for (const skillsDir of skillDirs) {
+    const entries = fs.readdirSync(skillsDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory() || seenIds.has(entry.name)) continue;
+      const skillMd = path.join(skillsDir, entry.name, 'SKILL.md');
+      if (!fs.existsSync(skillMd)) continue;
+      try {
+        const raw = fs.readFileSync(skillMd, 'utf8');
+        const parsed = parseSkillMarkdown(raw, entry.name);
+        seenIds.add(entry.name);
+        skills.push({
+          id: entry.name,
+          name: parsed.name || entry.name,
+          description: parsed.description,
+          path: skillMd,
+          category: classifySkill(entry.name),
+          content: parsed.body,
+        });
+      } catch {
+        // Skip unreadable skill file
+      }
     }
   }
 
@@ -485,14 +532,14 @@ export function loadReelEditorStyles(): ReelStyleInfo[] {
       sourcePath: path.join(reelDir, 'rules.md'),
       templateFile: fs.existsSync(tpl11Path) ? tpl11Path : undefined,
       palette: ['#FF8400', '#000000', '#FFFFFF'],
-      framingRule: '#FF8400 banner (y=408..558) + 1080x940 window (y=558..1498), 0.6s B&W hook snap',
-      subtitleRule: 'MyHandwriting 82pt #FF8400 single-word bursts with 7px #000000 stroke (y=1340)',
-      audioRule: '-14.0 LUFS dialogue + ramayan_flute_bgm.mp3 (-23 dB), SDR BT.709 locked',
+      framingRule: '#FF8400 banner (y=408..558) + active-speaker 1080x940 window (y=558..1498), full natural color',
+      subtitleRule: 'MyHandwriting 92pt #FF8400 single-word synced captions with 7px #000000 stroke (y=1365)',
+      audioRule: '-14.0 LUFS dialogue + mild ducked podcast_ambient_bgm.mp3 (-32 dB), SDR BT.709 locked',
       colorFilter:
         ref11Color || 'eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03',
-      bgmTrack: path.join(audioDir, 'ramayan_flute_bgm.mp3'),
-      bgmDb: -23,
-      hasBgmAsset: bgmExists('ramayan_flute_bgm.mp3'),
+      bgmTrack: path.join(audioDir, 'podcast_ambient_bgm.mp3'),
+      bgmDb: -32,
+      hasBgmAsset: bgmExists('podcast_ambient_bgm.mp3'),
       fontsAvailable: fonts(['MyHandwriting.ttf', 'Montserrat-Regular.ttf']),
       linkedScript: 'render_ref11_master.py',
     },
@@ -502,15 +549,53 @@ export function loadReelEditorStyles(): ReelStyleInfo[] {
       shortLabel: 'Header Banner',
       sourcePath: path.join(reelDir, 'README.md'),
       palette: ['#EA8207', '#FFFFFF', '#000000'],
-      framingRule: '#EA8207 2-line header banner (y=408..558) + 1080x940 window, 0.6s B&W flash',
-      subtitleRule: 'Zero-yellow #FFFFFF dialogue + #EA8207 keywords, 5px #000000 stroke',
-      audioRule: '-14.0 LUFS dialogue + bgm_bed.mp3 (-20 dB)',
+      framingRule: '#EA8207 header banner (y=408..558) + active-speaker 1080x940 window, full natural color',
+      subtitleRule: 'MyHandwriting 92pt #FF8400 single-word synced captions with 7px #000000 stroke (y=1365)',
+      audioRule: '-14.0 LUFS dialogue + mild ducked podcast_ambient_bgm.mp3 (-32 dB)',
       colorFilter: 'eq=contrast=1.06:saturation=0.96',
-      bgmTrack: path.join(audioDir, 'bgm_bed.mp3'),
-      bgmDb: -20,
-      hasBgmAsset: bgmExists('bgm_bed.mp3'),
+      bgmTrack: path.join(audioDir, 'podcast_ambient_bgm.mp3'),
+      bgmDb: -32,
+      hasBgmAsset: bgmExists('podcast_ambient_bgm.mp3'),
       fontsAvailable: fonts(['NotoSansTamil-Bold.ttf', 'MuktaMalar-Bold.ttf']),
       linkedScript: 'edit_reel.py',
+    },
+    {
+      id: 'ref-rounded-career',
+      name: 'Rounded Window — Career / Story',
+      shortLabel: 'Rounded Window',
+      sourcePath: path.join(reelDir, 'README.md'),
+      palette: ['#FFFFFF', '#EA8207', '#000000'],
+      framingRule: 'Centered 990x960 rounded-corner window on #000000 + B-rolls inside rounded mask',
+      subtitleRule: '2-line bold uppercase header (White + #EA8207 Orange) + safe-zone captions',
+      audioRule: '-14.9 LUFS dialogue + soft ducked BGM (-18 dB under speech), zero SFX',
+      colorFilter: 'eq=contrast=1.06:saturation=1.02',
+      bgmTrack: path.join(audioDir, 'bgm_bed.mp3'),
+      bgmDb: -22,
+      hasBgmAsset: bgmExists('bgm_bed.mp3'),
+      fontsAvailable: fonts(['Montserrat-Regular.ttf', 'Inter-New.ttf']),
+      linkedScript: 'edit_reel.py',
+    },
+    {
+      id: 'ref-kinetic-script',
+      name: 'Kinetic Script — Mixed Serif & Cursive',
+      shortLabel: 'Kinetic Script',
+      sourcePath: path.join(reelDir, 'GEMINI.md'),
+      palette: ['#FFF200', '#FFFFFF', '#0A0A0A'],
+      framingRule: 'Full 9:16 dynamic portrait, 1.5–2.6s rhythmic cuts, fast B-rolls, subtle bottom vignette',
+      subtitleRule: 'DancingScript + Poppins + Playfair Bold #FFF200 + Apple emojis strictly below speaker face',
+      audioRule: '-14.0 LUFS dialogue + ducked BGM (-23 dB) + Wyzowl SFX whooshes & pops',
+      colorFilter: 'eq=contrast=1.08:saturation=1.04:brightness=0.01',
+      bgmTrack: path.join(audioDir, 'ref5_bgm.mp3'),
+      bgmDb: -23,
+      hasBgmAsset: bgmExists('ref5_bgm.mp3'),
+      fontsAvailable: fonts([
+        'DancingScript-Bold.ttf',
+        'Satisfy-Regular.ttf',
+        'Poppins-Regular.ttf',
+        'PlayfairDisplay-Bold.ttf',
+        'PTSerif-Bold.ttf',
+      ]),
+      linkedScript: 'auto_reel_pipeline.py',
     },
   ];
 }
@@ -645,11 +730,20 @@ export function buildReelStyleFfmpegArgs(options: {
         `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920${stripLayer}`;
       break;
     }
+    case 'ref-kinetic-script': {
+      const titleLayer = safeTitle
+        ? `,drawtext=text='${safeTitle}'${fontBoldArg}:fontsize=68:fontcolor=0xFFF200:borderw=4:bordercolor=black:x=(w-text_w)/2:y=h*0.74-text_h/2`
+        : '';
+      styleVideoChain =
+        `${userCropChain}${style.colorFilter},` +
+        `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920${titleLayer}`;
+      break;
+    }
     case 'ref-5-viral':
     default: {
       const titleLayer = safeTitle
-        ? `,drawbox=x=80:y=240:w=920:h=120:color=0xFFF200@0.95:t=fill,` +
-          `drawtext=text='${safeTitle}'${fontBoldArg}:fontsize=52:fontcolor=0x0A0A0A:x=(w-text_w)/2:y=240+(120-text_h)/2`
+        ? `,drawbox=x=80:y=1140:w=920:h=120:color=0xFFF200@0.95:t=fill,` +
+          `drawtext=text='${safeTitle}'${fontBoldArg}:fontsize=52:fontcolor=0x0A0A0A:x=(w-text_w)/2:y=1140+(120-text_h)/2`
         : '';
       styleVideoChain =
         `${userCropChain}${style.colorFilter},` +
@@ -729,7 +823,7 @@ export function startReelStyleRender(
   onReelGenerated?: (reel: GeneratedReelItem) => void
 ): { cancel: () => void; promise: Promise<RenderReelStyleResult> } {
   const styles = loadReelEditorStyles();
-  const style = styles.find((s) => s.id === req.styleId);
+  const style = styles.find((s) => s.id === req.styleId) ?? styles[0];
   if (!style) {
     throw new Error(`Reel style "${req.styleId}" not found.`);
   }
@@ -751,11 +845,14 @@ export function startReelStyleRender(
   const extDir = getExternalReelWorkspaceDir();
   const sourceStem =
     path.basename(req.project.sourcePath, path.extname(req.project.sourcePath)) || 'reel';
-  const defaultOutDir = fs.existsSync(path.join(reelDir, 'EXPORT'))
-    ? path.join(reelDir, 'EXPORT')
-    : fs.existsSync(path.join(extDir, 'EXPORT'))
-      ? path.join(extDir, 'EXPORT')
-      : path.dirname(path.resolve(req.project.sourcePath));
+  const defaultOutDir =
+    process.platform === 'win32' && fs.existsSync('D:\\')
+      ? 'D:\\LLBS-Exports'
+      : fs.existsSync(path.join(reelDir, 'EXPORT'))
+        ? path.join(reelDir, 'EXPORT')
+        : fs.existsSync(path.join(extDir, 'EXPORT'))
+          ? path.join(extDir, 'EXPORT')
+          : path.dirname(path.resolve(req.project.sourcePath));
   const resolvedOut = path.resolve(
     req.outputPath?.trim() || path.join(defaultOutDir, `${sourceStem}-${style.id}.mp4`)
   );
@@ -775,8 +872,20 @@ export function startReelStyleRender(
         `Auto-analyzing & editing ${count} reel(s) in "${style.name}" via Whisper+ReelEngine -> ${path.basename(resolvedOut)}`
       );
       onProgress({ percent: 3, stage: `Starting ${style.shortLabel} analysis (${count} reel${count > 1 ? 's' : ''})...` });
-      proc = spawn(
-        venvPython,
+      const tempDirForRender =
+        process.platform === 'win32' && fs.existsSync('D:\\')
+          ? 'D:\\temp'
+          : os.tmpdir();
+      if (tempDirForRender === 'D:\\temp') {
+        try {
+          fs.mkdirSync(tempDirForRender, { recursive: true });
+        } catch {
+          // ignore
+        }
+      }
+      proc = registerChildProcess(
+        spawn(
+          venvPython,
         [
           scriptPath,
           '--input',
@@ -800,7 +909,7 @@ export function startReelStyleRender(
           '--clips-json',
           JSON.stringify(req.project.clips),
           '--crop-json',
-          JSON.stringify(req.project.crop),
+          resolvedPersonFocus === 'auto' ? '' : JSON.stringify(req.project.crop),
           '--whisper-model',
           req.whisperModel || 'base',
           '--count',
@@ -813,17 +922,35 @@ export function startReelStyleRender(
           resolvedPersonFocus,
           '--lut',
           resolvedColorLut,
+          '--overrides-json',
+          JSON.stringify({
+            ...(typeof req.titleScale === 'number' ? { titleScale: req.titleScale } : {}),
+            ...(typeof req.subtitleScale === 'number' ? { subtitleScale: req.subtitleScale } : {}),
+            ...(typeof req.titleYOffset === 'number' ? { titleYOffset: req.titleYOffset } : {}),
+            ...(typeof req.subtitleYOffset === 'number' ? { subtitleYOffset: req.subtitleYOffset } : {}),
+            ...(typeof req.enableBroll === 'boolean' ? { enableBroll: req.enableBroll } : {}),
+            ...(req.cutPacing ? { cutPacing: req.cutPacing } : {}),
+            ...(req.accentColor ? { accentColor: req.accentColor } : {}),
+          }),
           ...(resolvedCleanVocals ? ['--clean-vocals'] : []),
         ],
         {
           detached: process.platform !== 'win32',
           env: {
             ...process.env,
+            TEMP: tempDirForRender,
+            TMP: tempDirForRender,
             LLBS_VENDOR_REPOS_DIR: vendorReposDir,
+            ...(process.platform === 'win32' && fs.existsSync('D:\\llbs-pylibs')
+              ? {
+                  PYTHONPATH: `D:\\llbs-pylibs${process.env.PYTHONPATH ? `${path.delimiter}${process.env.PYTHONPATH}` : ''}`,
+                  HF_HOME: 'D:\\hf-cache',
+                }
+              : {}),
             PATH: `${path.dirname(ffmpegBin)}${path.delimiter}${process.env.PATH ?? ''}`,
           },
         }
-      );
+      ));
 
       let stdoutBuf = '';
       let stderr = '';
@@ -931,31 +1058,7 @@ export function startReelStyleRender(
     const cancel = () => {
       cancelled = true;
       if (proc && proc.pid) {
-        const pid = proc.pid;
-        try {
-          if (process.platform !== 'win32') {
-            process.kill(-pid, 'SIGTERM');
-          } else {
-            proc.kill('SIGTERM');
-          }
-        } catch {
-          try {
-            proc.kill('SIGTERM');
-          } catch {
-            // ignore already-exited process
-          }
-        }
-        setTimeout(() => {
-          try {
-            if (process.platform !== 'win32') {
-              process.kill(-pid, 'SIGKILL');
-            } else {
-              proc?.kill('SIGKILL');
-            }
-          } catch {
-            // already terminated
-          }
-        }, 1200);
+        killProcessTree(proc);
       }
     };
 
@@ -975,7 +1078,7 @@ export function startReelStyleRender(
 
   const promise = new Promise<RenderReelStyleResult>((resolve, reject) => {
     logger.info(`Rendering Reel style "${style.name}" -> ${path.basename(resolvedOut)}`);
-    proc = spawn(ffmpegBin, args);
+    proc = registerChildProcess(spawn(ffmpegBin, args));
     let stderr = '';
     let stdoutBuf = '';
 
@@ -1037,7 +1140,7 @@ export function startReelStyleRender(
   const cancel = () => {
     cancelled = true;
     if (proc && !proc.killed) {
-      proc.kill('SIGTERM');
+      killProcessTree(proc);
     }
   };
 

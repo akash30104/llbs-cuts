@@ -34,6 +34,33 @@ export interface ReelGenerationOptions {
   personFocus: PersonFocusMode;
   colorLut: string;
   cleanVocals: boolean;
+  titleScale?: number;
+  subtitleScale?: number;
+  titleYOffset?: number;
+  subtitleYOffset?: number;
+  enableBroll?: boolean;
+  cutPacing?: 'fast' | 'medium' | 'slow';
+  accentColor?: string;
+}
+
+export interface ActiveColorGrade {
+  label: string;
+  contrast: number;
+  saturation: number;
+  brightness: number;
+  temperature: number;
+  tint: number;
+  strength: number;
+  ffmpegFilter?: string;
+  cubeLutPath?: string;
+}
+
+export interface TextOverlayItem {
+  id: string;
+  kind: 'title' | 'emphasis' | 'lower-third';
+  text: string;
+  color: string;
+  yPct: number;
 }
 
 export interface HistoryEntry {
@@ -111,6 +138,10 @@ export interface EditorStoreState {
   activeTitle: string;
   activeCount: number;
   reelOptions: ReelGenerationOptions;
+  colorGrade: ActiveColorGrade | null;
+  beforeColorPreview: boolean;
+  textOverlays: TextOverlayItem[];
+  sfxTimes: number[];
 
   // Phase 4: Settings & Reliability
   settings: AppSettings;
@@ -146,6 +177,12 @@ export interface EditorStoreState {
   setRawSourcePath: (filePath: string | null) => void;
   setActiveRenderContext: (ctx: { styleId?: string | null; title?: string; count?: number }) => void;
   setReelOptions: (patch: Partial<ReelGenerationOptions>) => void;
+  setColorGrade: (grade: ActiveColorGrade | null) => void;
+  setBeforeColorPreview: (before: boolean) => void;
+  addTextOverlay: (kind: TextOverlayItem['kind']) => void;
+  updateTextOverlay: (id: string, text: string) => void;
+  removeTextOverlay: (id: string) => void;
+  setSfxTimes: (times: number[]) => void;
   addChatMessage: (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
   clearChatMessages: () => void;
 }
@@ -199,6 +236,10 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
     colorLut: 'none',
     cleanVocals: false,
   },
+  colorGrade: null,
+  beforeColorPreview: false,
+  textOverlays: [],
+  sfxTimes: [],
 
   settings: createDefaultSettings(),
   videoWarnings: [],
@@ -215,7 +256,7 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
     {
       id: 'chat-welcome',
       role: 'assistant',
-      text: 'Offline Agentic Edit Chat (zero tokens — works even when Antigravity is closed).\nTell me any change for your video: "change title to ...", "remove music", "apply golden hour look", "focus left speaker", "cut out 5s to 9s", "clean vocals", "switch to ref 11", "play reel 2", or @mention any Style or Skill.',
+      text: 'LLBS Cuts AI Editor — Tell me any change you want for your video and I will apply and re-render it:\n• Layout & Text: "move text down", "increase text size", "bigger subtitle", "yellow title", "change title to \'...\'"\n• Style & Visuals: "use stubborn reference", "switch to ref 11", "remove broll", "apply golden hour", "faster cuts"\n• Audio & Cuts: "remove music", "only keep voice", "clean vocals", "focus left speaker", "cut out 5s to 9s", "play reel 2", "download"',
       timestamp: '',
       status: 'info',
     },
@@ -257,6 +298,36 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
     set((state) => ({
       reelOptions: { ...state.reelOptions, ...patch },
     })),
+  setColorGrade: (colorGrade) => set({ colorGrade }),
+  setBeforeColorPreview: (beforeColorPreview) => set({ beforeColorPreview }),
+  addTextOverlay: (kind) =>
+    set((state) => {
+      const defaults: Record<TextOverlayItem['kind'], { text: string; color: string; yPct: number }> = {
+        title: { text: 'HOOK TITLE HERE', color: '#FFF200', yPct: 16 },
+        emphasis: { text: 'KEY INSIGHT', color: '#FF8400', yPct: 48 },
+        'lower-third': { text: 'Caption / Speaker Name', color: '#FFFFFF', yPct: 76 },
+      };
+      const cfg = defaults[kind];
+      return {
+        textOverlays: [
+          ...state.textOverlays,
+          {
+            id: `txt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            kind,
+            ...cfg,
+          },
+        ],
+      };
+    }),
+  updateTextOverlay: (id, text) =>
+    set((state) => ({
+      textOverlays: state.textOverlays.map((t) => (t.id === id ? { ...t, text } : t)),
+    })),
+  removeTextOverlay: (id) =>
+    set((state) => ({
+      textOverlays: state.textOverlays.filter((t) => t.id !== id),
+    })),
+  setSfxTimes: (sfxTimes) => set({ sfxTimes }),
   addChatMessage: (msg) =>
     set((state) => ({
       chatMessages: [

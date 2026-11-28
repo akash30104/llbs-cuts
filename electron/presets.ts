@@ -220,6 +220,93 @@ export function ensureBuiltInPresets(): void {
       fs.writeFileSync(jsonPath, JSON.stringify(preset, null, 2), 'utf8');
     }
   }
+
+  // Seed bundled default locked reference presets (Orange Banner & Stubborn Heart ❤️)
+  // so anyone downloading LLBS Cuts gets both locked references with portable local asset paths.
+  const defaultPresetsDir = path.join(reelEditorRoot, 'default-presets');
+  if (!presetsRootOverride && fs.existsSync(defaultPresetsDir)) {
+    const dpEntries = fs.readdirSync(defaultPresetsDir, { withFileTypes: true });
+    for (const entry of dpEntries) {
+      if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+      const srcJson = path.join(defaultPresetsDir, entry.name);
+      try {
+        const raw = JSON.parse(fs.readFileSync(srcJson, 'utf8'));
+        const parsedSeed = PresetSchema.safeParse(raw);
+        if (!parsedSeed.success) continue;
+        const presetData = parsedSeed.data;
+        const pid = presetData.id;
+        const dstJson = path.join(root, `${pid}.json`);
+        const srcAssetDir = path.join(defaultPresetsDir, 'assets', pid);
+        const dstAssetDir = getPresetAssetsDir(pid);
+        if (fs.existsSync(srcAssetDir)) {
+          fs.mkdirSync(dstAssetDir, { recursive: true });
+          for (const assetFile of fs.readdirSync(srcAssetDir)) {
+            const sf = path.join(srcAssetDir, assetFile);
+            const df = path.join(dstAssetDir, assetFile);
+            if (fs.statSync(sf).isFile() && !fs.existsSync(df)) {
+              fs.copyFileSync(sf, df);
+            }
+          }
+        }
+        const resolveLocalAsset = (val?: string): string | undefined => {
+          if (!val) return undefined;
+          const filePart = path.basename(val);
+          const localCandidate = path.join(dstAssetDir, filePart);
+          if (fs.existsSync(localCandidate)) return localCandidate;
+          return fs.existsSync(val) ? val : undefined;
+        };
+        const thumbResolved = resolveLocalAsset(presetData.reference.thumbnailPath);
+        const prevResolved = resolveLocalAsset(presetData.reference.previewPath);
+        const lutResolved = resolveLocalAsset(presetData.styleProfile?.colorGrade?.cubeLutPath);
+
+        const portablePreset: Preset = {
+          ...presetData,
+          locked: true,
+          reference: {
+            ...presetData.reference,
+            ...(thumbResolved ? { thumbnailPath: thumbResolved } : {}),
+            ...(prevResolved ? { previewPath: prevResolved } : {}),
+          },
+          ...(presetData.styleProfile
+            ? {
+                styleProfile: {
+                  ...presetData.styleProfile,
+                  ...(presetData.styleProfile.colorGrade
+                    ? {
+                        colorGrade: {
+                          ...presetData.styleProfile.colorGrade,
+                          ...(lutResolved ? { cubeLutPath: lutResolved } : {}),
+                        },
+                      }
+                    : {}),
+                },
+              }
+            : {}),
+        };
+
+        let shouldWrite = !fs.existsSync(dstJson);
+        if (!shouldWrite) {
+          try {
+            const cur = PresetSchema.safeParse(JSON.parse(fs.readFileSync(dstJson, 'utf8')));
+            if (
+              !cur.success ||
+              !cur.data.locked ||
+              (thumbResolved && (!cur.data.reference.thumbnailPath || !fs.existsSync(cur.data.reference.thumbnailPath)))
+            ) {
+              shouldWrite = true;
+            }
+          } catch {
+            shouldWrite = true;
+          }
+        }
+        if (shouldWrite) {
+          fs.writeFileSync(dstJson, JSON.stringify(portablePreset, null, 2), 'utf8');
+        }
+      } catch {
+        // ignore malformed default preset file
+      }
+    }
+  }
 }
 
 export function loadAllPresets(): PresetLoadResult {
@@ -253,6 +340,18 @@ export function savePreset(presetInput: Preset): Preset {
   const root = getPresetsRootDir();
   fs.mkdirSync(root, { recursive: true });
   const filePath = path.join(root, `${parsed.id}.json`);
+  if (fs.existsSync(filePath)) {
+    try {
+      const existing = PresetSchema.safeParse(JSON.parse(fs.readFileSync(filePath, 'utf8')));
+      if (existing.success && existing.data.locked) {
+        throw new Error('Locked reference preset cannot be overwritten. Duplicate it instead.');
+      }
+    } catch (err) {
+      if (err instanceof Error && /locked/i.test(err.message)) {
+        throw err;
+      }
+    }
+  }
   fs.writeFileSync(filePath, JSON.stringify(parsed, null, 2), 'utf8');
   return parsed;
 }
@@ -297,6 +396,7 @@ export function duplicatePreset(presetId: string): Preset {
     name: `${source.name} Copy`,
     createdAt: new Date().toISOString(),
     builtIn: false,
+    locked: false,
     reference: {
       ...source.reference,
       thumbnailPath,
@@ -313,6 +413,9 @@ export function deletePreset(presetId: string): void {
     throw new Error(`Preset "${presetId}" not found.`);
   }
   const parsed = PresetSchema.parse(JSON.parse(fs.readFileSync(filePath, 'utf8')));
+  if (parsed.locked) {
+    throw new Error('Locked reference preset cannot be deleted. Duplicate it instead.');
+  }
   if (parsed.builtIn) {
     throw new Error('Built-in presets cannot be deleted. You can duplicate it instead.');
   }

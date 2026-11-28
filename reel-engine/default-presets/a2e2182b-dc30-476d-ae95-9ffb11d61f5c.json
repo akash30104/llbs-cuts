@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "a2e2182b-dc30-476d-ae95-9ffb11d61f5c",
+  "name": "Universe often falls in love with the stubborn heart ❤️",
+  "description": "Analyzed from Universe often falls in love with the stubborn heart ❤️ (720x1280)",
+  "createdAt": "2026-11-27T09:18:22.304Z",
+  "lastUsedAt": "2026-11-28T17:38:29.651Z",
+  "builtIn": false,
+  "reference": {
+    "videoPath": "Universe often falls in love with the stubborn heart ❤️.mp4",
+    "thumbnailPath": "assets/a2e2182b-dc30-476d-ae95-9ffb11d61f5c/thumbnail.jpg",
+    "previewPath": "assets/a2e2182b-dc30-476d-ae95-9ffb11d61f5c/preview.mp4",
+    "duration": 20.2,
+    "width": 720,
+    "height": 1280
+  },
+  "crop": {
+    "aspect": "9:16",
+    "anchor": "center"
+  },
+  "length": {
+    "mode": "exact",
+    "seconds": 20.2
+  },
+  "rhythm": {
+    "mode": "pattern",
+    "shotLengths": [
+      3.67,
+      1.53,
+      1.8,
+      2.67,
+      0.9,
+      2.8,
+      0.73,
+      0.63,
+      1,
+      1.03,
+      2.13,
+      0.7,
+      0.6
+    ]
+  },
+  "tags": [
+    "custom",
+    "cuts"
+  ],
+  "locked": true
+}

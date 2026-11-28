@@ -218,7 +218,7 @@ export class McpWebSocketBridge {
     }
 
     const timeoutMs =
-      req.tool === 'export_video'
+      req.tool === 'export_video' || req.tool === 'render_reel_style'
         ? EXPORT_TIMEOUT_MS
         : req.tool === 'create_preset_from_reference'
           ? ANALYZE_TIMEOUT_MS
@@ -247,12 +247,20 @@ export class McpWebSocketBridge {
     this.pendingRequests.clear();
 
     for (const client of this.clients) {
-      client.close(1001, 'Server shutting down');
+      try {
+        client.terminate();
+      } catch {
+        // ignore
+      }
     }
     this.clients.clear();
 
     if (this.wss) {
-      this.wss.close();
+      try {
+        this.wss.close();
+      } catch {
+        // ignore
+      }
       this.wss = null;
     }
 

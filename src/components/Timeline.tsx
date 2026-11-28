@@ -315,6 +315,55 @@ export function Timeline({ disabled = false }: TimelineProps) {
         )}
       </div>
 
+      {/* Audio Timeline */}
+      {hasVideo && (
+        <div
+          data-edit-id="audio-timeline"
+          className="mt-1.5 space-y-1 rounded-md border border-zinc-800/80 bg-zinc-950/70 px-2 py-1.5"
+        >
+          <div className="flex items-center gap-2 text-[10px]">
+            <span className="w-12 shrink-0 font-medium text-emerald-300">Voice</span>
+            <div className="relative h-2.5 flex-1 overflow-hidden rounded bg-zinc-900">
+              {project.clips.map((clip) => (
+                <div
+                  key={`v-${clip.id}`}
+                  style={{
+                    left: `${(clip.start / duration) * 100}%`,
+                    width: `${((clip.end - clip.start) / duration) * 100}%`,
+                  }}
+                  className="absolute inset-y-0 rounded bg-emerald-500/45"
+                />
+              ))}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-[10px]">
+            <span className="w-12 shrink-0 font-medium text-sky-300">Music</span>
+            <div className="relative h-2 flex-1 overflow-hidden rounded bg-zinc-900">
+              {useEditorStore.getState().reelOptions.includeBgm ? (
+                <div className="h-full w-full rounded bg-sky-500/35" title="Auto-ducked -18 dB under speech" />
+              ) : (
+                <span className="px-1 text-[9px] text-zinc-500">Muted</span>
+              )}
+            </div>
+          </div>
+          {useEditorStore.getState().sfxTimes.length > 0 && (
+            <div className="flex items-center gap-2 text-[10px]">
+              <span className="w-12 shrink-0 font-medium text-amber-300">SFX</span>
+              <div className="relative h-2 flex-1 rounded bg-zinc-900">
+                {useEditorStore.getState().sfxTimes.map((t, i) => (
+                  <div
+                    key={`sfx-${i}`}
+                    style={{ left: `${Math.min(99, (t / duration) * 100)}%` }}
+                    className="absolute inset-y-0 w-1 rounded bg-amber-400"
+                    title={`SFX @ ${t.toFixed(2)}s`}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="mt-1.5 flex justify-between font-mono text-[10px] text-zinc-500">
         <span>00:00.000</span>
         <span>Shortcuts: Space Play · I Start · O End · S Split · ? Help</span>

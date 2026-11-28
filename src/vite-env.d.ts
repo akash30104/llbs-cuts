@@ -98,6 +98,7 @@ export interface AnalyzedReference {
   aspect: string;
   rhythmMode: 'none' | 'pattern';
   shotLengths: number[];
+  styleProfile?: Preset['styleProfile'];
 }
 
 export interface VideoEditorAPI {

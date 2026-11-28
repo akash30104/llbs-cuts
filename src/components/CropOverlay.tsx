@@ -5,7 +5,7 @@ import { clampCropMove, type CropHandle, resizeCropRect } from '../utils/crop';
 import type { CropRect } from '../vite-env';
 
 interface CropOverlayProps {
-  videoRef: React.RefObject<HTMLVideoElement>;
+  videoRef: React.RefObject<HTMLVideoElement | null>;
   disabled?: boolean;
 }
 

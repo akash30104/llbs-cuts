@@ -42,6 +42,13 @@ export type ChatAction =
       personFocus?: PersonFocusMode;
       colorLut?: string;
       cleanVocals?: boolean;
+      titleScale?: number;
+      subtitleScale?: number;
+      titleYOffset?: number;
+      subtitleYOffset?: number;
+      enableBroll?: boolean;
+      cutPacing?: 'fast' | 'medium' | 'slow';
+      accentColor?: string;
       label: string;
     }
   | { type: 'set_reel_options'; patch: Partial<ReelGenerationOptions>; label: string }
@@ -127,11 +134,16 @@ export function splitPromptClauses(input: string): string[] {
 }
 
 const STYLE_ALIASES: Array<{ regex: RegExp; id: string }> = [
-  { regex: /\b(?:ref(?:erence)?\s*5|ref5(?:-style)?)\b/i, id: 'ref-5-viral' },
-  { regex: /\b(?:ref(?:erence)?\s*3|ref3)\b/i, id: 'ref-3-kinetic' },
+  { regex: /\b(?:ref(?:erence)?\s*5|ref5(?:-style)?|viral\s+kinetic)\b/i, id: 'ref-5-viral' },
+  { regex: /\b(?:ref(?:erence)?\s*3|ref3|letterbox)\b/i, id: 'ref-3-kinetic' },
   { regex: /\b(?:ref(?:erence)?\s*4|ref4|split[-\s]*screen)\b/i, id: 'ref-4-split' },
-  { regex: /\b(?:ref(?:erence)?\s*11|ref11|orange\s+banner)\b/i, id: 'ref-11-banner' },
+  { regex: /\b(?:ref(?:erence)?\s*11|ref11|orange\s+banner|business\s+vs\s+entrepreneur)\b/i, id: 'ref-11-banner' },
   { regex: /\b(?:dual\s+banner|header\s+banner)\b/i, id: 'ref-header-banner' },
+  { regex: /\b(?:rounded\s+window|career\s+basement|basement)\b/i, id: 'ref-rounded-career' },
+  {
+    regex: /\b(?:kinetic\s*script|stubborn|stubun|universe|heart|cursive|serif|ref(?:er(?:ence)?)?\s*2)\b/i,
+    id: 'ref-kinetic-script',
+  },
 ];
 
 export function matchPresetInText(text: string, presets: Preset[]): Preset | null {
@@ -165,6 +177,20 @@ export function matchPresetInText(text: string, presets: Preset[]): Preset | nul
     if (alias.regex.test(text)) {
       const aliasPreset = sorted.find((p) => p.id === alias.id);
       if (aliasPreset) return aliasPreset;
+      if (alias.id === 'ref-kinetic-script') {
+        const stubbornPreset = sorted.find((p) => {
+          const n = p.name.toLowerCase();
+          return n.includes('stubborn') || n.includes('universe') || n.includes('heart');
+        });
+        if (stubbornPreset) return stubbornPreset;
+      }
+      if (alias.id === 'ref-11-banner') {
+        const bannerPreset = sorted.find((p) => {
+          const n = p.name.toLowerCase();
+          return n.includes('orange') || n.includes('business') || n.includes('entrepreneur');
+        });
+        if (bannerPreset) return bannerPreset;
+      }
     }
   }
 
@@ -363,6 +389,90 @@ function extractInlineReelOptions(text: string): Partial<ReelGenerationOptions> 
     patch.cleanVocals = false;
   }
 
+  if (/\b(?:only\s+(?:the\s+)?voice|just\s+(?:the\s+)?voice|keep\s+only\s+voice|voice\s+only)\b/i.test(lower)) {
+    patch.includeBgm = false;
+    patch.cleanVocals = true;
+  }
+
+  // Dynamic text size overrides (supports natural phrasing & typos like increse/subtile/size)
+  const wantsAllText = /\b(?:all\s+(?:the\s+)?(?:text|next|font)|everything|both)\b/i.test(lower);
+  const wantsSubOnly = /\b(?:subtitles?|subtiles?|captions?)\b/i.test(lower) && !wantsAllText;
+  const wantsTitleOnly = /\b(?:title|headline|heading|hook)\b/i.test(lower) && !wantsAllText;
+  if (/\b(?:increase|increse|bigger|larger|enlarge|big|large|boost|scale\s*up)\b/i.test(lower) && /\b(?:text|next|font|fonts|subtitles?|subtiles?|captions?|title|size)\b/i.test(lower)) {
+    if (wantsSubOnly) patch.subtitleScale = 1.25;
+    else if (wantsTitleOnly) patch.titleScale = 1.25;
+    else {
+      patch.titleScale = 1.25;
+      patch.subtitleScale = 1.25;
+    }
+  } else if (/\b(?:decrease|smaller|small|reduce|shrink|tiny|mini)\b/i.test(lower) && /\b(?:text|next|font|fonts|subtitles?|subtiles?|captions?|title|size)\b/i.test(lower)) {
+    if (wantsSubOnly) patch.subtitleScale = 0.84;
+    else if (wantsTitleOnly) patch.titleScale = 0.84;
+    else {
+      patch.titleScale = 0.84;
+      patch.subtitleScale = 0.84;
+    }
+  }
+
+  // Dynamic vertical positioning ("text in face move down", "down side", "lower subtitle", "move text up")
+  if (
+    /\b(?:text\s+(?:is\s+)?(?:in|on)\s+(?:the\s+)?face|off\s+(?:the\s+)?face|move\s+.*down|put\s+.*down|down\s+side|downside|lower\s+(?:the\s+)?(?:text|title|subtitles?|captions?))\b/i.test(
+      lower
+    )
+  ) {
+    if (wantsSubOnly) patch.subtitleYOffset = 65;
+    else if (wantsTitleOnly) patch.titleYOffset = 80;
+    else {
+      patch.titleYOffset = 75;
+      patch.subtitleYOffset = 65;
+    }
+  } else if (
+    /\b(?:move\s+.*up|put\s+.*up|raise\s+(?:the\s+)?(?:text|title|subtitles?|captions?)|higher)\b/i.test(lower)
+  ) {
+    if (wantsSubOnly) patch.subtitleYOffset = -75;
+    else if (wantsTitleOnly) patch.titleYOffset = -75;
+    else {
+      patch.titleYOffset = -70;
+      patch.subtitleYOffset = -70;
+    }
+  }
+
+  // Dynamic B-roll & pacing toggles
+  if (/\b(?:no\s*b-?rolls?|without\s+b-?rolls?|remove\s+(?:the\s+)?b-?rolls?|disable\s+b-?rolls?|hide\s+b-?rolls?|stop\s+b-?rolls?)\b/i.test(lower)) {
+    patch.enableBroll = false;
+  } else if (/\b(?:add\s+b-?rolls?|with\s+b-?rolls?|enable\s+b-?rolls?|more\s+b-?rolls?|keep\s+b-?rolls?)\b/i.test(lower)) {
+    patch.enableBroll = true;
+  }
+
+  if (/\b(?:fast(?:er)?\s+cuts?|quick(?:er)?\s+cuts?|fast\s+pac(?:e|ing))\b/i.test(lower)) {
+    patch.cutPacing = 'fast';
+  } else if (/\b(?:slow(?:er)?\s+cuts?|long(?:er)?\s+clips?|slow\s+pac(?:e|ing)|fewer\s+cuts?)\b/i.test(lower)) {
+    patch.cutPacing = 'slow';
+  }
+
+  // Accent color overrides
+  if (/\b(?:yellow|gold)\s+(?:text|title|subtitles?|captions?|accent|color|font)\b|\b(?:make|set|change)\s+(?:it\s+|text\s+)?yellow\b/i.test(lower)) {
+    patch.accentColor = '#FFF200';
+  } else if (/\borange\s+(?:text|title|subtitles?|captions?|accent|color|font)\b|\b(?:make|set|change)\s+(?:it\s+|text\s+)?orange\b/i.test(lower)) {
+    patch.accentColor = '#FF8400';
+  } else if (/\bwhite\s+(?:text|title|subtitles?|captions?|accent|color|font)\b|\b(?:make|set|change)\s+(?:it\s+|text\s+)?white\b/i.test(lower)) {
+    patch.accentColor = '#FFFFFF';
+  } else if (/\b(?:cyan|blue)\s+(?:text|title|subtitles?|captions?|accent|color|font)\b/i.test(lower)) {
+    patch.accentColor = '#00E5FF';
+  } else if (/\bred\s+(?:text|title|subtitles?|captions?|accent|color|font)\b/i.test(lower)) {
+    patch.accentColor = '#FF3B30';
+  }
+
+  if (/\breset\s+(?:text|layout|style|all)\s*(?:settings?|options?|overrides?)?\b/i.test(lower)) {
+    patch.titleScale = 1.0;
+    patch.subtitleScale = 1.0;
+    patch.titleYOffset = 0;
+    patch.subtitleYOffset = 0;
+    patch.enableBroll = true;
+    patch.cutPacing = 'medium';
+    patch.accentColor = '';
+  }
+
   return patch;
 }
 
@@ -404,6 +514,22 @@ function stripVideoLocationSuffix(clause: string): string {
     .trim();
 }
 
+function resolveStyleForPreset(
+  preset: Preset,
+  styles: ReelStyleInfo[]
+): ReelStyleInfo | null {
+  const exact = styles.find((s) => s.id === preset.id);
+  if (exact) return exact;
+  const low = preset.name.toLowerCase();
+  if (low.includes('rounded') || low.includes('career') || low.includes('basement')) {
+    return styles.find((s) => s.id === 'ref-rounded-career') ?? null;
+  }
+  if (low.includes('orange') || low.includes('business') || low.includes('entrepreneur') || low.includes('whatsapp')) {
+    return styles.find((s) => s.id === 'ref-11-banner') ?? null;
+  }
+  return styles.find((s) => s.id === 'ref-kinetic-script') ?? styles[0] ?? null;
+}
+
 function resolveTargetStyle(
   text: string,
   ctx: ChatParserContext
@@ -413,7 +539,7 @@ function resolveTargetStyle(
 
   const matchedPreset = matchPresetInText(text, ctx.presets);
   if (matchedPreset) {
-    const found = styles.find((s) => s.id === matchedPreset.id);
+    const found = resolveStyleForPreset(matchedPreset, styles);
     if (found) return found;
   }
   for (const alias of STYLE_ALIASES) {
@@ -426,7 +552,7 @@ function resolveTargetStyle(
     const found = styles.find((s) => s.id === ctx.activeStyleId);
     if (found) return found;
   }
-  return styles.find((s) => s.id === 'ref-5-viral') ?? styles[0] ?? null;
+  return styles.find((s) => s.id === 'ref-kinetic-script') ?? styles.find((s) => s.id === 'ref-5-viral') ?? styles[0] ?? null;
 }
 
 function skillToRenderOptionPatch(skillId: string, clause: string): Partial<ReelGenerationOptions> {
@@ -463,7 +589,7 @@ function skillToRenderOptionPatch(skillId: string, clause: string): Partial<Reel
 function wantsLiveVideoApply(rawClause: string, ctx: ChatParserContext): boolean {
   if (ctx.activeStyleId) return true;
   if (!ctx.project.sourcePath) return false;
-  return /\b(?:in|on|to|from)\s+(?:this|the|my|current)\s+(?:video|reel)\b|\b(?:change|update|fix|apply|regenerate|re-?render|redo|switch)\b/i.test(
+  return /\b(?:in|on|to|from)\s+(?:this|the|my|current)\s+(?:video|reel)\b|\b(?:move|put|lower|raise|increase|increse|decrease|bigger|larger|smaller|shrink|font|text|next|title|subtitle|subtile|caption|b-?roll|pacing|fast(?:er)?\s+cuts|slow(?:er)?\s+cuts|yellow|orange|white|cyan|red|only\s+(?:the\s+)?voice|clean\s+(?:the\s+)?vocals|demucs|re-?render|regenerate|redo|reset)\b/i.test(
     rawClause
   );
 }
@@ -613,21 +739,15 @@ function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatActio
     }
   }
 
-  // Switch active style ("switch to ref 11", "change style to ref 3", "use ref 4")
+  // Switch active style ("switch to ref 11", "change style to ref 3", "use stubborn reference")
+  const matchedSwitchPreset = matchPresetInText(trimmed, ctx.presets);
+  const matchedSwitchAlias = STYLE_ALIASES.some((a) => a.regex.test(trimmed));
   if (
     /\b(?:switch|change|convert)\s+(?:style\s+)?to\b/i.test(lower) ||
-    /^(?:use|apply)\s+(?:@|ref(?:erence)?\b)/i.test(lower)
+    (/^(?:use|apply|select|choose|try)\b/i.test(lower) &&
+      (Boolean(matchedSwitchPreset) || matchedSwitchAlias || /^(?:use|apply)\s+(?:@|ref(?:er(?:ence)?)?\b)/i.test(lower)))
   ) {
-    const matchedPreset = matchPresetInText(trimmed, ctx.presets);
-    const styles = ctx.reelStyles ?? [];
-    const targetStyle =
-      (matchedPreset && styles.find((s) => s.id === matchedPreset.id)) ||
-      (() => {
-        for (const alias of STYLE_ALIASES) {
-          if (alias.regex.test(trimmed)) return styles.find((s) => s.id === alias.id) ?? null;
-        }
-        return null;
-      })();
+    const targetStyle = resolveTargetStyle(trimmed, ctx);
     if (targetStyle) {
       const opts = extractInlineReelOptions(rawClause);
       const count = extractCountOption(rawClause) ?? ctx.activeCount;
@@ -653,19 +773,37 @@ function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatActio
     );
 
   if (Object.keys(inlineOpts).length > 0 && !hasStyleRenderTrigger) {
+    const describeChanges = (): string[] => {
+      const changes: string[] = [];
+      if (inlineOpts.includeBgm === false) changes.push('No Music');
+      else if (inlineOpts.includeBgm === true)
+        changes.push(`Music${inlineOpts.musicMode ? ` (${inlineOpts.musicMode})` : ' ON'}`);
+      if (inlineOpts.includeTransitions === true) changes.push('Transitions ON');
+      if (inlineOpts.includeTransitions === false) changes.push('Transitions OFF');
+      if (inlineOpts.personFocus) changes.push(`Frame: ${inlineOpts.personFocus}`);
+      if (inlineOpts.colorLut) changes.push(`LUT: ${inlineOpts.colorLut}`);
+      if (inlineOpts.cleanVocals !== undefined)
+        changes.push(`Demucs: ${inlineOpts.cleanVocals ? 'ON' : 'OFF'}`);
+      if (inlineOpts.titleScale !== undefined)
+        changes.push(`Title size ${Math.round(inlineOpts.titleScale * 100)}%`);
+      if (inlineOpts.subtitleScale !== undefined)
+        changes.push(`Sub size ${Math.round(inlineOpts.subtitleScale * 100)}%`);
+      if (inlineOpts.titleYOffset)
+        changes.push(`Title ${inlineOpts.titleYOffset > 0 ? 'down' : 'up'}`);
+      if (inlineOpts.subtitleYOffset)
+        changes.push(`Subs ${inlineOpts.subtitleYOffset > 0 ? 'down' : 'up'}`);
+      if (inlineOpts.enableBroll === false) changes.push('No B-roll');
+      else if (inlineOpts.enableBroll === true) changes.push('B-roll ON');
+      if (inlineOpts.cutPacing) changes.push(`Pacing: ${inlineOpts.cutPacing}`);
+      if (inlineOpts.accentColor !== undefined)
+        changes.push(inlineOpts.accentColor ? `Text ${inlineOpts.accentColor}` : 'Default text color');
+      return changes;
+    };
+
     if (wantsLiveVideoApply(rawClause, ctx)) {
       const targetStyle = resolveTargetStyle(trimmed, ctx);
       if (targetStyle) {
-        const changes: string[] = [];
-        if (inlineOpts.includeBgm === false) changes.push('No Music');
-        else if (inlineOpts.includeBgm === true)
-          changes.push(`Music${inlineOpts.musicMode ? ` (${inlineOpts.musicMode})` : ' ON'}`);
-        if (inlineOpts.includeTransitions === true) changes.push('Transitions ON');
-        if (inlineOpts.includeTransitions === false) changes.push('Transitions OFF');
-        if (inlineOpts.personFocus) changes.push(`Frame: ${inlineOpts.personFocus}`);
-        if (inlineOpts.colorLut) changes.push(`LUT: ${inlineOpts.colorLut}`);
-        if (inlineOpts.cleanVocals !== undefined)
-          changes.push(`Demucs: ${inlineOpts.cleanVocals ? 'ON' : 'OFF'}`);
+        const changes = describeChanges();
         return single({
           type: 'render_style',
           styleId: targetStyle.id,
@@ -678,16 +816,7 @@ function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatActio
       }
     }
 
-    const parts: string[] = [];
-    if (inlineOpts.includeBgm === false) parts.push('No music');
-    else if (inlineOpts.includeBgm === true)
-      parts.push(`Music ON${inlineOpts.musicMode ? ` (${inlineOpts.musicMode})` : ''}`);
-    if (inlineOpts.includeTransitions === true) parts.push('Transitions & SFX ON');
-    if (inlineOpts.includeTransitions === false) parts.push('Transitions OFF');
-    if (inlineOpts.personFocus) parts.push(`Person framing: ${inlineOpts.personFocus}`);
-    if (inlineOpts.colorLut) parts.push(`Color look: ${inlineOpts.colorLut}`);
-    if (inlineOpts.cleanVocals !== undefined)
-      parts.push(`Demucs vocals: ${inlineOpts.cleanVocals ? 'ON' : 'OFF'}`);
+    const parts = describeChanges();
     return single({
       type: 'set_reel_options',
       patch: inlineOpts,
@@ -738,7 +867,7 @@ function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatActio
     const styles = ctx.reelStyles ?? [];
     const matchedPreset = matchPresetInText(trimmed, ctx.presets);
     const targetStyle =
-      (matchedPreset && styles.find((s) => s.id === matchedPreset.id)) ||
+      (matchedPreset && resolveStyleForPreset(matchedPreset, styles)) ||
       (() => {
         for (const alias of STYLE_ALIASES) {
           if (alias.regex.test(trimmed)) {
@@ -829,15 +958,17 @@ function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatActio
         label: `Preview "${matchedPreset.name}"`,
       });
     }
-    const matchedStyle = (ctx.reelStyles ?? []).find((s) => s.id === matchedPreset.id);
+    const matchedStyle = resolveStyleForPreset(matchedPreset, ctx.reelStyles ?? []);
     if (matchedStyle && !wantsCutsOnly) {
       const count = extractCountOption(rawClause);
+      const presetLut = matchedPreset.styleProfile?.colorGrade?.cubeLutPath;
       return single({
         type: 'render_style',
         styleId: matchedStyle.id,
         styleName: matchedStyle.name,
         count,
         title: extractTitleOption(trimmed),
+        ...(presetLut ? { colorLut: presetLut } : {}),
         ...inlineOpts,
         label: `Analyze & Generate (${matchedStyle.name})`,
       });
@@ -1129,6 +1260,13 @@ function mergeCompoundRenderActions(actions: ChatAction[]): ChatAction[] {
       personFocus: cur.personFocus ?? acc.personFocus,
       colorLut: cur.colorLut ?? acc.colorLut,
       cleanVocals: cur.cleanVocals !== undefined ? cur.cleanVocals : acc.cleanVocals,
+      titleScale: cur.titleScale ?? acc.titleScale,
+      subtitleScale: cur.subtitleScale ?? acc.subtitleScale,
+      titleYOffset: cur.titleYOffset ?? acc.titleYOffset,
+      subtitleYOffset: cur.subtitleYOffset ?? acc.subtitleYOffset,
+      enableBroll: cur.enableBroll !== undefined ? cur.enableBroll : acc.enableBroll,
+      cutPacing: cur.cutPacing ?? acc.cutPacing,
+      accentColor: cur.accentColor !== undefined ? cur.accentColor : acc.accentColor,
       label:
         cur.styleId !== acc.styleId
           ? `${cur.styleName} (combined changes)`
@@ -1144,10 +1282,10 @@ export function buildHelpReply(presets: Preset[], skills: SkillInfo[] = []): str
   const refNames = presets.slice(0, 5).map((p) => `@${p.name}`).join(', ');
   const skillNames = skills.slice(0, 6).map((s) => `@${s.id}`).join(', ');
   return [
-    'Ask me to change your video just like Antigravity (100% offline, 0 tokens):',
-    '• Reels & Style: "generate 3 reels in ref 5", "switch to ref 11", "regenerate"',
-    '• Live Changes: "change title to \'Why Love Fails\'", "remove music", "apply golden hour", "focus left speaker", "clean vocals", "turn off transitions"',
-    '• Timeline & Playback: "cut out 5s to 9s", "trim 5s to 20s", "split at 8.5s", "delete clip 2", "crop 9:16", "play reel 2", "download", "undo"',
+    'LLBS Cuts AI Editor — tell me any edit change and I will apply it right away:',
+    '• Text & Position: "move text down", "increase text size", "bigger subtitle", "yellow text", "change title to \'...\'"',
+    '• Style & Visuals: "use stubborn reference", "switch to ref 11", "remove broll", "apply golden hour", "faster cuts"',
+    '• Audio & Timeline: "remove music", "only keep voice", "clean vocals", "focus left speaker", "cut out 5s to 9s", "play reel 2", "download", "undo"',
     refNames ? `Style References: ${refNames}` : '',
     skillNames ? `Runnable Skills: ${skillNames}` : '',
   ]
@@ -1199,22 +1337,32 @@ export function parseChatCommand(input: string, ctx: ChatParserContext): ChatPar
     return { kind: 'actions', actions: directWhole };
   }
 
+const CONVERSATIONAL_FILLER_RE =
+  /^(?:yes|yeah|yep|no|nope|nah|ok|okay|sure|fine|good|great|nice|please|pls|plz|thanks|thank you|hey|hi|hello|fix it|fix this|do it|do that|do this|change it|change this|make it better|apply it|update it|re-?edit(?: it)?|(?:it(?:'s|\s+is)?|its|this(?:\s+is)?)\s+not\s+good|not\s+good)$/i;
+
   const clauses = splitPromptClauses(trimmed);
   const actions: ChatAction[] = [];
+  const unmatchedClauses: string[] = [];
 
   for (const clause of clauses) {
     const parsed = parseSingleClause(clause, ctx);
-    if (!parsed) {
-      return {
-        kind: 'unknown',
-        text: `I didn't recognize "${clause}".\n\n${buildHelpReply(ctx.presets, skills)}`,
-      };
+    if (parsed && parsed.length > 0) {
+      actions.push(...parsed);
+    } else if (!CONVERSATIONAL_FILLER_RE.test(clause.trim())) {
+      unmatchedClauses.push(clause);
     }
-    actions.push(...parsed);
+  }
+
+  if (actions.length === 0 && directWhole && directWhole.length > 0) {
+    actions.push(...directWhole);
   }
 
   if (actions.length === 0) {
-    return { kind: 'unknown', text: buildHelpReply(ctx.presets, skills) };
+    const targetClause = unmatchedClauses[0] ?? trimmed;
+    return {
+      kind: 'unknown',
+      text: `I didn't recognize "${targetClause}".\n\n${buildHelpReply(ctx.presets, skills)}`,
+    };
   }
 
   return { kind: 'actions', actions: mergeCompoundRenderActions(actions) };

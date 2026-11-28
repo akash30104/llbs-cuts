@@ -327,7 +327,83 @@ export function Inspector({ disabled = false }: InspectorProps) {
           </div>
 
           {hasVideo && (
-            <div className="border-t border-zinc-800 pt-4">
+            <div className="border-t border-zinc-800 pt-4 space-y-3">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                    Text (Click Video to Edit)
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => useEditorStore.getState().addTextOverlay('title')}
+                    className="rounded border border-zinc-700 bg-zinc-800/80 py-1 text-[11px] text-amber-300 hover:bg-zinc-700 disabled:opacity-40"
+                  >
+                    + Title
+                  </button>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => useEditorStore.getState().addTextOverlay('emphasis')}
+                    className="rounded border border-zinc-700 bg-zinc-800/80 py-1 text-[11px] text-orange-300 hover:bg-zinc-700 disabled:opacity-40"
+                  >
+                    + Emphasis
+                  </button>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => useEditorStore.getState().addTextOverlay('lower-third')}
+                    className="rounded border border-zinc-700 bg-zinc-800/80 py-1 text-[11px] text-zinc-200 hover:bg-zinc-700 disabled:opacity-40"
+                  >
+                    + Caption
+                  </button>
+                </div>
+              </div>
+
+              {useEditorStore.getState().colorGrade && (
+                <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5 text-xs">
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="font-medium text-zinc-200">
+                      Color: {useEditorStore.getState().colorGrade?.label}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        useEditorStore
+                          .getState()
+                          .setBeforeColorPreview(!useEditorStore.getState().beforeColorPreview)
+                      }
+                      className="rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-200 hover:bg-zinc-700"
+                    >
+                      {useEditorStore.getState().beforeColorPreview ? 'After' : 'Before'}
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-zinc-400">Strength</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={useEditorStore.getState().colorGrade?.strength ?? 100}
+                      onChange={(e) => {
+                        const g = useEditorStore.getState().colorGrade;
+                        if (g) {
+                          useEditorStore
+                            .getState()
+                            .setColorGrade({ ...g, strength: Number(e.target.value) });
+                        }
+                      }}
+                      className="flex-1 accent-indigo-500"
+                    />
+                    <span className="w-8 text-right font-mono text-[10px] text-zinc-300">
+                      {useEditorStore.getState().colorGrade?.strength ?? 100}%
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 text-xs text-zinc-400">
                 <div className="flex justify-between py-0.5">
                   <span>Resolution</span>

@@ -16,13 +16,23 @@ function copyDirRecursive(srcDir: string, dstDir: string): void {
 
 function rewritePresetAssetPaths(presetsDir: string, legacyDir: string, newDir: string): void {
   if (!fs.existsSync(presetsDir)) return;
+  const escapedLegacy = JSON.stringify(legacyDir).slice(1, -1);
+  const escapedNew = JSON.stringify(newDir).slice(1, -1);
   for (const entry of fs.readdirSync(presetsDir, { withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
     const filePath = path.join(presetsDir, entry.name);
     try {
-      const raw = fs.readFileSync(filePath, 'utf8');
-      if (raw.includes(legacyDir)) {
-        const updated = raw.split(legacyDir).join(newDir);
+      let updated = fs.readFileSync(filePath, 'utf8');
+      let changed = false;
+      if (escapedLegacy !== legacyDir && updated.includes(escapedLegacy)) {
+        updated = updated.split(escapedLegacy).join(escapedNew);
+        changed = true;
+      }
+      if (updated.includes(legacyDir)) {
+        updated = updated.split(legacyDir).join(newDir);
+        changed = true;
+      }
+      if (changed) {
         fs.writeFileSync(filePath, updated, 'utf8');
       }
     } catch {

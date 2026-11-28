@@ -73,7 +73,8 @@ description: >-
     process.env.LLBS_REEL_EDITOR_DIR = reelDir;
 
     const styles = loadReelEditorStyles();
-    expect(styles).toHaveLength(5);
+    expect(styles).toHaveLength(7);
+    expect(styles.some((s) => s.id === 'ref-kinetic-script')).toBe(true);
     const ref3 = styles.find((s) => s.id === 'ref-3-kinetic')!;
     expect(ref3.colorFilter).toBe('eq=contrast=1.15');
 

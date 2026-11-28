@@ -1,10 +1,11 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
 import ffprobeStatic from 'ffprobe-static';
 import { logger } from './logger';
+import { killProcessTree, registerChildProcess } from './processCleanup';
 
 export interface ClipState {
   id: string;
@@ -69,12 +70,32 @@ function resolveUnpackedBinary(binaryPath: string | null | undefined): string {
   return binaryPath;
 }
 
+let cachedSystemFfmpeg: string | null | undefined;
+let cachedSystemFfprobe: string | null | undefined;
+
+function findSystemBinary(name: string): string | null {
+  try {
+    const cmd = process.platform === 'win32' ? 'where' : 'which';
+    const out = execFileSync(cmd, [name], { encoding: 'utf8', timeout: 2000 }).trim();
+    const first = out.split(/\r?\n/).find((line) => line.trim() && fs.existsSync(line.trim()));
+    return first ? first.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getFfmpegPath(): string {
-  return resolveUnpackedBinary(ffmpegStatic);
+  if (cachedSystemFfmpeg === undefined) {
+    cachedSystemFfmpeg = findSystemBinary('ffmpeg');
+  }
+  return cachedSystemFfmpeg || resolveUnpackedBinary(ffmpegStatic);
 }
 
 export function getFfprobePath(): string {
-  return resolveUnpackedBinary(ffprobeStatic?.path);
+  if (cachedSystemFfprobe === undefined) {
+    cachedSystemFfprobe = findSystemBinary('ffprobe');
+  }
+  return cachedSystemFfprobe || resolveUnpackedBinary(ffprobeStatic?.path);
 }
 
 function parseFps(rateStr: string | undefined): number {
@@ -112,7 +133,7 @@ interface FfprobeOutput {
 
 async function runFfprobeJson(ffprobeBin: string, resolvedPath: string): Promise<FfprobeOutput> {
   const rawJson = await new Promise<string>((resolve, reject) => {
-    const proc = spawn(ffprobeBin, [
+    const proc = registerChildProcess(spawn(ffprobeBin, [
       '-v',
       'quiet',
       '-print_format',
@@ -120,7 +141,7 @@ async function runFfprobeJson(ffprobeBin: string, resolvedPath: string): Promise
       '-show_format',
       '-show_streams',
       resolvedPath,
-    ]);
+    ]));
 
     let stdout = '';
     let stderr = '';
@@ -154,7 +175,7 @@ function parseDurationClock(str: string): number {
 
 export async function probeWithFfmpeg(ffmpegBin: string, resolvedPath: string): Promise<VideoMetadata> {
   const stderr = await new Promise<string>((resolve, reject) => {
-    const proc = spawn(ffmpegBin, ['-hide_banner', '-i', resolvedPath]);
+    const proc = registerChildProcess(spawn(ffmpegBin, ['-hide_banner', '-i', resolvedPath]));
     let errText = '';
     proc.stderr.on('data', (chunk: Buffer) => {
       errText += chunk.toString();
@@ -487,7 +508,7 @@ export function startFfmpegExport(
     logger.info(`Starting FFmpeg export (${encoder}, crf=${crf}): ${args.join(' ')}`);
 
     return new Promise<void>((resolve, reject) => {
-      const proc = spawn(ffmpegBin, args);
+      const proc = registerChildProcess(spawn(ffmpegBin, args));
       currentProc = proc;
       let stderrTail = '';
 
@@ -559,13 +580,7 @@ export function startFfmpegExport(
   const cancel = () => {
     cancelled = true;
     if (currentProc && !currentProc.killed) {
-      currentProc.kill('SIGTERM');
-      const ref = currentProc;
-      setTimeout(() => {
-        if (!ref.killed) {
-          ref.kill('SIGKILL');
-        }
-      }, 1500);
+      killProcessTree(currentProc);
     }
   };
 
@@ -606,7 +621,7 @@ export function startThumbnailStripGeneration(
         ? ['-skip_frame', 'nokey', '-i', resolved]
         : ['-i', resolved];
 
-    proc = spawn(ffmpegBin, [
+    proc = registerChildProcess(spawn(ffmpegBin, [
       '-y',
       '-hide_banner',
       '-loglevel',
@@ -619,7 +634,7 @@ export function startThumbnailStripGeneration(
       '-q:v',
       '6',
       pattern,
-    ]);
+    ]));
 
     proc.on('error', () => resolve([]));
     proc.on('close', () => {
@@ -648,7 +663,7 @@ export function startThumbnailStripGeneration(
   const cancel = () => {
     cancelled = true;
     if (proc && !proc.killed) {
-      proc.kill('SIGTERM');
+      killProcessTree(proc);
     }
   };
 

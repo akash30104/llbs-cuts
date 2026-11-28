@@ -18,6 +18,7 @@ import {
   exportPresetToFile,
   importPresetsFromFile,
   loadAllPresets,
+  savePreset,
   setPresetsRootOverride,
 } from '../../../electron/presets';
 
@@ -189,6 +190,15 @@ describe('preset storage & validation', () => {
     // Non-built-in can be deleted
     deletePreset(copy.id);
     expect(loadAllPresets().presets.some((p) => p.id === copy.id)).toBe(false);
+
+    // Locked reference preset blocks overwrite & deletion, while duplicate creates editable unlocked copy
+    const lockedRef = makePreset({ id: 'locked-ref-1', name: 'Locked Orange Banner', builtIn: false, locked: true });
+    savePreset(lockedRef);
+    expect(() => savePreset({ ...lockedRef, name: 'Modified' })).toThrow(/locked/i);
+    expect(() => deletePreset('locked-ref-1')).toThrow(/locked/i);
+    const unlockedCopy = duplicatePreset('locked-ref-1');
+    expect(unlockedCopy.locked).toBe(false);
+    expect(unlockedCopy.builtIn).toBe(false);
   });
 });
 
