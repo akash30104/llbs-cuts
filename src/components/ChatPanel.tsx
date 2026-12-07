@@ -510,6 +510,8 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
           const effEnableBroll = action.enableBroll ?? opts.enableBroll;
           const effCutPacing = action.cutPacing ?? opts.cutPacing;
           const effAccentColor = action.accentColor !== undefined ? action.accentColor : opts.accentColor;
+          const effTitleTextColor = action.titleTextColor !== undefined ? action.titleTextColor : opts.titleTextColor;
+          const effTitleBgColor = action.titleBgColor !== undefined ? action.titleBgColor : opts.titleBgColor;
           const effColorGradeFilter = action.colorGradeFilter !== undefined ? action.colorGradeFilter : opts.colorGradeFilter;
           const effSubtitleFont = action.subtitleFont !== undefined ? action.subtitleFont : opts.subtitleFont;
           const effAllowTamilScript = action.allowTamilScript ?? opts.allowTamilScript;
@@ -531,6 +533,8 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
             enableBroll: effEnableBroll,
             cutPacing: effCutPacing,
             accentColor: effAccentColor,
+            titleTextColor: effTitleTextColor,
+            titleBgColor: effTitleBgColor,
             colorGradeFilter: effColorGradeFilter,
             subtitleFont: effSubtitleFont,
             allowTamilScript: effAllowTamilScript,
@@ -566,6 +570,8 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
               enableBroll: effEnableBroll,
               cutPacing: effCutPacing,
               accentColor: effAccentColor,
+              titleTextColor: effTitleTextColor,
+              titleBgColor: effTitleBgColor,
               colorGradeFilter: effColorGradeFilter,
               subtitleFont: effSubtitleFont,
               allowTamilScript: effAllowTamilScript,

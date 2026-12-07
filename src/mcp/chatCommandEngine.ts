@@ -49,6 +49,8 @@ export type ChatAction =
       enableBroll?: boolean;
       cutPacing?: 'fast' | 'medium' | 'slow';
       accentColor?: string;
+      titleTextColor?: string;
+      titleBgColor?: string;
       colorGradeFilter?: string;
       subtitleFont?: string;
       allowTamilScript?: boolean;
@@ -905,6 +907,8 @@ function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatActio
       const presetLut = matchedPreset?.styleProfile?.colorGrade?.cubeLutPath;
       const presetGrade = matchedPreset?.styleProfile?.colorGrade?.ffmpegFilter;
       const presetAccent = matchedPreset?.styleProfile?.accentColor;
+      const presetTitleText = matchedPreset?.styleProfile?.titleTextColor;
+      const presetTitleBg = matchedPreset?.styleProfile?.titleBgColor;
       const presetPacing = matchedPreset?.styleProfile?.cutPacing;
       return single({
         type: 'render_style',
@@ -915,6 +919,8 @@ function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatActio
         ...(presetLut ? { colorLut: presetLut } : {}),
         ...(presetGrade ? { colorGradeFilter: presetGrade } : {}),
         ...(presetAccent ? { accentColor: presetAccent } : {}),
+        ...(presetTitleText ? { titleTextColor: presetTitleText } : {}),
+        ...(presetTitleBg ? { titleBgColor: presetTitleBg } : {}),
         ...(presetPacing ? { cutPacing: presetPacing } : {}),
         ...inlineOpts,
         label: `Generate ${count ?? 1} reel${(count ?? 1) > 1 ? 's' : ''} (${targetStyle.name})`,
@@ -987,6 +993,8 @@ function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatActio
       const presetLut = matchedPreset.styleProfile?.colorGrade?.cubeLutPath;
       const presetGrade = matchedPreset.styleProfile?.colorGrade?.ffmpegFilter;
       const presetAccent = matchedPreset.styleProfile?.accentColor;
+      const presetTitleText = matchedPreset.styleProfile?.titleTextColor;
+      const presetTitleBg = matchedPreset.styleProfile?.titleBgColor;
       const presetPacing = matchedPreset.styleProfile?.cutPacing;
       return single({
         type: 'render_style',
@@ -997,6 +1005,8 @@ function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatActio
         ...(presetLut ? { colorLut: presetLut } : {}),
         ...(presetGrade ? { colorGradeFilter: presetGrade } : {}),
         ...(presetAccent ? { accentColor: presetAccent } : {}),
+        ...(presetTitleText ? { titleTextColor: presetTitleText } : {}),
+        ...(presetTitleBg ? { titleBgColor: presetTitleBg } : {}),
         ...(presetPacing ? { cutPacing: presetPacing } : {}),
         ...inlineOpts,
         label: `Analyze & Generate (${matchedStyle.name})`,

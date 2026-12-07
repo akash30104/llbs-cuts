@@ -83,6 +83,8 @@ export interface RenderReelStyleRequest {
   enableBroll?: boolean;
   cutPacing?: 'fast' | 'medium' | 'slow';
   accentColor?: string;
+  titleTextColor?: string;
+  titleBgColor?: string;
   colorGradeFilter?: string;
   subtitleFont?: string;
   allowTamilScript?: boolean;
@@ -1012,6 +1014,8 @@ export function startReelStyleRender(
             enableBroll: true,
             ...(req.cutPacing ? { cutPacing: req.cutPacing } : {}),
             ...(req.accentColor ? { accentColor: req.accentColor } : {}),
+            ...(req.titleTextColor ? { titleTextColor: req.titleTextColor } : {}),
+            ...(req.titleBgColor ? { titleBgColor: req.titleBgColor } : {}),
             ...(req.colorGradeFilter ? { colorGradeFilter: req.colorGradeFilter } : {}),
             ...(req.subtitleFont ? { subtitleFont: req.subtitleFont } : {}),
             ...(typeof req.allowTamilScript === 'boolean' ? { allowTamilScript: req.allowTamilScript } : {}),

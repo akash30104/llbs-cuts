@@ -170,6 +170,8 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         enableBroll: options.enableBroll,
         cutPacing: options.cutPacing,
         accentColor: options.accentColor,
+        titleTextColor: options.titleTextColor,
+        titleBgColor: options.titleBgColor,
         colorGradeFilter: options.colorGradeFilter,
         subtitleFont: options.subtitleFont,
         allowTamilScript: options.allowTamilScript,
@@ -889,6 +891,8 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                   colorLut: selectedPreset.styleProfile?.colorGrade?.cubeLutPath || 'none',
                   colorGradeFilter: selectedPreset.styleProfile?.colorGrade?.ffmpegFilter,
                   ...(selectedPreset.styleProfile?.accentColor ? { accentColor: selectedPreset.styleProfile.accentColor } : {}),
+                  ...(selectedPreset.styleProfile?.titleTextColor ? { titleTextColor: selectedPreset.styleProfile.titleTextColor } : {}),
+                  ...(selectedPreset.styleProfile?.titleBgColor ? { titleBgColor: selectedPreset.styleProfile.titleBgColor } : {}),
                   ...(selectedPreset.styleProfile?.cutPacing ? { cutPacing: selectedPreset.styleProfile.cutPacing } : {}),
                 });
                 requestGenerateReels(autoStyle);

@@ -292,6 +292,73 @@ async function extractMusicEnergy(videoPath: string, hasAudio: boolean): Promise
   return 'medium';
 }
 
+async function extractTitlePalette(
+  videoPath: string,
+  duration: number,
+  temperature: number
+): Promise<{ accentColor: string; titleTextColor: string; titleBgColor: string }> {
+  const defaultAccent = temperature > 0.05 ? '#FF8400' : '#FFF200';
+  const defaultOut = { accentColor: defaultAccent, titleTextColor: '#FFFFFF', titleBgColor: '#0A0A0A' };
+  const ss = Math.min(Math.max(0.4, duration * 0.2), Math.max(0.2, duration - 0.3));
+  const raw = await new Promise<Buffer>((resolve) => {
+    const child = spawn(getFfmpegPath(), [
+      '-v', 'error', '-ss', ss.toFixed(2), '-i', videoPath,
+      '-frames:v', '1', '-vf', 'scale=80:142', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1',
+    ], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const chunks: Buffer[] = [];
+    child.stdout?.on('data', (c: Buffer) => chunks.push(c));
+    child.on('close', () => resolve(Buffer.concat(chunks)));
+    child.on('error', () => resolve(Buffer.alloc(0)));
+  });
+
+  if (raw.length < 80 * 142 * 3) return defaultOut;
+
+  const toHex = (r: number, g: number, b: number) =>
+    `#${[r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+
+  // Scan saturated highlight pixels & upper title banner rows (y = 14%..48%)
+  let accR = 0, accG = 0, accB = 0, accCnt = 0;
+  let bestBannerBg: string | null = null;
+  let bestBannerText = '#FFFFFF';
+  for (let y = 20; y < 120; y++) {
+    let rowSumR = 0, rowSumG = 0, rowSumB = 0;
+    let firstR = 0, firstG = 0, firstB = 0;
+    let uniformHits = 0;
+    for (let x = 12; x < 68; x++) {
+      const idx = (y * 80 + x) * 3;
+      const r = raw[idx], g = raw[idx + 1], b = raw[idx + 2];
+      const mx = Math.max(r, g, b);
+      const mn = Math.min(r, g, b);
+      const sat = mx > 0 ? (mx - mn) / mx : 0;
+      if (mx >= 145 && sat >= 0.42) {
+        accR += r; accG += g; accB += b; accCnt++;
+      }
+      if (y < 70) {
+        if (x === 12) { firstR = r; firstG = g; firstB = b; }
+        rowSumR += r; rowSumG += g; rowSumB += b;
+        if (Math.abs(r - firstR) + Math.abs(g - firstG) + Math.abs(b - firstB) < 32) {
+          uniformHits++;
+        }
+      }
+    }
+    if (y < 70 && !bestBannerBg && uniformHits >= 48) {
+      const ar = rowSumR / 56, ag = rowSumG / 56, ab = rowSumB / 56;
+      const lum = 0.299 * ar + 0.587 * ag + 0.114 * ab;
+      const mx = Math.max(ar, ag, ab), mn = Math.min(ar, ag, ab);
+      if (mx - mn > 50 || lum > 220 || lum < 45) {
+        bestBannerBg = toHex(ar, ag, ab);
+        bestBannerText = lum > 165 ? '#0A0A0A' : '#FFFFFF';
+      }
+    }
+  }
+
+  return {
+    accentColor: accCnt >= 6 ? toHex(accR / accCnt, accG / accCnt, accB / accCnt) : defaultAccent,
+    titleTextColor: bestBannerText,
+    titleBgColor: bestBannerBg ?? '#0A0A0A',
+  };
+}
+
 export async function analyzeReferenceVideo(
   videoPath: string,
   onProgress?: (progress: { percent: number; stage: string }) => void
@@ -408,6 +475,7 @@ export async function analyzeReferenceVideo(
 
   onProgress?.({ percent: 92, stage: 'Analyzing audio energy & SFX timing…' });
   const musicEnergy = await extractMusicEnergy(resolved, meta.hasAudio);
+  const palette = await extractTitlePalette(resolved, meta.duration, colorGrade.temperature);
 
   const styleProfile: StyleProfile = {
     cutPacing,
@@ -416,7 +484,9 @@ export async function analyzeReferenceVideo(
     sfxEnabled: cutPacing === 'fast' && meta.hasAudio,
     sfxTimestamps: cutTimes.slice(0, 8).map((t) => Math.round(t * 100) / 100),
     textPosition: meta.height > meta.width ? 'bottom-safe' : 'center',
-    accentColor: colorGrade.temperature > 0.05 ? '#FF8400' : '#FFF200',
+    accentColor: palette.accentColor,
+    titleTextColor: palette.titleTextColor,
+    titleBgColor: palette.titleBgColor,
     colorGrade,
   };
 

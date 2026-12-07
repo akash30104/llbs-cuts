@@ -18,20 +18,23 @@ const QUICK_COUNTS = [1, 2, 3, 5, 8, 10];
 export function GenerateReelsModal({
   open,
   style,
+  initialTitle,
   initialOptions,
   luts,
   onCancel,
   onConfirm,
 }: GenerateReelsModalProps) {
   const [count, setCount] = useState(1);
+  const [title, setTitle] = useState(initialTitle ?? '');
   const [colorLut, setColorLut] = useState(initialOptions.colorLut);
 
   useEffect(() => {
     if (open) {
       setCount((prev) => (prev >= 1 && prev <= 20 ? prev : 1));
+      setTitle(initialTitle ?? '');
       setColorLut(initialOptions.colorLut);
     }
-  }, [open, initialOptions.colorLut, style?.id]);
+  }, [open, initialTitle, initialOptions.colorLut, style?.id]);
 
   if (!open || !style) return null;
 
@@ -55,7 +58,7 @@ export function GenerateReelsModal({
             <div>
               <h2 className="text-sm font-semibold text-white">{style.name}</h2>
               <p className="text-[11px] text-zinc-400">
-                Reference-locked framing, speaker tracking, synced MyHandwriting captions, B-rolls &amp; mild music
+                0:00–0:03 hook title, tracked speaker, synced English/Tanglish captions, B-rolls &amp; ducked music
               </p>
             </div>
           </div>
@@ -113,6 +116,24 @@ export function GenerateReelsModal({
             </div>
           </div>
 
+          <div>
+            <label
+              htmlFor="modal-hook-title-input"
+              className="block text-xs font-medium text-zinc-200"
+            >
+              Hook Title (0:00 – 0:03, editable before export)
+            </label>
+            <input
+              id="modal-hook-title-input"
+              type="text"
+              data-edit-id="modal-hook-title-input"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Leave blank to auto-generate 6–8 word title from speech..."
+              className="mt-1.5 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-amber-500 focus:outline-none"
+            />
+          </div>
+
           <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
             <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
               <Palette className="h-3.5 w-3.5 text-pink-400" />
@@ -150,13 +171,14 @@ export function GenerateReelsModal({
             type="button"
             data-edit-id="confirm-generate-reels-button"
             onClick={() =>
-              onConfirm(safeCount, '', {
+              onConfirm(safeCount, title.trim(), {
+                ...initialOptions,
                 includeBgm: true,
-                musicMode: 'auto',
+                musicMode: initialOptions.musicMode ?? 'auto',
                 includeTransitions: true,
-                personFocus: 'auto',
+                personFocus: initialOptions.personFocus ?? 'auto',
                 colorLut,
-                cleanVocals: false,
+                cleanVocals: initialOptions.cleanVocals ?? false,
               })
             }
             className="flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400"

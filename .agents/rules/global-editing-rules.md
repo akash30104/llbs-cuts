@@ -27,6 +27,37 @@ but it can never turn off a rule below.
    - Highlight the current word or key words with an accent colour.
    - Use the caption font from the reference if one is given; otherwise use the app default.
 
+## 1B. Hook Title (first 3 seconds)
+1. Every video MUST start with a hook title shown for exactly 3 seconds
+   (0:00 to 0:03).
+2. The title must be directly related to the video's content.
+   - Generate it from the transcript: the main topic, the biggest
+     promise, or the most surprising line.
+   - Never use a generic or unrelated title.
+3. Writing rules:
+   - Maximum 6-8 words, short and punchy, written to make people
+     stop scrolling (curiosity, a question, a number, or a bold claim).
+   - Same language logic as subtitles: English video -> English title,
+     Tamil video -> Tanglish title.
+   - No clickbait that the video doesn't deliver.
+4. Colours:
+   - Use the colours from the reference video: its title or caption colours
+     for text, highlight, and background or box, plus its accent colour.
+   - If no reference is given, use the brand kit colours, or the app default.
+   - Text must stay readable on any footage
+     (use an outline, shadow, or a solid box behind it).
+5. Animation:
+   - Animate in within the first 0.3 s (pop, slide, or scale), and animate
+     out in the last 0.3 s. Stay fully visible in between.
+   - Add a small SFX (pop or whoosh) when the title appears.
+6. Placement:
+   - Keep it inside the safe zone, near the upper-middle of the frame,
+     and not over the speaker's face.
+   - Don't overlap it with the subtitles. Hold the subtitles back or move
+     them lower while the title is on screen.
+7. Show the title once only. It must not repeat later in the video.
+8. The user can edit the title text before export.
+
 ## 2. Music
 1. Every video MUST have background music.
 2. Use a Tamil Instagram trending track (from the app's trending music library; update it regularly).
@@ -69,6 +100,7 @@ but it can never turn off a rule below.
 3. Final loudness target is suitable for Instagram reels.
 
 ## 7. Final Checklist (verified automatically before export)
+- [ ] Hook title shown cleanly from 0:00 to 0:03 once only, in English / Tanglish, inside upper-middle safe zone with no subtitle/face overlap
 - [ ] Subtitles synced and in the correct language (English / Tanglish)
 - [ ] Tamil trending music added, ducked under voice
 - [ ] Related B-roll on all topic moments

@@ -33,6 +33,8 @@ export const StyleProfileSchema = z.object({
   sfxTimestamps: z.array(z.number().nonnegative()).default([]),
   textPosition: z.enum(['top-banner', 'center', 'bottom-safe']).default('bottom-safe'),
   accentColor: z.string().default('#FFF200'),
+  titleTextColor: z.string().optional(),
+  titleBgColor: z.string().optional(),
   colorGrade: ColorGradeSpecSchema.optional(),
 });
 export type StyleProfile = z.infer<typeof StyleProfileSchema>;

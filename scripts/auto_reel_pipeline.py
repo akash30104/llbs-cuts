@@ -1914,7 +1914,7 @@ def pick_editorial_plan(
         })
         total_acc += b_clamped - a
 
-    # Also attach en_text to hook segment and prefer concise English hook banner if translated
+    # Also attach en_text to hook segment and detect spoken language (English vs Tamil/Tanglish) for Rule 1B.3
     hook_en = " ".join(
         str(s.get("en_text", "")).strip()
         for s in valid_segs
@@ -1923,16 +1923,30 @@ def pick_editorial_plan(
     if ordered and hook_en:
         ordered[0]["en_text"] = hook_en
 
-    title_source = hook_en if (hook_en and len(hook_en.split()) >= 3) else hook_text
+    raw_hook_speech = " ".join(
+        str(s.get("text") or "").strip()
+        for s in valid_segs
+        if float(s.get("end", 0)) > hook_start and float(s.get("start", 0)) < hook_end
+    ).strip() or hook_text
+    raw_full_speech = " ".join(
+        str(s.get("text") or "").strip() for s in valid_segs
+    ).strip()
+    ta_chars = len(re.findall(r"[\u0B80-\u0BFF]", raw_full_speech))
+    tanglish_cues = len(re.findall(r"\b(?:indha|andha|podhu|irukku|irundhuchu|yosichu|paarunga|unmai|theriyuma|panna|panra|sollu|enna|epdi|yen|thappu|panam|kaasu|velai|vaazhkai|irukken|irukka|koduthu|kodukkum)\b", (hook_en + " " + raw_full_speech).lower()))
+    is_tamil_video = (ta_chars >= 6) or (tanglish_cues >= 2)
+
+    title_source = hook_en if (hook_en and len(hook_en.split()) >= 3) else raw_hook_speech
     full_en = " ".join(
         str(s.get("en_text") or s.get("text") or "").strip()
         for s in valid_segs
     ).strip()
     hook_title = derive_hook_title(
         title_source,
-        "The Real Reason Nobody Talks About",
+        "Indha Unmai Yosichu Paarunga!" if is_tamil_video else "The Real Reason Behind This",
         full_transcript=full_en,
         used_titles=used_titles,
+        prefer_tanglish=is_tamil_video,
+        raw_tanglish_hook=tamil_to_tanglish(raw_hook_speech),
     )
     return ordered, hook_title
 
@@ -1942,24 +1956,27 @@ def derive_hook_title(
     fallback: str,
     full_transcript: str = "",
     used_titles: Optional[set] = None,
+    prefer_tanglish: Optional[bool] = None,
+    raw_tanglish_hook: str = "",
 ) -> str:
     """
-    Synthesizes a high-CTR 3-6 word hooked banner title grounded strictly in spoken transcript topics/numbers,
-    combining:
-    - crazynomad/srt-title-generator (transcript hook + number + power word extraction)
-    - calebvb/viral-hook-generator (Controversy, Fear, Result, Question, Curiosity Gap archetypes)
-    - infranodus/youtube-viral-optimizer (Tension Before Explanation, Binary Contrast, Concrete Nouns, No AI Slop)
-    - markksantos/HookCut (punchy spoken 1-liners & contrarian questions)
+    Synthesizes a punchy 2-8 word hook title grounded strictly in spoken transcript topics/numbers,
+    matching subtitle language rules (English -> English, Tamil -> Tanglish).
     """
     used_low = {str(u).strip().lower() for u in (used_titles or set()) if str(u).strip()}
     raw_hook = re.sub(r"\s+", " ", f"{hook_text} {_tanglish_and_topics(hook_text)}").strip()
     raw_full = re.sub(r"\s+", " ", f"{full_transcript} {_tanglish_and_topics(full_transcript)}").strip()
     corpus = f"{raw_hook} {raw_full}".strip()
     clean_corpus = re.sub(r"\s+", " ", corpus).strip()
+    if prefer_tanglish is None:
+        ta_cnt = len(re.findall(r"[\u0B80-\u0BFF]", f"{hook_text} {full_transcript}"))
+        tg_cnt = len(re.findall(r"\b(?:indha|andha|podhu|irukku|yosichu|paarunga|unmai|theriyuma|panna|enna|epdi|yen|thappu|vaazhkai|koduthu)\b", corpus.lower()))
+        prefer_tanglish = (ta_cnt >= 4) or (tg_cnt >= 2)
+
     if not clean_corpus:
-        cand_fb = fallback.strip() or "Real Talk Insight"
+        cand_fb = tamil_to_tanglish(fallback.strip()) or ("Indha Unmai Theriyuma?" if prefer_tanglish else "The Truth Behind This")
         if used_low and cand_fb.lower() in used_low:
-            cand_fb = "What Nobody Tells You"
+            cand_fb = "Nalla Yosichu Paarunga!" if prefer_tanglish else "Why Most People Miss This"
         if used_titles is not None:
             used_titles.add(cand_fb)
         return cand_fb
@@ -1970,6 +1987,7 @@ def derive_hook_title(
     filler_starts = (
         "actually ", "basically ", "you know ", "i think ", "i am just ",
         "okay ", "no ", "so ", "and ", "first ", "well ", "see ", "now ",
+        "uh ", "um ", "ah ",
     )
     banned_slop = (
         "delve", "landscape", "leverage", "utilize", "elevate", "foster", "empower",
@@ -1996,7 +2014,7 @@ def derive_hook_title(
         u_fmt = "%" if u_raw in ("%", "percent") else u_raw.capitalize()
         num_tag = f"{n_val}{u_fmt}" if u_fmt == "%" else f"{n_val} {u_fmt}"
 
-    # 2. Compound spoken entity phrases (concrete nouns beat abstract fuzz — InfraNodus Rule)
+    # 2. Compound spoken entity phrases
     compound_entities = [
         (("toxic", "gaslight"), "Toxic People"),
         (("online", "business"), "Online Business"),
@@ -2009,6 +2027,7 @@ def derive_hook_title(
         (("mental", "peace"), "Mental Peace"),
         (("work", "stress"), "Work Stress"),
         (("daily", "stress"), "Daily Stress"),
+        (("college", "training"), "College Training"),
     ]
     topic_weights: Dict[str, float] = {}
     for req_words, label in compound_entities:
@@ -2068,6 +2087,7 @@ def derive_hook_title(
         "company": "Companies",
         "habit": "Habits",
         "training": "Training",
+        "college": "College",
         "idea": "Ideas",
         "team": "Teamwork",
         "phone": "One Phone",
@@ -2094,7 +2114,6 @@ def derive_hook_title(
         pos = low_full.find(w)
         early_bonus = 2.0 if 0 <= pos <= 140 else 0.0
         sc = (cnt * 4.5 + early_bonus) * in_hook
-        # Avoid double-counting "Toxic" + "Toxic People"
         if lbl in topic_weights:
             topic_weights[lbl] += cnt * 2.0
         else:
@@ -2106,37 +2125,38 @@ def derive_hook_title(
     t1 = ranked_topics[0] if ranked_topics else ""
     t2 = next((lbl for lbl in ranked_topics[1:] if lbl != t1 and lbl.split()[-1] != t1.split()[-1]), "")
 
-    # 3. Framing signals across Calebvbi (12 Archetypes) + InfraNodus (CTR Tension) + CrazyNomad (Power Words)
     has_question = "?" in hook_text or any(
-        _word_boundary_match(low_full, qw) for qw in ("why", "how", "should", "can", "yen", "epdi", "enna")
+        _word_boundary_match(low_full, qw) for qw in ("why", "how", "should", "can", "yen", "epdi", "enna", "theriyuma")
     )
     has_warning = any(
         _word_boundary_match(low_full, ww)
-        for ww in ("toxic", "gaslight", "trap", "stop", "never", "mistake", "wrong", "fail", "failure", "loss", "hurt", "stress", "fear", "debt", "ruin", "thappu", "bayam")
+        for ww in ("toxic", "gaslight", "trap", "stop", "never", "mistake", "wrong", "fail", "failure", "loss", "hurt", "stress", "fear", "debt", "ruin", "thappu", "bayam", "pidikkaadha")
     )
     has_truth = any(
         _word_boundary_match(low_full, tw)
-        for tw in ("truth", "secret", "real", "actually", "nobody", "reason", "lesson", "learn", "experience")
+        for tw in ("truth", "secret", "real", "actually", "nobody", "reason", "lesson", "learn", "experience", "unmai", "yosichu")
     )
 
     candidates: List[Tuple[float, str]] = []
 
     def _add_cand(title_raw: str, base_score: float) -> None:
-        t_clean = re.sub(r"\s+", " ", str(title_raw)).strip(" .,;:-")
+        t_conv = tamil_to_tanglish(str(title_raw))
+        t_clean = re.sub(r"[^\x20-\x7E]+", "", re.sub(r"\s+", " ", t_conv)).strip(" .,;:-")
         if not t_clean:
             return
         t_low = t_clean.lower()
         if any(slop in t_low for slop in banned_slop):
             return
         words = t_clean.split()
-        if len(words) < 2 or len(words) > 7 or len(t_clean) > 35:
+        # Rule 1B.3: Maximum 6-8 words, punchy hook fit
+        if len(words) < 2 or len(words) > 8 or len(t_clean) > 48:
             return
         sc = base_score
-        if 15 <= len(t_clean) <= 32:
+        if 16 <= len(t_clean) <= 40:
             sc += 12.0
-        elif len(t_clean) <= 34:
+        elif len(t_clean) <= 46:
             sc += 6.0
-        if 3 <= len(words) <= 6:
+        if 3 <= len(words) <= 7:
             sc += 8.0
         if any(p in t_clean for p in ("?", "!", "vs", ":")):
             sc += 5.0
@@ -2144,59 +2164,90 @@ def derive_hook_title(
             sc -= 120.0
         candidates.append((sc, t_clean))
 
-    # Pool A: Direct spoken English punchline / question (HookCut & SRT Quote Extraction)
-    sentences = [
-        re.sub(r"\s+", " ", s).strip()
-        for s in re.split(r"(?<=[.?!])\s+", re.sub(r"\s+", " ", full_transcript or hook_text).strip())
-        if len(s.split()) >= 3
-    ]
-    for s in sentences:
-        cand = s
-        for fs in filler_starts:
-            if cand.lower().startswith(fs):
-                cand = cand[len(fs):].strip()
-        toks = re.findall(r"[a-z]{2,}", cand.lower())
-        if not toks or any(re.search(r"-(la|na|da|pa|ku|ah|nga|nu|thaan)\b", cand.lower()) for _ in [0]):
-            continue
-        kw_hits = sum(1 for tok in toks if tok in TRIGGER_KEYWORDS or tok in single_entities)
-        en_ratio = sum(1 for tok in toks if tok in stop_w or tok in TRIGGER_KEYWORDS or tok in single_entities) / float(len(toks))
-        if en_ratio >= 0.80 and kw_hits >= 1 and 3 <= len(cand.split()) <= 6 and len(cand) <= 34:
-            q_bonus = 14.0 if ("?" in cand or "!" in cand) else 6.0
-            _add_cand(cand.title() if not cand.isupper() else cand, 22.0 + kw_hits * 5.0 + q_bonus)
+    # Pool A: Direct spoken punchline / question in transcript (English or conversational Tanglish)
+    if prefer_tanglish:
+        tg_src = tamil_to_tanglish(raw_tanglish_hook or full_transcript or hook_text)
+        tg_clauses = [
+            re.sub(r"\s+", " ", s).strip()
+            for s in re.split(r"[.?!]+", tg_src)
+            if 3 <= len(s.split()) <= 7
+        ]
+        for s in tg_clauses[:4]:
+            cand = s
+            for fs in filler_starts:
+                if cand.lower().startswith(fs):
+                    cand = cand[len(fs):].strip()
+            if 3 <= len(cand.split()) <= 7 and len(cand) <= 42 and any(k in cand.lower() for k in (*single_entities.keys(), "unmai", "thappu", "yosichu", "paarunga", "theriyuma", "irukku", "college", "training")):
+                _add_cand(cand.title(), 29.0 + (8.0 if "?" in tg_src else 0.0))
+    else:
+        sentences = [
+            re.sub(r"\s+", " ", s).strip()
+            for s in re.split(r"(?<=[.?!])\s+", re.sub(r"\s+", " ", full_transcript or hook_text).strip())
+            if len(s.split()) >= 3
+        ]
+        for s in sentences:
+            cand = s
+            for fs in filler_starts:
+                if cand.lower().startswith(fs):
+                    cand = cand[len(fs):].strip()
+            toks = re.findall(r"[a-z]{2,}", cand.lower())
+            if not toks or any(re.search(r"-(la|na|da|pa|ku|ah|nga|nu|thaan)\b", cand.lower()) for _ in [0]):
+                continue
+            kw_hits = sum(1 for tok in toks if tok in TRIGGER_KEYWORDS or tok in single_entities)
+            en_ratio = sum(1 for tok in toks if tok in stop_w or tok in TRIGGER_KEYWORDS or tok in single_entities) / float(len(toks))
+            if en_ratio >= 0.78 and kw_hits >= 1 and 3 <= len(cand.split()) <= 7 and len(cand) <= 44:
+                q_bonus = 14.0 if ("?" in cand or "!" in cand) else 6.0
+                _add_cand(cand.title() if not cand.isupper() else cand, 24.0 + kw_hits * 5.0 + q_bonus)
 
-    # Pool B: Archetype + CTR Tension Hook Templates strictly grounded in T1 / T2 / NUM
+    # Pool B: Content-grounded Hook Templates strictly in matching language (English vs Tanglish)
     if t1:
-        t1_plural = t1.endswith("s") or t1 in ("Toxic People", "Jealous People", "Fake Friends")
-        trap_v = "Trap" if t1_plural else "Traps"
-        drain_v = "Drain" if t1_plural else "Drains"
-        hurt_v = "Hurt" if t1_plural else "Hurts"
         t1_clean = t1.replace("Your ", "")
-        if has_warning:
-            _add_cand(f"Why {t1} {trap_v} You", 36.0 if t1_plural else 32.0)
-            _add_cand(f"How {t1} {drain_v} You", 35.0 if t1 in ("Toxic People", "Toxic Minds", "Fake Friends", "Stress", "Debt", "Anger") else 28.0)
-            _add_cand(f"Stop Trusting {t1}!", 34.0 if t1 in ("Toxic People", "Toxic Minds", "Fake Friends", "Safe Jobs") else 26.0)
-            _add_cand(f"Avoid This {t1} Trap!", 32.0 if not t1.startswith("Your ") else 24.0)
-            _add_cand(f"Why {t1} {hurt_v} Growth", 32.0)
-            _add_cand(f"Hidden Cost Of {t1}", 31.0 if not t1.startswith("Your ") else 24.0)
-        if num_tag and len(t1.split()) <= 2:
-            _add_cand(f"{num_tag} {t1_clean} Secret!", 36.0)
-            _add_cand(f"How {num_tag} Changes {t1_clean}", 34.0)
-            _add_cand(f"{num_tag} Mistake In {t1_clean}?", 33.0)
-        if t2:
-            t2_clean = t2.replace("Your ", "")
-            if any(k in (t1.lower(), t2.lower()) for k in ("mother's love", "marriage", "safe jobs", "startups", "business", "inner peace")):
-                _add_cand(f"{t1_clean} vs {t2_clean}?", 37.0)
-                _add_cand(f"{t1_clean} vs {t2_clean}: Real Truth", 36.0)
-            _add_cand(f"Stop Choosing {t1_clean} Over {t2_clean}", 34.0)
-            _add_cand(f"{t1_clean} Or {t2_clean}? Hard Truth", 35.0)
-        if has_truth or not has_warning:
-            _add_cand(f"What Nobody Tells About {t1_clean}", 33.0)
-            _add_cand(f"The Truth About {t1_clean}", 34.0)
-            _add_cand(f"Hidden Truth Of {t1_clean}", 32.0)
-            _add_cand(f"Why Most {t1_clean} Plans Fail" if t1_clean in ("Startup Ideas", "Startups", "Business", "Ideas") else f"Real Truth About {t1_clean}", 35.0)
-        if has_question:
-            _add_cand(f"Is {t1_clean} Worth The Risk?", 32.0 if t1_clean in ("Business", "Startups", "Safe Jobs", "Online Income") else 26.0)
-            _add_cand(f"Why Your {t1_clean} Feels Stuck", 31.0 if t1_clean in ("Career", "Business", "Growth", "Life", "Work") else 25.0)
+        if prefer_tanglish:
+            if has_warning:
+                _add_cand(f"{t1_clean}: Indha Thappu Pannaadhinga!", 37.0)
+                _add_cand(f"Yen {t1_clean} Romba Dangerous?", 35.0)
+                _add_cand(f"{t1_clean} Trap-la Maattaadhinga!", 34.0)
+            if num_tag and len(t1.split()) <= 3:
+                _add_cand(f"{num_tag} {t1_clean} Unmai Theriyuma?", 38.0)
+                _add_cand(f"{num_tag} {t1_clean} Secret Idhu Dhaan!", 36.0)
+            if t2:
+                t2_clean = t2.replace("Your ", "")
+                _add_cand(f"{t1_clean} vs {t2_clean}: Unmai Enna?", 37.0)
+                _add_cand(f"{t1_clean}-ah {t2_clean}-ah? Yosichu Paaru", 35.0)
+            if has_question:
+                _add_cand(f"{t1_clean} Pathi Unmai Theriyuma?", 36.0)
+            _add_cand(f"{t1_clean}: Yaarum Sollaadha Unmai!", 35.0)
+            _add_cand(f"{t1_clean} Nalla Yosichu Paarunga!", 33.0)
+        else:
+            t1_plural = t1.endswith("s") or t1 in ("Toxic People", "Jealous People", "Fake Friends")
+            trap_v = "Trap" if t1_plural else "Traps"
+            drain_v = "Drain" if t1_plural else "Drains"
+            hurt_v = "Hurt" if t1_plural else "Hurts"
+            if has_warning:
+                _add_cand(f"Why {t1} {trap_v} You", 36.0 if t1_plural else 32.0)
+                _add_cand(f"How {t1} {drain_v} You", 35.0 if t1 in ("Toxic People", "Toxic Minds", "Fake Friends", "Stress", "Debt", "Anger") else 28.0)
+                _add_cand(f"Stop Trusting {t1}!", 34.0 if t1 in ("Toxic People", "Toxic Minds", "Fake Friends", "Safe Jobs") else 26.0)
+                _add_cand(f"Avoid This {t1} Trap!", 32.0 if not t1.startswith("Your ") else 24.0)
+                _add_cand(f"Why {t1} {hurt_v} Growth", 32.0)
+                _add_cand(f"Hidden Cost Of {t1}", 31.0 if not t1.startswith("Your ") else 24.0)
+            if num_tag and len(t1.split()) <= 2:
+                _add_cand(f"{num_tag} {t1_clean} Secret!", 36.0)
+                _add_cand(f"How {num_tag} Changes {t1_clean}", 34.0)
+                _add_cand(f"{num_tag} Mistake In {t1_clean}?", 33.0)
+            if t2:
+                t2_clean = t2.replace("Your ", "")
+                if any(k in (t1.lower(), t2.lower()) for k in ("mother's love", "marriage", "safe jobs", "startups", "business", "inner peace")):
+                    _add_cand(f"{t1_clean} vs {t2_clean}?", 37.0)
+                    _add_cand(f"{t1_clean} vs {t2_clean}: Real Truth", 36.0)
+                _add_cand(f"Stop Choosing {t1_clean} Over {t2_clean}", 34.0)
+                _add_cand(f"{t1_clean} Or {t2_clean}? Hard Truth", 35.0)
+            if has_truth or not has_warning:
+                _add_cand(f"What Nobody Tells About {t1_clean}", 33.0)
+                _add_cand(f"The Truth About {t1_clean}", 34.0)
+                _add_cand(f"Hidden Truth Of {t1_clean}", 32.0)
+            if has_question:
+                _add_cand(f"Is {t1_clean} Worth The Risk?", 32.0 if t1_clean in ("Business", "Startups", "Safe Jobs", "Online Income") else 26.0)
+                _add_cand(f"Why Your {t1_clean} Feels Stuck", 31.0 if t1_clean in ("Career", "Business", "Growth", "Life", "Work") else 25.0)
 
     if candidates:
         candidates.sort(key=lambda kv: (-kv[0], len(kv[1]), kv[1]))
@@ -2205,13 +2256,24 @@ def derive_hook_title(
             used_titles.add(winner)
         return winner
 
-    # Pool C: Safe crisp fallback avoiding banned generic labels
-    safe_fallbacks = [
-        fallback.strip() or "What Nobody Tells You",
-        "The Real Reason Behind This",
-        "Why Most People Miss This",
-        "Hard Truth Nobody Mentions",
+    # Pool C: Topic-derived keyword summary fallback before generic templates (max 6-8 words)
+    kw_tokens = [
+        tok for tok in re.findall(r"[A-Za-z]+", tamil_to_tanglish(hook_text or full_transcript))
+        if len(tok) >= 4 and tok.lower() not in stop_w
     ]
+    if kw_tokens:
+        core = " ".join(dict.fromkeys(w.title() for w in kw_tokens[:4]))
+        fb_kw = f"{core}: Unmai Theriyuma?" if prefer_tanglish else f"The Truth About {core}"
+        if len(fb_kw.split()) <= 8 and fb_kw.lower() not in used_low:
+            if used_titles is not None:
+                used_titles.add(fb_kw)
+            return fb_kw
+
+    safe_fallbacks = (
+        [fallback.strip() or "Indha Unmai Yosichu Paarunga!", "Idhu Dhaan Real Reason!", "Yaarum Sollaadha Unmai Idhu"]
+        if prefer_tanglish
+        else [fallback.strip() or "What Nobody Tells You", "The Real Reason Behind This", "Why Most People Miss This"]
+    )
     for fb in safe_fallbacks:
         if not any(b in fb.lower() for b in banned_slop) and fb.lower() not in used_low:
             if used_titles is not None:
@@ -2639,16 +2701,19 @@ def _find_safe_text_zones(
         hook_sm = np.convolve(hook_occ, kernel, mode="same")
         all_sm = np.convolve(all_occ, kernel, mode="same")
 
-        # ALWAYS stay strictly in the down side (lower third >= 1140) so text NEVER covers speaker faces
+        # Global Rule 1B.6: Prefer upper-middle safe pockets (headroom >=230 or upper chest >=760), NEVER over eyes/mouth (390..720)
         hook_cands = [
-            (1140, 0.00), (1180, 0.01), (1220, 0.02), (1280, 0.04),
+            (240, 0.00), (285, 0.01), (775, 0.03), (855, 0.04),
         ]
-        best_hook_y = 1140
+        best_hook_y = 240
         best_hook_cost = 999.0
         for cy_px, pref_pen in hook_cands:
-            r0 = max(108, int((cy_px - 20) / 10.0))
-            r1 = min(ph, int((cy_px + 380) / 10.0))
+            r0 = max(21, int((cy_px - 10) / 10.0))
+            r1 = min(ph - 30, int((cy_px + 200) / 10.0))
             occ_val = float(hook_sm[r0:r1].mean()) + float(hook_sm[r0:r1].max()) * 0.35 + pref_pen
+            if cy_px <= 300 and float(hook_sm[r0:r1].mean()) < 0.22 and float(hook_sm[r0:r1].max()) < 0.42:
+                best_hook_y = cy_px
+                break
             if occ_val < best_hook_cost:
                 best_hook_cost = occ_val
                 best_hook_y = cy_px
@@ -2784,6 +2849,7 @@ def build_ass_subtitles(
     accent_hex: str = "",
     allow_tamil_script: bool = False,
     subtitle_font_override: str = "",
+    avoid_title_window: Optional[Tuple[float, float, int, int]] = None,
 ) -> bool:
     if not timeline_words:
         return False
@@ -3008,10 +3074,28 @@ def build_ass_subtitles(
         body = _format_two_lines(w_texts, active_idx)
         timed_rows.append((st_cs, et_cs, body))
 
-    events: List[str] = [
-        f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,{{\\an5\\pos({safe_x},{fixed_y})\\fad(15,15)}}{body}"
-        for st_cs, et_cs, body in timed_rows
-    ]
+    events: List[str] = []
+    for st_cs, et_cs, body in timed_rows:
+        use_y = fixed_y
+        if avoid_title_window is not None:
+            t0_w, t1_w, ty0, ty1 = avoid_title_window
+            ev_s = st_cs / 100.0
+            ev_e = et_cs / 100.0
+            if ev_s < t1_w and ev_e > t0_w:
+                # Prevent any vertical overlap between 0:00-0:03 hook title and subtitles
+                sub_top = use_y - 85
+                sub_bot = use_y + 85
+                if not (sub_bot < ty0 - 18 or sub_top > ty1 + 18):
+                    shifted_y = max(use_y, min(1545, ty1 + 100))
+                    if shifted_y - 85 > ty1 + 10:
+                        use_y = shifted_y
+                    elif ev_e > t1_w + 0.10:
+                        st_cs = max(st_cs, int(round(t1_w * 100)) + 2)
+                    else:
+                        use_y = min(1555, max(use_y, ty1 + 95))
+        events.append(
+            f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,{{\\an5\\pos({safe_x},{use_y})\\fad(15,15)}}{body}"
+        )
     if not events:
         return False
     ass_path.write_text(header + "\n" + "\n".join(events) + "\n", encoding="utf-8")
@@ -3080,23 +3164,53 @@ def build_style_overlay_pngs(
     title_scale: float = 1.0,
     title_y_offset: int = 0,
     accent_hex: str = "",
-) -> Tuple[List[Tuple[Path, float, float]], Optional[float]]:
+    title_text_hex: str = "",
+    title_bg_hex: str = "",
+    allow_tamil_script: bool = False,
+) -> Tuple[List[Tuple[Path, float, float, bool]], Optional[float], Dict[str, Any]]:
     """
-    Creates authentic high-resolution RGBA PNG overlays using reel-engine PIL/fonts/emojis/stickers.
-    Returns ([(png_path, t_start, t_end), ...], optional_sticker_pop_time).
+    Creates RGBA PNG overlays including the mandatory 0:00-0:03 Hook Title (Rule 1B) in upper-middle
+    safe zone without covering faces or subtitles, plus reference structural mattes/vignettes.
+    Returns ([(png_path, t_start, t_end, is_hook_title), ...], optional_sticker_pop_time, hook_meta).
     """
-    overlays: List[Tuple[Path, float, float]] = []
+    overlays: List[Tuple[Path, float, float, bool]] = []
     sticker_pop_t: Optional[float] = None
+    hook_t1 = round(min(max(0.5, total_timeline_dur), 3.000), 3)
+    anim_d = round(min(0.25, hook_t1 * 0.2), 3)
+
+    clean_inp_title = re.sub(r"\s+", " ", banner_title or "").strip()
+    if not allow_tamil_script and re.search(r"[\u0B80-\u0BFF]", clean_inp_title):
+        clean_inp_title = tamil_to_tanglish(clean_inp_title)
+        clean_inp_title = re.sub(r"[^\x20-\x7E]+", "", clean_inp_title).strip()
+    if not clean_inp_title:
+        clean_inp_title = "The Real Reason Behind This"
+    # Keep default auto-generated titles within 8 words; wrap multi-line cleanly inside safe box
+    t_words = clean_inp_title.split()
+    if len(t_words) > 8:
+        clean_inp_title = " ".join(t_words[:8])
+
+    default_hook_meta: Dict[str, Any] = {
+        "text": clean_inp_title,
+        "t0": 0.0,
+        "t1": hook_t1,
+        "x0": 60,
+        "y0": 240,
+        "x1": 900,
+        "y1": 420,
+        "animIn": anim_d,
+        "animOut": anim_d,
+        "styleId": style_id,
+    }
     try:
         from PIL import Image, ImageDraw, ImageFont  # type: ignore
     except Exception:
-        return overlays, None
+        return overlays, None, default_hook_meta
 
     fonts_dir = reel_dir / "assets" / "fonts"
     emojis_dir = reel_dir / "assets" / "emojis"
-    stickers_dir = reel_dir / "assets" / "stickers"
-    has_indic = bool(re.search(r"[\u0900-\u0DFF]", banner_title))
+    has_indic = bool(re.search(r"[\u0900-\u0DFF]", clean_inp_title))
 
+    poppins_bold = fonts_dir / "Poppins-Bold.ttf"
     font_sans_path = fonts_dir / ("NotoSansTamil-Bold.ttf" if has_indic else "Anton-Regular.ttf")
     if not font_sans_path.exists():
         font_sans_path = fonts_dir / "Anton-Regular.ttf"
@@ -3104,6 +3218,7 @@ def build_style_overlay_pngs(
     if has_indic or not font_serif_it_path.exists():
         font_serif_it_path = font_sans_path
     bold_candidates = [
+        poppins_bold,
         Path(r"C:\Windows\Fonts\arialbd.ttf"),
         Path(r"C:\Windows\Fonts\impact.ttf"),
         Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
@@ -3111,18 +3226,113 @@ def build_style_overlay_pngs(
     ]
     font_bold_path = font_sans_path if has_indic else next((p for p in bold_candidates if p.exists()), font_sans_path)
 
+    accent_rgb = _parse_hex_rgb(accent_hex, (255, 242, 0))
+    txt_rgb = _parse_hex_rgb(title_text_hex, (255, 255, 255))
+    bg_rgb = _parse_hex_rgb(title_bg_hex, (10, 10, 10))
+    t_sc = max(0.65, min(1.5, float(title_scale or 1.0)))
+
     def load_font(p: Path, sz: int) -> Any:
         try:
             return ImageFont.truetype(str(p), sz)
         except Exception:
             return ImageFont.load_default()
 
-    # Pick thematic glossy Apple emoji PNG from bundled assets/emojis/
-    emoji_file = _pick_emoji_path(emojis_dir, banner_title, full_text) or (emojis_dir / "fire.png")
-    title_low = banner_title.lower()
+    emoji_file = _pick_emoji_path(emojis_dir, clean_inp_title, full_text) or (emojis_dir / "fire.png")
+    safe_top_base = max(230, min(880, int(safe_text_top_y))) if safe_text_top_y else 250
+    safe_top_base = max(220, min(920, safe_top_base + int(title_y_offset or 0)))
+
+    def _split_clean_two_lines(text_s: str, max_line_w: int, draw: Any, font_p: Path, hi_sz: int, lo_sz: int) -> Tuple[Any, List[str], int]:
+        words_l = text_s.split()
+        best_font = load_font(font_p, lo_sz)
+        best_lines = [text_s]
+        for sz in range(hi_sz, lo_sz - 1, -2):
+            f_try = load_font(font_p, sz)
+            bb1 = draw.textbbox((0, 0), text_s, font=f_try)
+            if (bb1[2] - bb1[0]) <= max_line_w:
+                return f_try, [text_s], sz
+            if len(words_l) >= 3:
+                mid = (len(words_l) + 1) // 2
+                l1, l2 = " ".join(words_l[:mid]), " ".join(words_l[mid:])
+                w1 = draw.textbbox((0, 0), l1, font=f_try)[2] - draw.textbbox((0, 0), l1, font=f_try)[0]
+                w2 = draw.textbbox((0, 0), l2, font=f_try)[2] - draw.textbbox((0, 0), l2, font=f_try)[0]
+                if max(w1, w2) <= max_line_w:
+                    return f_try, [l1, l2], sz
+        if len(words_l) >= 3:
+            mid = (len(words_l) + 1) // 2
+            best_lines = [" ".join(words_l[:mid]), " ".join(words_l[mid:])]
+        return best_font, best_lines, lo_sz
+
+    def _build_pill_hook_card(
+        out_name: str,
+        box_fill: Tuple[int, int, int, int],
+        primary_col: Tuple[int, int, int, int],
+        hi_col: Tuple[int, int, int, int],
+        border_col: Optional[Tuple[int, int, int, int]],
+        anchor_y: int,
+        font_p: Path,
+        uppercase: bool = False,
+    ) -> Dict[str, Any]:
+        t_png = tmp_dir / out_name
+        im = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(im)
+        disp = clean_inp_title.upper() if uppercase else clean_inp_title
+        f_obj, lines_c, _ = _split_clean_two_lines(
+            disp, 800, draw, font_p, int(round(56 * t_sc)), int(round(32 * t_sc))
+        )
+        # Pick highlight word per line (longest trigger/non-trivial token)
+        line_metrics = []
+        max_lw = 0
+        tot_lh = 0
+        for ln in lines_c:
+            bb = draw.textbbox((0, 0), ln, font=f_obj)
+            lw = bb[2] - bb[0]
+            lh = max(34, bb[3] - bb[1])
+            line_metrics.append((ln, lw, lh, bb[1]))
+            max_lw = max(max_lw, lw)
+            tot_lh += lh
+        line_gap = 12 if len(lines_c) > 1 else 0
+        box_w = min(870, max(360, max_lw + 64))
+        box_h = tot_lh + line_gap * max(0, len(lines_c) - 1) + 40
+        # Keep strictly inside horizontal 9:16 safe zone (x <= 910 avoids Reels right-edge icons)
+        bx0 = max(55, min(910 - box_w, (980 - box_w) // 2))
+        bx1 = bx0 + box_w
+        by0 = max(210, min(960, anchor_y))
+        by1 = by0 + box_h
+        draw.rounded_rectangle([(bx0, by0), (bx1, by1)], radius=20, fill=box_fill, outline=border_col, width=3 if border_col else 0)
+
+        cy = by0 + 20
+        box_lum = 0.299 * box_fill[0] + 0.587 * box_fill[1] + 0.114 * box_fill[2]
+        outline_col = (255, 255, 255, 220) if box_lum > 180 else (0, 0, 0, 240)
+        for li, (ln, lw, lh, top_b) in enumerate(line_metrics):
+            toks = ln.split()
+            hi_wi = max(range(len(toks)), key=lambda i: (3 if re.sub(r"[^a-z]", "", toks[i].lower()) in TRIGGER_KEYWORDS else 0) + len(toks[i])) if toks else 0
+            x_cur = bx0 + (box_w - lw) // 2
+            y_draw = cy - top_b
+            for wi, tk in enumerate(toks):
+                piece = tk + (" " if wi < len(toks) - 1 else "")
+                fill_c = hi_col if (len(lines_c) == 1 and wi == hi_wi) or (len(lines_c) > 1 and li == len(lines_c) - 1) else primary_col
+                draw.text((x_cur + 2, y_draw + 3), piece, font=f_obj, fill=outline_col)
+                draw.text((x_cur, y_draw), piece, font=f_obj, fill=fill_c, stroke_width=2, stroke_fill=outline_col)
+                pbb = draw.textbbox((0, 0), piece, font=f_obj)
+                x_cur += (pbb[2] - pbb[0])
+            cy += lh + line_gap
+
+        im.save(t_png)
+        overlays.append((t_png, 0.0, hook_t1, True))
+        return {
+            "text": clean_inp_title,
+            "t0": 0.0,
+            "t1": hook_t1,
+            "x0": bx0,
+            "y0": by0,
+            "x1": bx1,
+            "y1": by1,
+            "animIn": anim_d,
+            "animOut": anim_d,
+            "styleId": style_id,
+        }
 
     if style_id == "ref-3-kinetic":
-        # Soft 90px black bottom gradient fade across Y=1174..1264 (matching render_ref3_kinetic.py)
         grad_p = tmp_dir / f"ov_ref3_grad_{reel_index}.png"
         gim = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
         gdraw = ImageDraw.Draw(gim)
@@ -3130,18 +3340,27 @@ def build_style_overlay_pngs(
             alpha = int(255 * ((y - 1174) / 90.0))
             gdraw.line([(0, y), (1080, y)], fill=(0, 0, 0, alpha))
         gim.save(grad_p)
-        overlays.append((grad_p, 0.0, total_timeline_dur))
-        return overlays, None
+        overlays.append((grad_p, 0.0, total_timeline_dur, False))
+        # Upper black letterbox bar hook title (0:00-0:03 only)
+        h_meta = _build_pill_hook_card(
+            f"ov_ref3_hook_{reel_index}.png",
+            box_fill=(12, 12, 12, 235),
+            primary_col=(255, 255, 255, 255),
+            hi_col=(*accent_rgb, 255),
+            border_col=(*accent_rgb, 185),
+            anchor_y=360,
+            font_p=font_bold_path,
+            uppercase=False,
+        )
+        return overlays, None, h_meta
 
     if style_id in ("ref-11-banner", "ref-header-banner"):
-        # Authentic persistent #FF8400 / #EA8207 banner at Y=408..558 with 3px borders + Twemoji
-        bg_rgba = (255, 132, 0, 255) if style_id == "ref-11-banner" else (234, 130, 7, 255)
+        bg_rgba = (*bg_rgb, 250) if (title_bg_hex and title_bg_hex.upper() != "#0A0A0A") else ((255, 132, 0, 252) if style_id == "ref-11-banner" else (234, 130, 7, 252))
         ban_p = tmp_dir / f"ov_banner_{reel_index}.png"
         bim = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
         bdraw = ImageDraw.Draw(bim)
-        bdraw.rectangle([(0, 408), (1080, 558)], fill=bg_rgba)
-        bdraw.rectangle([(0, 408), (1080, 411)], fill=(0, 0, 0, 255))
-        bdraw.rectangle([(0, 555), (1080, 558)], fill=(0, 0, 0, 255))
+        by0, by1 = 385, 535
+        bdraw.rectangle([(40, by0), (960, by1)], fill=bg_rgba, outline=(0, 0, 0, 255), width=3)
 
         emoji_img = None
         if emoji_file.exists():
@@ -3150,100 +3369,88 @@ def build_style_overlay_pngs(
             except Exception:
                 emoji_img = None
 
-        txt = banner_title.strip() or "Featured Reel Edit"
-        chosen_font = load_font(font_bold_path, 64)
-        tw, th = 0, 56
-        for sz in range(74, 38, -2):
-            f_try = load_font(font_bold_path, sz)
-            bb = bdraw.textbbox((0, 0), txt, font=f_try)
-            tw, th = bb[2] - bb[0], bb[3] - bb[1]
-            e_extra = 68 if emoji_img else 0
-            if tw + e_extra <= 980:
-                chosen_font = f_try
-                break
-
-        e_extra = 68 if emoji_img else 0
-        sx = max(32, (1080 - (tw + e_extra)) // 2)
-        ty = 408 + (150 - th) // 2 - 4
-        bdraw.text((sx, ty), txt, font=chosen_font, fill=(0, 0, 0, 255), stroke_width=2, stroke_fill=(0, 0, 0, 255))
+        f_obj, lines_b, _ = _split_clean_two_lines(clean_inp_title, 780, bdraw, font_bold_path, 62, 34)
+        line_hs = [max(36, bdraw.textbbox((0, 0), ln, font=f_obj)[3] - bdraw.textbbox((0, 0), ln, font=f_obj)[1]) for ln in lines_b]
+        tot_h = sum(line_hs) + max(0, len(lines_b) - 1) * 8
+        cy = by0 + (by1 - by0 - tot_h) // 2
+        b_lum = 0.299 * bg_rgba[0] + 0.587 * bg_rgba[1] + 0.114 * bg_rgba[2]
+        t_fill = (10, 10, 10, 255) if b_lum > 110 else (*txt_rgb, 255)
+        max_w_b = 0
+        for ln, lh in zip(lines_b, line_hs):
+            bb = bdraw.textbbox((0, 0), ln, font=f_obj)
+            tw = bb[2] - bb[0]
+            max_w_b = max(max_w_b, tw)
+            sx = 40 + (920 - tw) // 2
+            bdraw.text((sx, cy - bb[1]), ln, font=f_obj, fill=t_fill)
+            cy += lh + 8
         if emoji_img is not None:
-            bim.alpha_composite(emoji_img, (min(1080 - 68, sx + tw + 14), 408 + (150 - 52) // 2))
+            bim.alpha_composite(emoji_img, (min(895, 40 + (920 + max_w_b) // 2 + 12), by0 + (by1 - by0 - 52) // 2))
         bim.save(ban_p)
-        overlays.append((ban_p, 0.0, total_timeline_dur))
-        return overlays, None
+        overlays.append((ban_p, 0.0, hook_t1, True))
+        return overlays, None, {
+            "text": clean_inp_title, "t0": 0.0, "t1": hook_t1,
+            "x0": 40, "y0": by0, "x1": 960, "y1": by1,
+            "animIn": anim_d, "animOut": anim_d, "styleId": style_id,
+        }
 
     if style_id == "ref-rounded-career":
+        # Static black cutout mask stays for the reel; hook title appears 0:00-0:03 only
         rc_p = tmp_dir / f"ov_rounded_{reel_index}.png"
         rim = Image.new("RGBA", (1080, 1920), (0, 0, 0, 255))
-        # Punch transparent rounded-rectangle cutout for the centered video window
         mask = Image.new("L", (1080, 1920), 255)
         mdraw = ImageDraw.Draw(mask)
         mdraw.rounded_rectangle([(45, 520), (1035, 1480)], radius=90, fill=0)
         rim.putalpha(mask)
-        rdraw = ImageDraw.Draw(rim)
-        raw_title = (banner_title.strip() or "4 WEEKS LATER THANK YOURSELF").upper()
-        words_t = raw_title.split()
-        mid_t = max(1, len(words_t) // 2)
-        line1 = " ".join(words_t[:mid_t])
-        line2 = " ".join(words_t[mid_t:]) or "THANK YOURSELF"
-        anton_p = reel_dir / "assets" / "fonts" / "Anton-Regular.ttf"
-        hdr_font_p = anton_p if anton_p.exists() else font_bold_path
-        f_hdr = load_font(hdr_font_p, 78)
-        for sz in range(84, 46, -2):
-            f_try = load_font(hdr_font_p, sz)
-            w1 = rdraw.textbbox((0, 0), line1, font=f_try)[2]
-            w2 = rdraw.textbbox((0, 0), line2, font=f_try)[2]
-            if max(w1, w2) <= 940:
-                f_hdr = f_try
-                break
-        rdraw.text((540, 355), line1, font=f_hdr, fill=(255, 255, 255, 255), stroke_width=6, stroke_fill=(0, 0, 0, 255), anchor="mm")
-        rdraw.text((540, 435), line2, font=f_hdr, fill=(234, 130, 7, 255), stroke_width=6, stroke_fill=(0, 0, 0, 255), anchor="mm")
         rim.save(rc_p)
-        overlays.append((rc_p, 0.0, total_timeline_dur))
-        return overlays, None
+        overlays.append((rc_p, 0.0, total_timeline_dur, False))
+
+        rc_title_p = tmp_dir / f"ov_rounded_title_{reel_index}.png"
+        tim = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
+        rdraw = ImageDraw.Draw(tim)
+        anton_p = fonts_dir / "Anton-Regular.ttf"
+        hdr_font_p = anton_p if anton_p.exists() else font_bold_path
+        f_hdr, lines_r, _ = _split_clean_two_lines(clean_inp_title.upper(), 820, rdraw, hdr_font_p, 74, 40)
+        acc_c = (*accent_rgb, 255) if accent_hex else (234, 130, 7, 255)
+        if len(lines_r) == 1:
+            rdraw.text((500, 395), lines_r[0], font=f_hdr, fill=acc_c, stroke_width=6, stroke_fill=(0, 0, 0, 255), anchor="mm")
+        else:
+            rdraw.text((500, 345), lines_r[0], font=f_hdr, fill=(255, 255, 255, 255), stroke_width=6, stroke_fill=(0, 0, 0, 255), anchor="mm")
+            rdraw.text((500, 430), lines_r[1], font=f_hdr, fill=acc_c, stroke_width=6, stroke_fill=(0, 0, 0, 255), anchor="mm")
+        tim.save(rc_title_p)
+        overlays.append((rc_title_p, 0.0, hook_t1, True))
+        return overlays, None, {
+            "text": clean_inp_title, "t0": 0.0, "t1": hook_t1,
+            "x0": 60, "y0": 290, "x1": 940, "y1": 480,
+            "animIn": anim_d, "animOut": anim_d, "styleId": style_id,
+        }
 
     if style_id == "ref-4-split":
-        # Center-seam #0A0A0A@0.88 callout strip with white 3px borders & golden highlight
-        split_p = tmp_dir / f"ov_split_{reel_index}.png"
-        sim = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
-        sdraw = ImageDraw.Draw(sim)
-        sdraw.rectangle([(0, 845), (1080, 1075)], fill=(10, 10, 10, 224))
-        sdraw.rectangle([(0, 845), (1080, 848)], fill=(255, 255, 255, 255))
-        sdraw.rectangle([(0, 1072), (1080, 1075)], fill=(255, 255, 255, 255))
-        txt = banner_title.strip()
-        if txt:
-            chosen_font = load_font(font_bold_path, 46)
-            for sz in range(52, 28, -2):
-                f_try = load_font(font_bold_path, sz)
-                bb = sdraw.textbbox((0, 0), txt, font=f_try)
-                if (bb[2] - bb[0]) <= 960:
-                    chosen_font = f_try
-                    break
-            bb = sdraw.textbbox((0, 0), txt, font=chosen_font)
-            tw, th = bb[2] - bb[0], bb[3] - bb[1]
-            sx = (1080 - tw) // 2
-            sy = 845 + (230 - th) // 2 - 4
-            sdraw.text((sx, sy), txt, font=chosen_font, fill=(255, 215, 0, 255))
-        sim.save(split_p)
-        overlays.append((split_p, 0.0, min(total_timeline_dur, max(4.5, hook_end_t + 1.0))))
-        return overlays, None
+        h_meta = _build_pill_hook_card(
+            f"ov_split_{reel_index}.png",
+            box_fill=(10, 10, 10, 232),
+            primary_col=(255, 255, 255, 255),
+            hi_col=(255, 215, 0, 255) if not accent_hex else (*accent_rgb, 255),
+            border_col=(255, 255, 255, 255),
+            anchor_y=860,
+            font_p=font_bold_path,
+            uppercase=False,
+        )
+        return overlays, None, h_meta
 
     if style_id == "ref-kinetic-script":
-        # 1. Persistent soft top+bottom dark vignette so glowing white script & #FFF200 serif always read crisply
         vig_png = tmp_dir / f"ov_kinetic_vig_{reel_index}.png"
         vim = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
         vdraw = ImageDraw.Draw(vim)
-        for y in range(0, 180):
-            alpha = int(75 * ((180 - y) / 180.0) ** 1.4)
+        for y in range(0, 220):
+            alpha = int(95 * ((220 - y) / 220.0) ** 1.4)
             vdraw.line([(0, y), (1080, y)], fill=(0, 0, 0, alpha))
-        for y in range(1000, 1920):
-            alpha = int(150 * ((y - 1000) / 920.0) ** 1.15)
+        for y in range(1100, 1920):
+            alpha = int(150 * ((y - 1100) / 820.0) ** 1.15)
             vdraw.line([(0, y), (1080, y)], fill=(0, 0, 0, alpha))
         vim.save(vig_png)
-        overlays.append((vig_png, 0.0, total_timeline_dur))
+        overlays.append((vig_png, 0.0, total_timeline_dur, False))
 
-        # 2. Mixed-typography stacked opening title strictly BELOW speaker face (safe_top_y..safe_top_y+360)
-        clean_title = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27BF]+", "", banner_title).strip()
+        clean_title = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27BF]+", "", clean_inp_title).strip()
         raw_words = [w for w in clean_title.split() if w]
         if raw_words:
             script_font_p = (
@@ -3266,7 +3473,6 @@ def build_style_overlay_pngs(
                 sans_font_p = font_sans_path
                 serif_font_p = font_sans_path
 
-            # Pick the focal yellow serif keyword (prioritize TRIGGER_KEYWORDS near middle/end, else longest word)
             hero_idx = 0
             best_score = -1.0
             for wi, wtok in enumerate(raw_words):
@@ -3280,7 +3486,6 @@ def build_style_overlay_pngs(
                     best_score = sc
                     hero_idx = wi
 
-            # Build balanced (text, role) lines: keep script lines short & iconic, connectors in crisp sans
             lines_spec: List[Tuple[str, str]] = []
             before_words = raw_words[:hero_idx]
             hero_word = raw_words[hero_idx]
@@ -3312,9 +3517,7 @@ def build_style_overlay_pngs(
             hdraw = ImageDraw.Draw(fg_layer)
             sdraw = ImageDraw.Draw(shad_layer)
 
-            t_sc = max(0.6, min(1.6, float(title_scale or 1.0)))
-            emoji_px = max(56, min(132, int(round(94 * t_sc))))
-            accent_rgb = _parse_hex_rgb(accent_hex, (255, 242, 0))
+            emoji_px = max(52, min(110, int(round(82 * t_sc))))
             emoji_im = None
             if emoji_file.exists():
                 try:
@@ -3324,16 +3527,16 @@ def build_style_overlay_pngs(
 
             def _fit_role_font(text_s: str, role: str, max_w: int) -> Tuple[Any, int, int]:
                 if role in ("script", "script_end"):
-                    hi, lo = max(72, int(round(148 * t_sc))), max(52, int(round(86 * t_sc)))
+                    hi, lo = max(62, int(round(112 * t_sc))), max(44, int(round(68 * t_sc)))
                     p, w_ax, sz_rng = script_font_p, 700, range(hi, lo - 1, -6)
                 elif role == "serif_yellow":
-                    hi, lo = max(80, int(round(162 * t_sc))), max(56, int(round(92 * t_sc)))
+                    hi, lo = max(68, int(round(124 * t_sc))), max(48, int(round(74 * t_sc)))
                     p, w_ax, sz_rng = serif_font_p, 700, range(hi, lo - 1, -6)
                 else:
-                    hi, lo = max(42, int(round(76 * t_sc))), max(32, int(round(48 * t_sc)))
+                    hi, lo = max(36, int(round(64 * t_sc))), max(28, int(round(40 * t_sc)))
                     p, w_ax, sz_rng = sans_font_p, None, range(hi, lo - 1, -2)
                 chosen = _load_pil_font(p, list(sz_rng)[-1], w_ax)
-                tw_r, th_r = 0, 64
+                tw_r, th_r = 0, 52
                 for sz in sz_rng:
                     cand = _load_pil_font(p, sz, w_ax)
                     bb = hdraw.textbbox((0, 0), text_s, font=cand)
@@ -3350,209 +3553,200 @@ def build_style_overlay_pngs(
                 attach_emoji = (emoji_im is not None) and (
                     lrole == "script_end" or (lrole == "serif_yellow" and not has_after_line)
                 )
-                max_avail_w = (940 - emoji_px - 24) if attach_emoji else 940
+                max_avail_w = (820 - emoji_px - 20) if attach_emoji else 820
                 f_obj, tw_l, th_l = _fit_role_font(ltext, lrole, max_avail_w)
                 bb0 = hdraw.textbbox((0, 0), ltext, font=f_obj)
                 rendered_lines.append((ltext, lrole, f_obj, tw_l, th_l, bb0[0], bb0[1]))
 
-            line_gap = 24
+            line_gap = 14
             total_block_h = sum(r[4] + line_gap for r in rendered_lines)
-            if total_block_h > 460:
-                line_gap = 14
-                total_block_h = sum(r[4] + line_gap for r in rendered_lines)
-            base_anchor = max(1100, min(1280, int(safe_text_top_y))) if safe_text_top_y else 1120
-            top_anchor = max(1060, min(1450, base_anchor + int(title_y_offset or 0)))
-            if top_anchor + total_block_h > 1595 and int(title_y_offset or 0) <= 0:
-                top_anchor = max(1060, 1595 - total_block_h)
+            top_anchor = max(220, min(920, safe_top_base))
+            if top_anchor + total_block_h > 1060 and safe_top_base > 400:
+                top_anchor = max(720, 1060 - total_block_h)
+
+            max_line_w = max([r[3] for r in rendered_lines] or [320])
+            pill_w = min(870, max_line_w + 90)
+            pill_x0 = max(55, (980 - pill_w) // 2)
+            sdraw.rounded_rectangle(
+                [(pill_x0, top_anchor - 18), (pill_x0 + pill_w, top_anchor + total_block_h + 10)],
+                radius=22,
+                fill=(*bg_rgb, 155),
+            )
 
             cur_y = top_anchor
             for ltext, lrole, f_obj, tw_l, th_l, bx0, by0 in rendered_lines:
                 attach_emoji = (emoji_im is not None) and (
                     lrole == "script_end" or (lrole == "serif_yellow" and not has_after_line)
                 )
-                em_w = (emoji_px + 18) if attach_emoji else 0
-                lx = max(32, (1080 - (tw_l + em_w)) // 2) - bx0
+                em_w = (emoji_px + 14) if attach_emoji else 0
+                lx = max(65, (980 - (tw_l + em_w)) // 2) - bx0
                 ly = cur_y - by0
-                fill_col = (*accent_rgb, 255) if lrole == "serif_yellow" else (255, 255, 255, 255)
-                sdraw.text((lx + 3, ly + 6), ltext, font=f_obj, fill=(0, 0, 0, 245), stroke_width=5, stroke_fill=(0, 0, 0, 245))
+                fill_col = (*accent_rgb, 255) if lrole == "serif_yellow" else (*txt_rgb, 255)
+                sdraw.text((lx + 3, ly + 5), ltext, font=f_obj, fill=(0, 0, 0, 245), stroke_width=5, stroke_fill=(0, 0, 0, 245))
                 hdraw.text(
-                    (lx, ly),
-                    ltext,
-                    font=f_obj,
-                    fill=fill_col,
-                    stroke_width=1 if lrole != "serif_yellow" else 2,
-                    stroke_fill=(10, 10, 10, 210),
+                    (lx, ly), ltext, font=f_obj, fill=fill_col,
+                    stroke_width=2, stroke_fill=(10, 10, 10, 230),
                 )
                 if attach_emoji and emoji_im is not None:
-                    ex = min(1080 - emoji_px - 20, lx + bx0 + tw_l + 18)
+                    ex = min(900 - emoji_px, lx + bx0 + tw_l + 14)
                     ey = cur_y + max(0, (th_l - emoji_px) // 2)
                     fg_layer.alpha_composite(emoji_im, (ex, ey))
-                    shad_layer.paste(Image.new("RGBA", emoji_im.size, (0, 0, 0, 200)), (ex + 3, ey + 6), emoji_im)
                 cur_y += th_l + line_gap
 
             try:
                 from PIL import ImageFilter  # type: ignore
 
-                shad_layer = shad_layer.filter(ImageFilter.GaussianBlur(radius=7))
+                shad_layer = shad_layer.filter(ImageFilter.GaussianBlur(radius=6))
             except Exception:
                 pass
             him = Image.alpha_composite(him, shad_layer)
             him = Image.alpha_composite(him, fg_layer)
             him.save(hook_png)
-            title_t1 = round(min(total_timeline_dur, max(2.6, min(3.4, hook_end_t + 0.35))), 3)
-            overlays.append((hook_png, 0.0, title_t1))
-            sticker_pop_t = 0.25 if total_timeline_dur >= 4.0 else None
+            overlays.append((hook_png, 0.0, hook_t1, True))
+            return overlays, None, {
+                "text": clean_inp_title, "t0": 0.0, "t1": hook_t1,
+                "x0": pill_x0, "y0": top_anchor - 18,
+                "x1": pill_x0 + pill_w, "y1": top_anchor + total_block_h + 10,
+                "animIn": anim_d, "animOut": anim_d, "styleId": style_id,
+            }
 
-        return overlays, sticker_pop_t
+        return overlays, None, default_hook_meta
 
     if style_id == "ref-backseat-qa":
-        return overlays, None
+        h_meta = _build_pill_hook_card(
+            f"ov_backseat_{reel_index}.png",
+            box_fill=(*bg_rgb, 224),
+            primary_col=(*txt_rgb, 255),
+            hi_col=(*accent_rgb, 255),
+            border_col=(255, 255, 255, 110),
+            anchor_y=safe_top_base,
+            font_p=font_bold_path,
+            uppercase=False,
+        )
+        return overlays, None, h_meta
 
     if style_id == "ref-cardone-glow":
-        hook_txt = (banner_title.strip() or "SHOULD YOU BUILD ASSETS OR CHASE CASH?").upper()
-        cg_p = tmp_dir / f"ov_cardone_{reel_index}.png"
-        cim = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
-        cdraw = ImageDraw.Draw(cim)
-        f_cg = load_font(fonts_dir / "Poppins-Bold.ttf" if (fonts_dir / "Poppins-Bold.ttf").exists() else font_bold_path, int(round(58 * max(0.7, min(1.5, float(title_scale or 1.0))))))
-        words_cg = hook_txt.split()
-        mid_cg = max(1, len(words_cg) // 2)
-        lines_cg = [" ".join(words_cg[:mid_cg]), " ".join(words_cg[mid_cg:])] if len(words_cg) > 4 else [hook_txt]
-        lines_cg = [ln for ln in lines_cg if ln]
-        for sz in range(62, 34, -2):
-            f_try = load_font(fonts_dir / "Poppins-Bold.ttf" if (fonts_dir / "Poppins-Bold.ttf").exists() else font_bold_path, sz)
-            if all((cdraw.textbbox((0, 0), ln, font=f_try)[2] - cdraw.textbbox((0, 0), ln, font=f_try)[0]) <= 880 for ln in lines_cg):
-                f_cg = f_try
-                break
-        line_hs = [cdraw.textbbox((0, 0), ln, font=f_cg)[3] - cdraw.textbbox((0, 0), ln, font=f_cg)[1] for ln in lines_cg]
-        box_h = sum(line_hs) + (len(lines_cg) - 1) * 18 + 56
-        box_y = max(920, min(1320, (safe_text_top_y or 1060) + int(title_y_offset or 0)))
-        cdraw.rectangle([(56, box_y), (1024, box_y + box_h)], fill=(10, 10, 10, 248))
-        cy = box_y + 28
-        for ln, lh in zip(lines_cg, line_hs):
-            bw = cdraw.textbbox((0, 0), ln, font=f_cg)[2] - cdraw.textbbox((0, 0), ln, font=f_cg)[0]
-            cdraw.text(((1080 - bw) // 2, cy - 4), ln, font=f_cg, fill=(255, 242, 0, 255))
-            cy += lh + 18
-        cim.save(cg_p)
-        overlays.append((cg_p, 0.0, min(total_timeline_dur, max(2.2, min(3.4, hook_end_t)))))
-        return overlays, None
+        h_meta = _build_pill_hook_card(
+            f"ov_cardone_{reel_index}.png",
+            box_fill=(10, 10, 10, 245),
+            primary_col=(*accent_rgb, 255),
+            hi_col=(255, 255, 255, 255),
+            border_col=(*accent_rgb, 200),
+            anchor_y=safe_top_base,
+            font_p=font_bold_path,
+            uppercase=True,
+        )
+        return overlays, None, h_meta
 
     if style_id == "ref-white-banner-2027":
-        wb_txt = banner_title.strip() or "#1 Content Opportunity Right Now"
-        wb_p = tmp_dir / f"ov_whitebox_{reel_index}.png"
-        wim = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
-        wdraw = ImageDraw.Draw(wim)
-        wb_font_p = fonts_dir / "Poppins-Bold.ttf" if (fonts_dir / "Poppins-Bold.ttf").exists() else font_bold_path
-        f_wb = load_font(wb_font_p, int(round(46 * max(0.7, min(1.5, float(title_scale or 1.0))))))
-        for sz in range(52, 30, -2):
-            f_try = load_font(wb_font_p, sz)
-            bb = wdraw.textbbox((0, 0), wb_txt, font=f_try)
-            if (bb[2] - bb[0]) <= 860:
-                f_wb = f_try
-                break
-        bb = wdraw.textbbox((0, 0), wb_txt, font=f_wb)
-        tw, th = bb[2] - bb[0], bb[3] - bb[1]
-        box_w = min(980, tw + 68)
-        box_h = th + 38
-        bx0 = (1080 - box_w) // 2
-        by0 = max(210, min(520, 290 + int(title_y_offset or 0)))
-        wdraw.rounded_rectangle([(bx0, by0), (bx0 + box_w, by0 + box_h)], radius=12, fill=(255, 255, 255, 252))
-        wdraw.text(((1080 - tw) // 2, by0 + 16), wb_txt, font=f_wb, fill=(10, 10, 10, 255))
-        wim.save(wb_p)
-        overlays.append((wb_p, 0.0, min(total_timeline_dur, max(5.5, hook_end_t + 2.5))))
-        return overlays, None
+        h_meta = _build_pill_hook_card(
+            f"ov_whitebox_{reel_index}.png",
+            box_fill=(255, 255, 255, 250),
+            primary_col=(10, 10, 10, 255),
+            hi_col=(234, 88, 12, 255) if not accent_hex else (max(0, min(200, accent_rgb[0] - 20)), max(0, min(140, accent_rgb[1] - 40)), 0, 255),
+            border_col=(15, 15, 15, 220),
+            anchor_y=max(220, min(460, safe_top_base)),
+            font_p=font_bold_path,
+            uppercase=False,
+        )
+        return overlays, None, h_meta
 
-    # Ref 5: Tier A Kinetic Title Card (White spaced Sans + huge Playfair Italic #FFF200 Hero) during hook + Sticker Pop
-    words = [w for w in banner_title.strip().split(" ") if w]
+    # Ref 5 & Default: Kinetic white setup + bold yellow serif hero in upper-middle safe zone (0:00-0:03 only)
+    words = [w for w in clean_inp_title.split() if w]
+    hook_meta_out = dict(default_hook_meta)
     if words:
         split_idx = max(1, len(words) // 2) if len(words) >= 3 else 0
-        setup_str = " ".join(words[:split_idx]).upper() if split_idx > 0 else "REAL TALK"
+        setup_str = " ".join(words[:split_idx]).upper() if split_idx > 0 else "REAL TRUTH"
         hero_str = " ".join(words[split_idx:]) if split_idx > 0 else " ".join(words)
-        if len(hero_str) > 22:
-            hero_str = hero_str[:20].rstrip() + "…"
 
         hook_png = tmp_dir / f"ov_ref5_hook_{reel_index}.png"
         him = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
         hdraw = ImageDraw.Draw(him)
 
-        f_setup = _load_pil_font(font_bold_path, 60)
-        for sz in range(60, 36, -2):
-            fs_try = _load_pil_font(font_bold_path, sz)
-            bb = hdraw.textbbox((0, 0), setup_str, font=fs_try)
-            if (bb[2] - bb[0]) <= 940:
-                f_setup = fs_try
-                break
+        f_setup, setup_lines, _ = _split_clean_two_lines(
+            setup_str, 800, hdraw, font_bold_path, int(round(50 * t_sc)), int(round(32 * t_sc))
+        )
         serif_pref = (
             fonts_dir / "PlayfairDisplay-Bold.ttf"
             if (fonts_dir / "PlayfairDisplay-Bold.ttf").exists()
             else font_serif_it_path
         )
-        f_hero = _load_pil_font(serif_pref, 148, 700)
-        for sz in range(152, 76, -6):
-            ft = _load_pil_font(serif_pref, sz, 700)
-            bb = hdraw.textbbox((0, 0), hero_str, font=ft)
-            if (bb[2] - bb[0]) <= 920:
-                f_hero = ft
-                break
-
-        # Place cleanly above the bottom subtitle safe zone so title & captions NEVER overlap
-        safe_setup_y = max(960, min(1100, int(safe_text_top_y) - 60)) if safe_text_top_y else 1020
-        safe_hero_y = safe_setup_y + 70
-
-        # Setup bold white line with crisp outline + shadow so it pops over dark or bright rooms
-        bb_s = hdraw.textbbox((0, 0), setup_str, font=f_setup)
-        sw_t = bb_s[2] - bb_s[0]
-        sx_s = max(40, (1080 - sw_t) // 2)
-        hdraw.text((sx_s + 2, safe_setup_y + 4), setup_str, font=f_setup, fill=(10, 10, 10, 220))
-        hdraw.text(
-            (sx_s, safe_setup_y),
-            setup_str,
-            font=f_setup,
-            fill=(255, 255, 255, 255),
-            stroke_width=3,
-            stroke_fill=(10, 10, 10, 240),
+        f_hero, hero_lines, _ = _split_clean_two_lines(
+            hero_str, 760, hdraw, serif_pref, int(round(92 * t_sc)), int(round(46 * t_sc))
         )
 
-        # Hero Serif Bold Bright Yellow (#FFF200) with crisp outline + drop shadow
-        bb_h = hdraw.textbbox((0, 0), hero_str, font=f_hero)
-        hw_t = bb_h[2] - bb_h[0]
-        sx_h = max(40, (1080 - hw_t) // 2)
-        hdraw.text((sx_h + 4, safe_hero_y + 6), hero_str, font=f_hero, fill=(10, 10, 10, 235))
-        hdraw.text(
-            (sx_h, safe_hero_y),
-            hero_str,
-            font=f_hero,
-            fill=(255, 242, 0, 255),
-            stroke_width=3,
-            stroke_fill=(10, 10, 10, 240),
-        )
+        # Compute compact upper-middle backing pill so white/yellow title pops cleanly over any frame
+        setup_hs = [max(32, hdraw.textbbox((0, 0), ln, font=f_setup)[3] - hdraw.textbbox((0, 0), ln, font=f_setup)[1]) for ln in setup_lines]
+        hero_hs = [max(44, hdraw.textbbox((0, 0), ln, font=f_hero)[3] - hdraw.textbbox((0, 0), ln, font=f_hero)[1]) for ln in hero_lines]
+        all_ws = [hdraw.textbbox((0, 0), ln, font=f_setup)[2] - hdraw.textbbox((0, 0), ln, font=f_setup)[0] for ln in setup_lines] + [
+            hdraw.textbbox((0, 0), ln, font=f_hero)[2] - hdraw.textbbox((0, 0), ln, font=f_hero)[0] for ln in hero_lines
+        ]
+        max_tw = max(all_ws or [360])
+        block_h = sum(setup_hs) + sum(hero_hs) + len(setup_hs) * 10 + len(hero_hs) * 10 + 18
+        top_y = max(215, min(920, safe_top_base))
+        box_w = min(870, max(380, max_tw + 96))
+        bx0 = max(55, (980 - box_w) // 2)
+        bx1 = bx0 + box_w
+        by0 = top_y - 14
+        by1 = top_y + block_h + 6
+        hdraw.rounded_rectangle([(bx0, by0), (bx1, by1)], radius=22, fill=(*bg_rgb, 175))
 
-        if emoji_file.exists():
-            try:
-                em = Image.open(emoji_file).convert("RGBA").resize((76, 76), Image.Resampling.LANCZOS)
-                him.alpha_composite(em, (min(960, sx_h + hw_t + 16), safe_hero_y + 15))
-            except Exception:
-                pass
+        cy = top_y
+        for ln, lh in zip(setup_lines, setup_hs):
+            bb_s = hdraw.textbbox((0, 0), ln, font=f_setup)
+            sw_t = bb_s[2] - bb_s[0]
+            sx_s = bx0 + (box_w - sw_t) // 2
+            hdraw.text((sx_s + 2, cy - bb_s[1] + 4), ln, font=f_setup, fill=(10, 10, 10, 235))
+            hdraw.text(
+                (sx_s, cy - bb_s[1]), ln, font=f_setup,
+                fill=(*txt_rgb, 255), stroke_width=3, stroke_fill=(10, 10, 10, 245),
+            )
+            cy += lh + 10
+
+        hero_col = (*accent_rgb, 255)
+        for li, (ln, lh) in enumerate(zip(hero_lines, hero_hs)):
+            bb_h = hdraw.textbbox((0, 0), ln, font=f_hero)
+            hw_t = bb_h[2] - bb_h[0]
+            em_pad = 64 if (li == len(hero_lines) - 1 and emoji_file.exists()) else 0
+            sx_h = bx0 + max(16, (box_w - (hw_t + em_pad)) // 2)
+            hdraw.text((sx_h + 3, cy - bb_h[1] + 5), ln, font=f_hero, fill=(10, 10, 10, 240))
+            hdraw.text(
+                (sx_h, cy - bb_h[1]), ln, font=f_hero,
+                fill=hero_col, stroke_width=3, stroke_fill=(10, 10, 10, 245),
+            )
+            if li == len(hero_lines) - 1 and emoji_file.exists():
+                try:
+                    em = Image.open(emoji_file).convert("RGBA").resize((58, 58), Image.Resampling.LANCZOS)
+                    him.alpha_composite(em, (min(bx1 - 66, sx_h + hw_t + 10), cy + max(0, (lh - 58) // 2)))
+                except Exception:
+                    pass
+            cy += lh + 10
 
         him.save(hook_png)
-        overlays.append((hook_png, 0.0, min(total_timeline_dur, max(2.8, min(4.2, hook_end_t)))))
+        overlays.append((hook_png, 0.0, hook_t1, True))
+        hook_meta_out = {
+            "text": clean_inp_title, "t0": 0.0, "t1": hook_t1,
+            "x0": bx0, "y0": by0, "x1": bx1, "y1": by1,
+            "animIn": anim_d, "animOut": anim_d, "styleId": style_id,
+        }
 
-    # Floating PNG badge/emoji pop (topic-safe PNG icon so no broken Unicode glyph squares appear)
+    # Floating PNG badge/emoji pop after hook finishes (>= 5.0s, never repeats title text)
     if total_timeline_dur >= 14.0 and emoji_file.exists():
         try:
-            st_im = Image.open(emoji_file).convert("RGBA").resize((128, 128), Image.Resampling.LANCZOS)
+            st_im = Image.open(emoji_file).convert("RGBA").resize((120, 120), Image.Resampling.LANCZOS)
             st_png = tmp_dir / f"ov_ref5_sticker_{reel_index}.png"
             canvas = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
-            canvas.alpha_composite(st_im, (840, 260))
+            canvas.alpha_composite(st_im, (810, 240))
             canvas.save(st_png)
-            st_t0 = round(min(total_timeline_dur - 3.0, max(5.0, total_timeline_dur * 0.55)), 3)
+            st_t0 = round(min(total_timeline_dur - 3.0, max(5.2, total_timeline_dur * 0.55)), 3)
             st_t1 = round(min(total_timeline_dur - 0.8, st_t0 + 2.2), 3)
             if st_t1 - st_t0 >= 1.2:
-                overlays.append((st_png, st_t0, st_t1))
+                overlays.append((st_png, st_t0, st_t1, False))
                 sticker_pop_t = st_t0
         except Exception:
             pass
 
-    return overlays, sticker_pop_t
+    return overlays, sticker_pop_t, hook_meta_out
 
 
 def _classify_video_mood_and_pace(
@@ -4164,8 +4358,9 @@ def render_single_reel(
                 break
 
     # Overlays & ASS subtitles are built right after Pass A base_video so face bounds are measured on actual 1080x1920 pixels
-    overlay_pngs: List[Tuple[Path, float, float]] = []
+    overlay_pngs: List[Tuple[Path, float, float, bool]] = []
     sticker_pop_t: Optional[float] = None
+    hook_title_meta: Dict[str, Any] = {}
     ass_path = tmp_dir / f"subtitles_{reel_index}.ass"
     has_ass = False
 
@@ -4229,6 +4424,18 @@ def render_single_reel(
         transition_seq.append((pt_t, t_kind, trans_dur_map[t_kind]))
 
     if use_sfx:
+        # Rule 1B.5: Subtle pop/whoosh SFX synced when 0:00-0:03 Hook Title appears
+        if _reserve_sfx(0.05, 0.7):
+            ev_title_pop = _pick_sync_sfx(
+                sfx_kit_root, sfx_catalog,
+                ("pops", "whooshes"), ("soft", "medium"),
+                session_used_sfx, sfx_hist_set, pop_path,
+                base_vol_db=-18.5, target_t=0.05, ease_lead_s=0.0, kind="title_pop",
+            )
+            if ev_title_pop:
+                ev_title_pop["vol_db"] = min(-17.0, max(-20.5, float(ev_title_pop.get("vol_db", -18.5))))
+                sfx_events.append(ev_title_pop)
+
         sfx_cat_for_trans = {
             "cross_dissolve": ("whooshes", "swishes-and-zips"),
             "whip_blur": ("swishes-and-zips", "swipes"),
@@ -4641,10 +4848,10 @@ def render_single_reel(
         )
         run_cmd([ffmpeg_bin, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(base_video)])
 
-    # Detect actual face band on the cropped 1080x1920 video so kinetic text & subtitles NEVER cover speaker faces
+    # Detect actual face band on the cropped 1080x1920 video so hook title & subtitles NEVER cover faces
     safe_text_top_y: Optional[int] = None
     safe_sub_y: Optional[int] = None
-    if style_id in ("ref-kinetic-script", "ref-5-viral", "ref-backseat-qa", "ref-cardone-glow", "ref-white-banner-2027") and base_video.exists():
+    if base_video.exists():
         safe_text_top_y, safe_sub_y = _find_safe_text_zones(ffmpeg_bin, base_video, total_timeline_dur)
 
     title_y_off = int(ov.get("titleYOffset", 0) or 0)
@@ -4652,14 +4859,17 @@ def render_single_reel(
     title_scale = float(ov.get("titleScale", 1.0) or 1.0)
     sub_scale = float(ov.get("subtitleScale", 1.0) or 1.0)
     accent_hex = str(ov.get("accentColor", "") or "")
-    sub_floor = 1485 if style_id in ("ref-kinetic-script", "ref-5-viral") else 1240
+    title_text_hex = str(ov.get("titleTextColor", "") or "")
+    title_bg_hex = str(ov.get("titleBgColor", "") or "")
+    allow_ta_script = bool(ov.get("allowTamilScript", False))
+    sub_floor = 1380 if style_id in ("ref-kinetic-script", "ref-5-viral") else 1240
     eff_sub_y = (
-        max(sub_floor, min(1550, (safe_sub_y or (1520 if style_id in ("ref-kinetic-script", "ref-5-viral") else 1360)) + sub_y_off))
+        max(sub_floor, min(1550, (safe_sub_y or (1505 if style_id in ("ref-kinetic-script", "ref-5-viral") else 1420)) + sub_y_off))
         if (safe_sub_y is not None or sub_y_off != 0 or style_id in ("ref-kinetic-script", "ref-5-viral"))
         else None
     )
 
-    overlay_pngs, sticker_pop_t = build_style_overlay_pngs(
+    overlay_pngs, sticker_pop_t, hook_title_meta = build_style_overlay_pngs(
         style_id=style_id,
         banner_title=banner_title,
         total_timeline_dur=total_timeline_dur,
@@ -4672,7 +4882,17 @@ def render_single_reel(
         title_scale=title_scale,
         title_y_offset=title_y_off,
         accent_hex=accent_hex,
+        title_text_hex=title_text_hex,
+        title_bg_hex=title_bg_hex,
+        allow_tamil_script=allow_ta_script,
     )
+    banner_title = str(hook_title_meta.get("text") or banner_title)
+    avoid_win = (
+        float(hook_title_meta.get("t0", 0.0)),
+        float(hook_title_meta.get("t1", 3.0)),
+        int(hook_title_meta.get("y0", 240)),
+        int(hook_title_meta.get("y1", 440)),
+    ) if hook_title_meta else None
     has_ass = build_ass_subtitles(
         timeline_words,
         style_id,
@@ -4680,8 +4900,9 @@ def render_single_reel(
         safe_sub_y=eff_sub_y,
         sub_scale=sub_scale,
         accent_hex=accent_hex,
-        allow_tamil_script=bool(ov.get("allowTamilScript", False)),
+        allow_tamil_script=allow_ta_script,
         subtitle_font_override=str(ov.get("subtitleFont", "") or ""),
+        avoid_title_window=avoid_win,
     )
 
     if use_sfx and sticker_pop_t is not None and _reserve_sfx(sticker_pop_t, 1.0):
@@ -4757,9 +4978,9 @@ def render_single_reel(
         ff_inputs.extend(["-i", slot["path"]])
         next_in_idx += 1
     overlay_in_indices = []
-    for ov_path, ov_t0, ov_t1 in overlay_pngs:
+    for ov_path, ov_t0, ov_t1, is_hook_ov in overlay_pngs:
         ff_inputs.extend(["-threads", "1", "-i", str(ov_path)])
-        overlay_in_indices.append((next_in_idx, ov_t0, ov_t1))
+        overlay_in_indices.append((next_in_idx, ov_t0, ov_t1, is_hook_ov))
         next_in_idx += 1
     bgm_in_idx = None
     if use_bgm:
@@ -4828,11 +5049,27 @@ def render_single_reel(
 
     fonts_dir = reel_dir / "assets" / "fonts"
 
-    for ov_idx, (in_idx, ov_t0, ov_t1) in enumerate(overlay_in_indices):
+    for ov_idx, (in_idx, ov_t0, ov_t1, is_hook_ov) in enumerate(overlay_in_indices):
         next_v = f"[vpov{ov_idx}]"
-        filter_parts.append(
-            f"{cur_v}[{in_idx}:v]overlay=x=0:y=0:eof_action=repeat:enable='between(t,{ov_t0:.3f},{ov_t1:.3f})'{next_v}"
-        )
+        if is_hook_ov and ov_t1 > 0.35:
+            # Rule 1B.5: Animate in within first <=0.25s (slide+alpha) and animate out in last <=0.25s
+            ad = round(min(0.25, ov_t1 * 0.2), 3)
+            fout = round(max(ad + 0.05, ov_t1 - ad), 3)
+            slide_y = (
+                f"if(lt(t,{ad:.3f}),42*(1-t/{ad:.3f})*(1-t/{ad:.3f}),"
+                f"if(gt(t,{fout:.3f}),-28*((t-{fout:.3f})/{ad:.3f})*((t-{fout:.3f})/{ad:.3f}),0))"
+            )
+            filter_parts.append(
+                f"[{in_idx}:v]loop=-1:size=1:start=0,setpts=PTS-STARTPTS,trim=0:{ov_t1:.3f},fps=30,format=yuva420p,"
+                f"fade=t=in:st=0:d={ad:.3f}:alpha=1,fade=t=out:st={fout:.3f}:d={ad:.3f}:alpha=1[ovh{ov_idx}]"
+            )
+            filter_parts.append(
+                f"{cur_v}[ovh{ov_idx}]overlay=x=0:y='{slide_y}':eof_action=pass:enable='between(t,{ov_t0:.3f},{ov_t1:.3f})'{next_v}"
+            )
+        else:
+            filter_parts.append(
+                f"{cur_v}[{in_idx}:v]overlay=x=0:y=0:eof_action=repeat:enable='between(t,{ov_t0:.3f},{ov_t1:.3f})'{next_v}"
+            )
         cur_v = next_v
 
     post_filters: List[str] = []
@@ -4955,7 +5192,7 @@ def render_single_reel(
         ffmpeg_bin=ffmpeg_bin,
         ass_path=ass_path if has_ass else None,
         timeline_words=timeline_words,
-        allow_tamil_script=bool(ov.get("allowTamilScript", False)),
+        allow_tamil_script=allow_ta_script,
         bgm_path=bgm_path if use_bgm else None,
         bgm_meta=bgm_meta,
         broll_slots=broll_slots,
@@ -4964,6 +5201,9 @@ def render_single_reel(
         sfx_events=sfx_events,
         color_grade=color_grade,
         expect_audio=mix_has_audio,
+        hook_title_meta=hook_title_meta,
+        overlay_windows=[(t0, t1, is_h) for _p, t0, t1, is_h in overlay_pngs],
+        total_duration=total_timeline_dur,
     )
     if not checklist_ok:
         failed_items = [k for k, v in (checklist_report.get("checks") or {}).items() if not v.get("ok")]
@@ -4981,6 +5221,7 @@ def render_single_reel(
         "outputPath": str(output_path),
         "styleId": style_id,
         "title": banner_title,
+        "hookTitleMeta": hook_title_meta,
         "duration": round(total_timeline_dur, 2),
         "clips": [
             {
@@ -5026,15 +5267,40 @@ def verify_reel_checklist(
     sfx_events: List[Dict[str, Any]],
     color_grade: str,
     expect_audio: bool,
+    hook_title_meta: Optional[Dict[str, Any]] = None,
+    overlay_windows: Optional[List[Tuple[float, float, bool]]] = None,
+    total_duration: float = 0.0,
 ) -> Tuple[bool, Dict[str, Any]]:
-    """Verifies all 7 Global Editing Rules before final export and fixes audio clipping/gain if needed."""
+    """Verifies all Global Editing Rules (1, 1B, 2-6) before final export and fixes audio clipping/gain if needed."""
     checks: Dict[str, Dict[str, Any]] = {}
 
     def _parse_ass_t(ts: str) -> float:
         parts = ts.strip().split(":")
         return int(parts[0]) * 3600.0 + int(parts[1]) * 60.0 + float(parts[2])
 
-    # 1. Subtitles check
+    # 1B. Hook Title check (0:00-0:03 once only, upper-middle safe zone, <=8 words, SFX, zero subtitle collision)
+    ht_issues: List[str] = []
+    hm = hook_title_meta or {}
+    h_txt = str(hm.get("text") or "").strip()
+    h_words = h_txt.split()
+    h_t0 = float(hm.get("t0", -1.0))
+    h_t1 = float(hm.get("t1", -1.0))
+    expected_t1 = round(min(max(0.5, total_duration), 3.0), 3) if total_duration > 0 else 3.0
+    hook_ovs = [w for w in (overlay_windows or []) if w[2]]
+    if not h_txt or len(h_words) < 2 or len(h_words) > 8:
+        ht_issues.append(f"word_count={len(h_words)}")
+    if not allow_tamil_script and re.search(r"[\u0B80-\u0BFF]", h_txt):
+        ht_issues.append("tamil_unicode_in_title")
+    if len(hook_ovs) != 1 or abs(h_t0 - 0.0) > 0.02 or abs(h_t1 - expected_t1) > 0.06:
+        ht_issues.append(f"timing={h_t0}..{h_t1}_exp_{expected_t1}_cnt={len(hook_ovs)}")
+    hy0, hy1 = int(hm.get("y0", 0)), int(hm.get("y1", 0))
+    hx0, hx1 = int(hm.get("x0", 0)), int(hm.get("x1", 1080))
+    if hy0 < 180 or hy1 > 1220 or hx0 < 20 or hx1 > 1060:
+        ht_issues.append(f"bounds=({hx0},{hy0})..({hx1},{hy1})")
+    if expect_audio and not any(int(e.get("delay_ms", 9999)) <= 250 for e in sfx_events):
+        ht_issues.append("missing_title_intro_sfx")
+
+    # 1. Subtitles check (including non-overlap with 0:00-0:03 Hook Title)
     sub_issues: List[str] = []
     if timeline_words and (ass_path is None or not ass_path.exists()):
         sub_issues.append("missing_ass")
@@ -5048,6 +5314,7 @@ def verify_reel_checklist(
         safe_x_bad = False
         safe_y_bad = False
         bound_bad = False
+        title_sub_overlap = False
         for line in txt.splitlines():
             if not line.startswith("Dialogue:"):
                 continue
@@ -5064,6 +5331,9 @@ def verify_reel_checklist(
                     safe_x_bad = True
                 if py > 1580 or py < 220:
                     safe_y_bad = True
+                if ev_s < h_t1 and ev_e > h_t0 and hy1 > 0:
+                    if not (py + 65 < hy0 - 8 or py - 65 > hy1 + 8):
+                        title_sub_overlap = True
             visible = re.sub(r"\{[^}]*\}", "", body).strip()
             lines = [ln.strip() for ln in visible.split("\\N") if ln.strip()]
             max_lines_seen = max(max_lines_seen, len(lines))
@@ -5083,6 +5353,17 @@ def verify_reel_checklist(
             sub_issues.append("outside_safe_zone")
         if bound_bad:
             sub_issues.append("subtitle_outside_speech_bounds")
+        if title_sub_overlap:
+            ht_issues.append("title_overlaps_subtitle")
+            sub_issues.append("subtitle_overlaps_hook_title")
+    checks["hook_title"] = {
+        "ok": len(ht_issues) == 0,
+        "text": h_txt,
+        "t0": h_t0,
+        "t1": h_t1,
+        "box": [hx0, hy0, hx1, hy1],
+        "issues": ht_issues,
+    }
     checks["subtitles"] = {"ok": len(sub_issues) == 0, "issues": sub_issues}
 
     # 2. Music check
