@@ -408,11 +408,15 @@ class PersonTracker:
         self.last_cx: float = self.width / 2.0
         self.last_cy: float = self.height / 2.0
         self.last_side: str = "center"
+        self.reel_speaker_mode: str = "auto"  # "locked_primary" | "dialogue" | "auto"
+        self.primary_anchor: Optional[Tuple[float, float]] = None
+        self.speaker_anchors: List[Tuple[float, float]] = []
         self.cache: Dict[Tuple[Any, ...], List[Tuple[float, float, float, float, float]]] = {}
         self.two_speakers: List[Tuple[float, float]] = []
         self._cv2 = None
         self._NSURL = None
         self._cascades: List[Tuple[Any, bool, bool]] = []
+        self._upperbody_clf = None
 
         try:
             import cv2  # type: ignore
@@ -435,6 +439,11 @@ class PersonTracker:
                         clf = cv2.CascadeClassifier(str(cpath))
                         if not clf.empty():
                             self._cascades.append((clf, "profile" in fname, flipped))
+                ub_path = data_dir / "haarcascade_upperbody.xml"
+                if ub_path.exists():
+                    ub_clf = cv2.CascadeClassifier(str(ub_path))
+                    if not ub_clf.empty():
+                        self._upperbody_clf = ub_clf
         except Exception:
             pass
 
@@ -500,10 +509,11 @@ class PersonTracker:
         else:
             motion_cue = np.zeros_like(face_cue)
 
-        # Emphasize upper head/shoulders rows cleanly while still detecting seated speakers
+        # Emphasize active talking/gesturing upper-body subjects while heavily suppressing static wood walls/desks
         bh = max(1, y1 - y0)
-        row_w = np.linspace(1.15, 0.75, bh, dtype=np.float32)[:, None]
-        energy = (motion_cue * 0.14 + face_cue * 1.35 + detail.mean(axis=0) * 0.25) * row_w
+        row_w = np.linspace(1.25, 0.70, bh, dtype=np.float32)[:, None]
+        active_skin = np.minimum(motion_cue * 0.45, 3.5) * (0.35 + face_cue)
+        energy = (motion_cue * 1.45 + active_skin * 0.85 + face_cue * 0.22 + detail.mean(axis=0) * 0.10) * row_w
 
         # Sliding spatial box (~14% width x ~26% height) to locate genuine person blobs anywhere horizontally
         win_x = max(5, int(round(probe_w * 0.14)) | 1)
@@ -600,12 +610,25 @@ class PersonTracker:
             if ok2 and frame2 is not None and frame2.shape == f1.shape:
                 f2 = frame2
 
-        scale_w = 720.0
+        # Run detection at 1024px width (balances tiny stage-speaker detection with low Haar pyramid RAM)
+        scale_w = 1024.0
         scale = min(1.0, scale_w / float(f1.shape[1]))
         small1 = cv2.resize(f1, (int(f1.shape[1] * scale), int(f1.shape[0] * scale))) if scale < 1.0 else f1
         sh, sw = small1.shape[:2]
         gray1 = cv2.cvtColor(small1, cv2.COLOR_BGR2GRAY)
         gray1 = cv2.equalizeHist(gray1)
+
+        # Skin-chroma mask inside small1 (BGR) to validate real faces vs monitors/chairs/hair backs
+        b_ch = small1[..., 0].astype(np.float32)
+        g_ch = small1[..., 1].astype(np.float32)
+        r_ch = small1[..., 2].astype(np.float32)
+        cb_m = 128.0 - 0.168736 * r_ch - 0.331264 * g_ch + 0.5 * b_ch
+        cr_m = 128.0 + 0.5 * r_ch - 0.418688 * g_ch - 0.081312 * b_ch
+        skin_bin = (
+            (r_ch > 48.0) & (g_ch > 24.0) & (b_ch > 12.0)
+            & ((r_ch - g_ch) > 4.0)
+            & (cb_m >= 70.0) & (cb_m <= 136.0) & (cr_m >= 129.0) & (cr_m <= 180.0)
+        ).astype(np.float32)
 
         motion_map = None
         bg_med = 0.0
@@ -615,27 +638,43 @@ class PersonTracker:
             bg_med = float(np.median(motion_map))
 
         raw_boxes: List[Tuple[int, int, int, int, float]] = []
-        min_face = max(20, int(min(sw, sh) * 0.045))
-        for clf, is_prof, flipped in self._cascades:
+        min_face = max(15, int(round(sh * 0.024)))
+        anchor_x_small = (self.primary_anchor[0] / float(self.width)) * sw if self.primary_anchor is not None else None
+        for idx_c, (clf, is_prof, flipped) in enumerate(self._cascades):
             img_in = cv2.flip(gray1, 1) if flipped else gray1
-            dets = clf.detectMultiScale(
-                img_in,
-                scaleFactor=1.12,
-                minNeighbors=4 if is_prof else 5,
-                minSize=(min_face, min_face),
-            )
+            try:
+                dets = clf.detectMultiScale(
+                    img_in,
+                    scaleFactor=1.10,
+                    minNeighbors=3 if (not is_prof and idx_c == 0) else 4,
+                    minSize=(min_face, min_face),
+                )
+            except Exception:
+                dets = ()
             if dets is not None and len(dets) > 0:
                 for (bx, by, bw, bh) in dets:
                     rx = (sw - (int(bx) + int(bw))) if flipped else int(bx)
-                    raw_boxes.append((rx, int(by), int(bw), int(bh), 0.7 if not is_prof else 0.4))
+                    sx0 = max(0, rx + int(bw * 0.15))
+                    sx1 = min(sw, rx + int(bw * 0.85))
+                    sy0 = max(0, int(by) + int(bh * 0.15))
+                    sy1 = min(sh, int(by) + int(bh * 0.88))
+                    if sx1 > sx0 and sy1 > sy0:
+                        skin_frac = float(skin_bin[sy0:sy1, sx0:sx1].mean())
+                        if skin_frac < 0.08:
+                            continue
+                    qual_val = (0.95 if idx_c == 0 else 0.78) if not is_prof else 0.42
+                    raw_boxes.append((rx, int(by), int(bw), int(bh), qual_val))
+            # Check profile cascades too if anchor wasn't found yet (handles lecturing while looking sideways)
             if raw_boxes and not is_prof:
-                break
+                if anchor_x_small is None or any(abs((rx + bw * 0.5) - anchor_x_small) <= sw * 0.16 for rx, _, bw, _, _ in raw_boxes):
+                    if len(raw_boxes) >= 2 or anchor_x_small is not None:
+                        break
 
         # Non-max deduplication by center distance
         merged_boxes: List[Tuple[int, int, int, int, float]] = []
-        for bx, by, bw, bh, qual in sorted(raw_boxes, key=lambda b: -(b[2] * b[3] + b[4] * 100.0)):
+        for bx, by, bw, bh, qual in sorted(raw_boxes, key=lambda b: -(b[4] * 100.0 + b[2] * b[3])):
             bcx, bcy = bx + bw * 0.5, by + bh * 0.5
-            if any(abs(bcx - (mx + mw * 0.5)) < max(bw, mw) * 0.6 and abs(bcy - (my + mh * 0.5)) < max(bh, mh) * 0.6 for mx, my, mw, mh, _ in merged_boxes):
+            if any(abs(bcx - (mx + mw * 0.5)) < max(bw, mw) * 0.65 and abs(bcy - (my + mh * 0.5)) < max(bh, mh) * 0.65 for mx, my, mw, mh, _ in merged_boxes):
                 continue
             merged_boxes.append((bx, by, bw, bh, qual))
 
@@ -645,19 +684,55 @@ class PersonTracker:
             cy = ((by + bh * 0.5) / float(sh)) * self.height
             fw = (bw / float(sw)) * self.width
             fh = (bh / float(sh)) * self.height
-            act_mot = 0.0
+            speech_mot = 0.0
             if motion_map is not None:
-                xa = max(0, int(bx - bw * 0.15))
-                xb = min(sw, int(bx + bw * 1.15))
-                ya = max(0, int(by))
-                yb = min(sh, int(by + bh * 1.55))
-                if xb > xa and yb > ya:
-                    act_mot = max(0.0, float(motion_map[ya:yb, xa:xb].mean()) - bg_med * 1.1)
-            # Active speaking motion + clear foreground size beat static background seats/screens
-            score = act_mot * 2.4 + (fh / max(1.0, self.height)) * 5.0 + qual
+                fx0, fx1 = max(0, int(bx + bw * 0.15)), min(sw, int(bx + bw * 0.85))
+                hy0, hy1 = max(0, int(by)), min(sh, int(by + bh * 0.36))
+                jy0, jy1 = max(0, int(by + bh * 0.48)), min(sh, int(by + bh * 1.05))
+                head_m = float(motion_map[hy0:hy1, fx0:fx1].mean()) if (fx1 > fx0 and hy1 > hy0) else bg_med
+                jaw_m = float(motion_map[jy0:jy1, fx0:fx1].mean()) if (fx1 > fx0 and jy1 > jy0) else bg_med
+                # True speech oscillates jaw faster than forehead; full-head rapid translation (walking past) gets penalized!
+                jaw_ratio = jaw_m / max(1.2, head_m)
+                raw_jaw_diff = max(0.0, jaw_m - max(bg_med * 1.08, head_m * 0.88))
+                walk_penalty = max(0.0, head_m - max(5.5, bg_med * 2.5)) * 0.45
+                jaw_speak = min(4.5, raw_jaw_diff * (1.25 if jaw_ratio >= 1.12 else 0.55))
+
+                tx0, tx1 = max(0, int(bx - bw * 0.65)), min(sw, int(bx + bw * 1.65))
+                ty0, ty1 = max(0, int(by + bh * 1.0)), min(sh, int(by + bh * 2.5))
+                torso_m = max(0.0, float(motion_map[ty0:ty1, tx0:tx1].mean()) - max(bg_med * 1.15, head_m * 0.65)) if (tx1 > tx0 and ty1 > ty0) else 0.0
+
+                speech_mot = max(0.0, jaw_speak * 2.0 + min(3.2, torso_m * 0.9) - walk_penalty)
+
+            size_bonus = min(0.45, (fh / max(1.0, self.height)) * 2.2)
+            score = speech_mot + qual * 1.65 + size_bonus
             faces.append((cx, cy, fw, fh, score))
 
-        # Fallback to full-frame skin+detail+motion right on downscaled BGR frames if Haar saw no clear front/profile face
+        if not faces and self._upperbody_clf is not None:
+            try:
+                ub_dets = self._upperbody_clf.detectMultiScale(
+                    gray1,
+                    scaleFactor=1.12,
+                    minNeighbors=4,
+                    minSize=(max(48, int(sh * 0.10)), max(48, int(sh * 0.10))),
+                )
+            except Exception:
+                ub_dets = ()
+            if ub_dets is not None and len(ub_dets) > 0:
+                for (ux, uy, uw, uh) in ub_dets:
+                    cx = ((ux + uw * 0.5) / float(sw)) * self.width
+                    cy = ((uy + uh * 0.28) / float(sh)) * self.height
+                    fw = (uw * 0.35 / float(sw)) * self.width
+                    fh = (uh * 0.30 / float(sh)) * self.height
+                    # Reject huge seated foreground edges (`cy > 0.46*H` & wide lower corner)
+                    if cy > self.height * 0.46 and (uh / float(sh)) > 0.26:
+                        continue
+                    ub_mot = 0.0
+                    if motion_map is not None:
+                        ub_mot = min(2.5, max(0.0, float(motion_map[max(0, uy):min(sh, uy + uh), max(0, ux):min(sw, ux + uw)].mean()) - bg_med * 1.1))
+                    if ub_mot > 0.25 or len(ub_dets) == 1:
+                        faces.append((cx, cy, fw, fh, 0.75 + ub_mot))
+
+        # Fallback to full-frame motion+skin right on downscaled RGB frames if Haar cascades missed
         if not faces:
             pw_fb = min(224, sw)
             ph_fb = max(2, int(round(sh * (pw_fb / float(max(1, sw))))) & ~1)
@@ -782,19 +857,122 @@ class PersonTracker:
         self.last_cx, self.last_cy = chosen[0], chosen[1]
         return (chosen[0], chosen[1])
 
+    def prepare_reel_anchor(
+        self, win_start: float, win_end: float, focus_mode: str = "auto"
+    ) -> None:
+        """
+        Probes across the reel window to establish the reel's primary speaking person cluster
+        (or genuine dual-speaker clusters for conversations) so transient classroom walk-bys or
+        silent seated audience faces never hijack framing away from the person speaking.
+        """
+        self.reel_speaker_mode = "auto"
+        self.primary_anchor = None
+        self.speaker_anchors = []
+        self.last_cx = self.width / 2.0
+        self.last_cy = self.height * 0.38
+        if focus_mode != "auto" or not self.available:
+            return
+
+        span = max(0.5, win_end - win_start)
+        n_samples = max(6, min(14, int(round(span / 2.6))))
+        clusters: List[Dict[str, Any]] = []
+        # Tight spatial tolerance so passing students never merge into the presenter cluster
+        x_tol = self.width * 0.11
+        y_tol = self.height * 0.09
+
+        for i in range(n_samples):
+            t_p = win_start + (span * (i + 0.35)) / float(n_samples + 0.2)
+            t_p = min(max(win_start, t_p), max(win_start, win_end - 0.3))
+            faces = self._detect_faces_at_with_motion(t_p, min(win_end, t_p + 0.24))
+            # Pick highest candidate per cluster at this timestamp
+            seen_clusters_this_t: set = set()
+            for cx, cy, fw, fh, sc in sorted(faces, key=lambda f: -f[4]):
+                best_ci: Optional[int] = None
+                best_dist = 1e9
+                for ci, cl in enumerate(clusters):
+                    if ci in seen_clusters_this_t:
+                        continue
+                    dx = abs(cx - cl["cx"])
+                    dy = abs(cy - cl["cy"])
+                    if dx <= x_tol and dy <= y_tol and dx + dy < best_dist:
+                        best_ci = ci
+                        best_dist = dx + dy
+                if best_ci is not None:
+                    cl = clusters[best_ci]
+                    cl["hits"] += 1
+                    cl["score_sum"] += sc
+                    cl["xs"].append(cx)
+                    cl["ys"].append(cy)
+                    cl["cx"] = sorted(cl["xs"])[len(cl["xs"]) // 2]
+                    cl["cy"] = sorted(cl["ys"])[len(cl["ys"]) // 2]
+                    seen_clusters_this_t.add(best_ci)
+                else:
+                    clusters.append({
+                        "cx": cx,
+                        "cy": cy,
+                        "hits": 1,
+                        "score_sum": sc,
+                        "xs": [cx],
+                        "ys": [cy],
+                    })
+                    seen_clusters_this_t.add(len(clusters) - 1)
+
+        if not clusters:
+            return
+
+        for cl in clusters:
+            cl["total_score"] = cl["hits"] * 2.4 + cl["score_sum"] * 0.9
+        clusters.sort(key=lambda c: -c["total_score"])
+
+        c0 = clusters[0]
+        self.primary_anchor = (float(c0["cx"]), float(c0["cy"]))
+        self.last_cx, self.last_cy = self.primary_anchor
+
+        # Check whether a genuine second distinct speaker at comparable horizon regularly holds the floor (podcast/interview)
+        second_speaker: Optional[Dict[str, Any]] = None
+        for cl in clusters[1:]:
+            if (
+                abs(cl["cx"] - c0["cx"]) >= self.width * 0.20
+                and abs(cl["cy"] - c0["cy"]) <= self.height * 0.12
+                and cl["hits"] >= max(4, int(round(c0["hits"] * 0.60)))
+                and cl["total_score"] >= c0["total_score"] * 0.65
+            ):
+                second_speaker = cl
+                break
+
+        if second_speaker is not None:
+            self.reel_speaker_mode = "dialogue"
+            self.speaker_anchors = [
+                (float(c0["cx"]), float(c0["cy"])),
+                (float(second_speaker["cx"]), float(second_speaker["cy"])),
+            ]
+        elif c0["hits"] >= 2:
+            self.reel_speaker_mode = "locked_primary"
+            self.speaker_anchors = [self.primary_anchor]
+
     def track_segment_trajectory(
         self, abs_start: float, abs_end: float, focus_mode: str = "auto"
     ) -> List[Tuple[float, float, float]]:
         """
-        Samples active subject centers across [abs_start .. abs_end] (up to 7 keyframes)
-        and returns smoothed (rel_t, cx, cy) pairs so FFmpeg smoothly pans with walking speakers.
+        Tracks ONLY the active speaking person across [abs_start .. abs_end], anchoring tightly
+        onto the reel's speaker cluster(s) so walk-by passersby and silent listeners never hijack framing.
         """
         seg_dur = max(0.2, abs_end - abs_start)
         if focus_mode == "center" or not self.available:
-            return [(0.0, self.width / 2.0, self.height * 0.42)]
+            return [(0.0, self.width / 2.0, self.height * 0.40)]
 
-        n_pts = max(2, min(7, int(round(seg_dur / 0.55)) + 1))
+        step_s = 0.75 if self.reel_speaker_mode == "locked_primary" else 0.65
+        n_pts = max(2, min(14, int(round(seg_dur / step_s)) + 1))
+        anchor_cx, anchor_cy = self.primary_anchor if self.primary_anchor else (self.last_cx, self.last_cy)
+        run_cx, run_cy = (
+            self.last_cx if self.last_cx != self.width / 2.0 else anchor_cx,
+            self.last_cy if self.last_cy != self.height / 2.0 else anchor_cy,
+        )
+
         raw_pts: List[Tuple[float, float, float]] = []
+        pending_switch_anchor: Optional[int] = None
+        pending_switch_count = 0
+
         for i in range(n_pts):
             rel_t = (seg_dur * i) / float(max(1, n_pts - 1))
             t_probe = min(abs_end - 0.05, abs_start + rel_t)
@@ -802,31 +980,72 @@ class PersonTracker:
             faces = self._detect_faces_at_with_motion(
                 t_probe, t_next if (t_next > t_probe + 0.08) else None
             )
+            chosen: Optional[Tuple[float, float, float, float, float]] = None
             if faces:
                 if focus_mode == "left":
                     chosen = min(faces, key=lambda f: f[0])
                 elif focus_mode == "right":
                     chosen = max(faces, key=lambda f: f[0])
+                elif self.reel_speaker_mode == "locked_primary" and self.primary_anchor is not None:
+                    # Strictly track ONLY detections anchored near the speaking presenter — never chain-drift after passersby
+                    in_speaker_corridor = [
+                        f for f in faces
+                        if abs(f[0] - anchor_cx) <= self.width * 0.16 and abs(f[1] - anchor_cy) <= self.height * 0.14
+                    ]
+                    if in_speaker_corridor:
+                        chosen = max(
+                            in_speaker_corridor,
+                            key=lambda f: f[4] - (abs(f[0] - run_cx) / max(1.0, self.width)) * 2.5,
+                        )
+                elif self.reel_speaker_mode == "dialogue" and len(self.speaker_anchors) >= 2:
+                    # Hysteresis across 2 speakers: require 2 consecutive probes (~1.3s) decisively beating current speaker
+                    cur_matches = [f for f in faces if abs(f[0] - run_cx) <= self.width * 0.18]
+                    cur_best = max(cur_matches, key=lambda f: f[4]) if cur_matches else None
+                    other_best = max(
+                        faces,
+                        key=lambda f: f[4] if any(abs(f[0] - ax) <= self.width * 0.18 for ax, _ in self.speaker_anchors) else f[4] - 3.0,
+                    )
+                    if cur_best is None or (abs(other_best[0] - run_cx) > self.width * 0.20 and other_best[4] >= cur_best[4] * 1.38):
+                        target_idx = min(
+                            range(len(self.speaker_anchors)),
+                            key=lambda ai: abs(self.speaker_anchors[ai][0] - other_best[0]),
+                        )
+                        if pending_switch_anchor == target_idx:
+                            pending_switch_count += 1
+                        else:
+                            pending_switch_anchor = target_idx
+                            pending_switch_count = 1
+                        if pending_switch_count >= 2 or cur_best is None:
+                            chosen = other_best
+                            pending_switch_count = 0
+                        else:
+                            chosen = cur_best
+                    else:
+                        pending_switch_anchor = None
+                        pending_switch_count = 0
+                        chosen = cur_best if cur_best is not None else other_best
                 else:
-                    # Slight temporal continuity preference within the same shot so background jitter doesn't steal focus
                     def _rank(f: Tuple[float, float, float, float, float]) -> float:
-                        dist_norm = abs(f[0] - self.last_cx) / max(1.0, self.width)
-                        cont_bonus = max(0.0, 0.35 - dist_norm) * 0.45 if self.last_cx != self.width / 2.0 else 0.0
+                        dist_norm = abs(f[0] - run_cx) / max(1.0, self.width)
+                        cont_bonus = max(0.0, 0.30 - dist_norm) * 1.4
                         return f[4] + cont_bonus
                     chosen = max(faces, key=_rank)
-                self.last_cx, self.last_cy = chosen[0], chosen[1]
-                raw_pts.append((rel_t, chosen[0], chosen[1]))
+
+            if chosen is not None:
+                run_cx, run_cy = chosen[0], chosen[1]
+                self.last_cx, self.last_cy = run_cx, run_cy
+                raw_pts.append((rel_t, run_cx, run_cy))
             elif raw_pts:
                 raw_pts.append((rel_t, raw_pts[-1][1], raw_pts[-1][2]))
-            elif self.last_cx != self.width / 2.0:
-                raw_pts.append((rel_t, self.last_cx, self.last_cy))
+            else:
+                raw_pts.append((rel_t, run_cx, run_cy))
 
         if not raw_pts:
-            return [(0.0, self.width / 2.0, self.height * 0.39)]
+            return [(0.0, self.width / 2.0, self.height * 0.38)]
         if len(raw_pts) == 1:
             return raw_pts
 
-        # 3-tap median + damped smoothing to eliminate single-frame detection jitter while keeping fast pans responsive
+        # 3-tap median + damped smoothing — NEVER mid-shot snap unless true sustained dialogue switch!
         med_pts: List[Tuple[float, float, float]] = []
         for i in range(len(raw_pts)):
             lo = max(0, i - 1)
@@ -840,12 +1059,14 @@ class PersonTracker:
             rt, mx, my = med_pts[i]
             _, px, py = sm_pts[-1]
             dx = mx - px
-            # Snap immediately on large scene jumps (>35% width), smooth gently on walking motion
-            if abs(dx) > self.width * 0.35:
+            if self.reel_speaker_mode == "dialogue" and abs(dx) > self.width * 0.35:
                 nx, ny = mx, my
             else:
-                nx = px + dx * 0.65
-                ny = py + (my - py) * 0.55
+                # Clamp single-step pan to steady human walking speed
+                max_step_x = self.width * 0.14 * max(0.3, rt - sm_pts[-1][0])
+                clamped_dx = max(-max_step_x, min(max_step_x, dx))
+                nx = px + clamped_dx * 0.60
+                ny = py + (my - py) * 0.35
             sm_pts.append((rt, nx, ny))
         return sm_pts
 
@@ -965,7 +1186,7 @@ def _refine_words_with_wav_rms(wav_path: str, segs: List[Dict[str, Any]]) -> Non
             return
         rms = np.sqrt(np.mean(pcm[: n_bins * hop].reshape(n_bins, hop) ** 2, axis=1) + 1e-6)
         med = float(np.percentile(rms, 25))
-        thresh = max(med * 2.2, float(np.percentile(rms, 60)) * 0.25, 180.0)
+        thresh = max(med * 2.2, float(np.percentile(rms, 60)) * 0.26, 180.0)
         total_audio_dur = (n_bins * hop) / float(sr)
 
         for s in segs:
@@ -974,33 +1195,31 @@ def _refine_words_with_wav_rms(wav_path: str, segs: List[Dict[str, Any]]) -> Non
                 continue
             s_st = max(0.0, float(s.get("start", 0.0)))
             s_en = min(total_audio_dur, max(s_st + 0.15, float(s.get("end", s_st + 0.5))))
-            # Snap segment edges to active speech bins
             b0 = max(0, int(s_st / 0.02))
             b1 = min(n_bins - 1, int(s_en / 0.02))
             active_bins = [bi for bi in range(b0, b1 + 1) if rms[bi] >= thresh]
             if active_bins:
-                act_s = max(s_st, active_bins[0] * 0.02 - 0.04)
-                act_e = min(s_en, (active_bins[-1] + 1) * 0.02 + 0.06)
+                act_s = max(s_st, active_bins[0] * 0.02 - 0.03)
+                act_e = min(s_en, (active_bins[-1] + 1) * 0.02 + 0.05)
                 if act_e - act_s >= 0.15:
                     s["start"], s["end"] = round(act_s, 3), round(act_e, 3)
 
-            # Smooth bunched/zero-length runs and overly stretched single words across active RMS speech
+            # Smooth only bunched/zero-length runs (< 0.04s) without distorting valid Whisper DTW timestamps
             i = 0
             while i < len(words):
                 ws = float(words[i].get("start", s["start"]))
                 we = float(words[i].get("end", ws))
-                if we - ws < 0.06:
+                if we - ws < 0.045:
                     j = i
-                    while j + 1 < len(words) and float(words[j + 1].get("end", 0)) - float(words[j + 1].get("start", 0)) < 0.06:
+                    while j + 1 < len(words) and float(words[j + 1].get("end", 0)) - float(words[j + 1].get("start", 0)) < 0.045:
                         j += 1
                     run_start = ws
-                    # If the immediately preceding word was artificially stretched (>0.6s), borrow its tail so bunched tail words pace smoothly
-                    if i > 0 and float(words[i - 1]["end"]) - float(words[i - 1]["start"]) > 0.55:
-                        steal = min(0.5 * (float(words[i - 1]["end"]) - float(words[i - 1]["start"])), 0.22 * (j - i + 1))
+                    if i > 0 and float(words[i - 1]["end"]) - float(words[i - 1]["start"]) > 0.50:
+                        steal = min(0.45 * (float(words[i - 1]["end"]) - float(words[i - 1]["start"])), 0.18 * (j - i + 1))
                         words[i - 1]["end"] = round(float(words[i - 1]["end"]) - steal, 3)
                         run_start = float(words[i - 1]["end"])
                     run_end = float(words[j + 1].get("start", s["end"])) if j + 1 < len(words) else float(s["end"])
-                    run_end = max(run_start + 0.18 * (j - i + 1), min(float(s["end"]), run_end))
+                    run_end = max(run_start + 0.14 * (j - i + 1), min(float(s["end"]), run_end))
                     weights = [max(2, len(re.sub(r"[^A-Za-z0-9\u0B80-\u0BFF]", "", str(words[k].get("word", ""))))) for k in range(i, j + 1)]
                     tot_w = max(1, sum(weights))
                     cur = run_start
@@ -1011,15 +1230,15 @@ def _refine_words_with_wav_rms(wav_path: str, segs: List[Dict[str, Any]]) -> Non
                         cur += wdur
                     i = j + 1
                     continue
-                if we - ws > 0.72:
+                if we - ws > 0.85:
                     wb0 = max(0, int(ws / 0.02))
                     wb1 = min(n_bins - 1, int(we / 0.02))
                     w_act = [bi for bi in range(wb0, wb1 + 1) if rms[bi] >= thresh]
                     if w_act:
-                        words[i]["start"] = round(max(ws, w_act[0] * 0.02 - 0.03), 3)
-                        words[i]["end"] = round(min(we, (w_act[-1] + 1) * 0.02 + 0.06, float(words[i]["start"]) + 0.72), 3)
+                        words[i]["start"] = round(max(ws, w_act[0] * 0.02 - 0.02), 3)
+                        words[i]["end"] = round(min(we, (w_act[-1] + 1) * 0.02 + 0.05, float(words[i]["start"]) + 0.85), 3)
                     else:
-                        words[i]["end"] = round(ws + 0.50, 3)
+                        words[i]["end"] = round(ws + 0.55, 3)
                 i += 1
     except Exception:
         pass
@@ -1059,8 +1278,9 @@ def _split_long_segment_sentences(seg: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -> None:
-    """Refines non-English / code-mixed podcast segments with SpeechRecognition (ta-IN / en-IN)
-    while keeping Whisper's segment bounds and active-RMS word timings intact (offline-safe)."""
+    """Refines non-English / code-mixed segments with SpeechRecognition (ta-IN / en-IN)
+    anchored strictly onto Whisper's real spoken word-level DTW intervals and active vocal RMS,
+    with ZERO multi-segment 5.8s merging and ZERO silence-noise placeholders."""
     if not segs:
         return
     try:
@@ -1075,66 +1295,65 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
         pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32)
         if n_ch > 1:
             pcm = pcm.reshape(-1, n_ch).mean(axis=1)
-        pad = np.zeros(int(sr_hz * 0.35), dtype=np.int16)
+        pad = np.zeros(int(sr_hz * 0.30), dtype=np.int16)
         rec = sr.Recognizer()
 
-        # Fill any >0.9s active speech gap missed by Whisper (e.g., 0..2.6s opening banter) from WAV RMS energy
-        hop = max(1, int(sr_hz * 0.02))
-        n_bins = len(pcm) // hop
-        if n_bins > 10:
-            rms = np.sqrt(np.mean(pcm[: n_bins * hop].reshape(n_bins, hop) ** 2, axis=1) + 1e-6)
-            thresh = max(float(np.percentile(rms, 20)) * 2.4, float(np.percentile(rms, 65)) * 0.22, 180.0)
-            active = rms >= thresh
-            in_sp, sp_st, last_on = False, 0, 0
-            wav_spans: List[Tuple[float, float]] = []
-            for bi, act in enumerate(active):
-                if act:
-                    if not in_sp:
-                        sp_st = max(0, bi - 3)
-                        in_sp = True
-                    last_on = bi
-                elif in_sp and (bi - last_on) > 14:
-                    sp_en = min(n_bins, last_on + 4)
-                    if (sp_en - sp_st) * 0.02 >= 0.85:
-                        wav_spans.append((sp_st * 0.02, sp_en * 0.02))
-                    in_sp = False
-            if in_sp and (n_bins - sp_st) * 0.02 >= 0.85:
-                wav_spans.append((sp_st * 0.02, n_bins * 0.02))
-            for wa, wb in wav_spans:
-                ov = sum(max(0.0, min(wb, float(s["end"])) - max(wa, float(s["start"]))) for s in segs)
-                if ov < (wb - wa) * 0.35:
-                    # Clamp placeholder cleanly so it does not overlap adjacent Whisper segments
-                    for s in segs:
-                        ss, se = float(s["start"]), float(s["end"])
-                        if wa < ss < wb:
-                            wb = min(wb, ss - 0.02)
-                        if wa < se < wb:
-                            wa = max(wa, se + 0.02)
-                    if wb - wa >= 0.7:
-                        segs.append({"start": round(wa, 3), "end": round(wb, 3), "text": "", "en_text": "", "words": [], "_placeholder": True})
-            segs.sort(key=lambda x: float(x["start"]))
+        # Split any long Whisper segment on >= 0.25s pauses BEFORE querying SR so each clip is tight (<= 3.2s)
+        pre_split: List[Dict[str, Any]] = []
+        for s in segs:
+            orig_w = s.get("words") or []
+            s_dur = float(s.get("end", 0)) - float(s.get("start", 0))
+            if len(orig_w) >= 4 and s_dur > 2.8:
+                cur_chunk: List[Dict[str, Any]] = []
+                for wi, w in enumerate(orig_w):
+                    cur_chunk.append(w)
+                    gap_n = (float(orig_w[wi + 1]["start"]) - float(w["end"])) if wi + 1 < len(orig_w) else 0.0
+                    cur_len = float(cur_chunk[-1]["end"]) - float(cur_chunk[0]["start"])
+                    if (gap_n >= 0.24 and len(cur_chunk) >= 2) or (cur_len >= 2.8 and gap_n >= 0.12 and len(cur_chunk) >= 3):
+                        tx = " ".join(str(x.get("word", "")).strip() for x in cur_chunk)
+                        pre_split.append({
+                            "start": float(cur_chunk[0]["start"]),
+                            "end": float(cur_chunk[-1]["end"]),
+                            "text": tx,
+                            "en_text": _tanglish_and_topics(tx),
+                            "words": list(cur_chunk),
+                        })
+                        cur_chunk = []
+                if cur_chunk:
+                    tx = " ".join(str(x.get("word", "")).strip() for x in cur_chunk)
+                    pre_split.append({
+                        "start": float(cur_chunk[0]["start"]),
+                        "end": float(cur_chunk[-1]["end"]),
+                        "text": tx,
+                        "en_text": _tanglish_and_topics(tx),
+                        "words": list(cur_chunk),
+                    })
+            else:
+                pre_split.append(s)
+        segs[:] = pre_split
 
-        # Group contiguous short segments into natural 2s-5.5s utterances for clean recognition
-        groups: List[List[int]] = []
-        for idx, s in enumerate(segs):
-            st, en = float(s["start"]), float(s["end"])
-            if groups:
-                prev_idx = groups[-1][-1]
-                prev_st = float(segs[groups[-1][0]]["start"])
-                prev_en = float(segs[prev_idx]["end"])
-                if st - prev_en <= 0.45 and (en - prev_st) <= 5.8:
-                    groups[-1].append(idx)
-                    continue
-            groups.append([idx])
+        def _syllable_weight(tok: str) -> float:
+            # Measure approximate spoken syllable/vowel count rather than raw Unicode byte count
+            clean_en = re.sub(r"[^a-z]", "", tok.lower())
+            if clean_en:
+                syl = len(re.findall(r"[aeiouy]+", clean_en))
+                return float(max(1.5, min(6.0, syl * 1.4 + len(clean_en) * 0.22)))
+            clean_ta = re.sub(r"[^\u0B80-\u0BFF]", "", tok)
+            if clean_ta:
+                vowels = sum(1 for c in clean_ta if ("\u0B85" <= c <= "\u0B94") or ("\u0B95" <= c <= "\u0BB9"))
+                pullis = clean_ta.count("\u0BCD")
+                syl = max(1, vowels - pullis)
+                return float(max(1.6, min(6.5, syl * 1.35)))
+            return 2.0
 
-        for grp in groups:
-            g_st = max(0.0, float(segs[grp[0]]["start"]))
-            g_en = min(len(pcm) / float(sr_hz), float(segs[grp[-1]]["end"]))
+        for s in segs:
+            g_st = max(0.0, float(s["start"]))
+            g_en = min(len(pcm) / float(sr_hz), float(s["end"]))
             g_dur = g_en - g_st
-            if g_dur < 0.7:
+            if g_dur < 0.45:
                 continue
             seg_arr = pcm[int(g_st * sr_hz):int(g_en * sr_hz)]
-            if len(seg_arr) < int(sr_hz * 0.4):
+            if len(seg_arr) < int(sr_hz * 0.35):
                 continue
             peak = max(1.0, float(np.max(np.abs(seg_arr))))
             if peak < 18000.0:
@@ -1142,34 +1361,48 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
             aud_bytes = np.concatenate([pad, np.clip(seg_arr, -32767, 32767).astype(np.int16), pad]).tobytes()
             aud = sr.AudioData(aud_bytes, sr_hz, 2)
 
-            best_txt = ""
-            for lang in ("ta-IN", "en-IN"):
+            orig_words = s.get("words") or []
+            orig_ascii_cnt = sum(1 for ow in orig_words if re.fullmatch(r"[A-Za-z0-9'\-.,?!]+", str(ow.get("word", "")).strip()))
+            prefer_en_first = len(orig_words) >= 2 and (orig_ascii_cnt / float(len(orig_words))) >= 0.65
+
+            lang_order = ("en-IN", "ta-IN") if prefer_en_first else ("ta-IN", "en-IN")
+            sr_cands: List[Tuple[float, str]] = []
+            for lang in lang_order:
                 try:
                     r = rec.recognize_google(aud, language=lang, show_all=True)
                     if isinstance(r, dict) and r.get("alternative"):
                         alt = r["alternative"][0]
                         cand = str(alt.get("transcript", "")).strip()
                         conf = float(alt.get("confidence", 0.0) or 0.0)
-                        c_words = [w for w in cand.split() if w]
-                        if lang == "ta-IN" and len(c_words) >= max(2, int(g_dur * 0.90)) and (conf >= 0.48 or conf == 0.0):
-                            best_txt = cand
-                            break
-                        if lang == "en-IN" and len(c_words) >= max(2, int(g_dur * 0.70)) and (conf >= 0.58 or conf == 0.0):
-                            best_txt = cand
-                            break
+                        c_words = [w for w in cand.split() if _clean_whisper_token(w)]
+                        min_words = max(2, int(round(g_dur * (0.75 if lang == "en-IN" else 0.85))))
+                        min_conf = 0.56 if lang == "en-IN" else 0.46
+                        if len(c_words) >= min_words and (conf >= min_conf or conf == 0.0):
+                            # Penalize severe word count under-prediction relative to Whisper acoustic tokens
+                            cadence_diff = abs(len(c_words) - len(orig_words)) * 0.08 if orig_words else 0.0
+                            score_sr = (conf if conf > 0.0 else 0.68) - cadence_diff + (0.06 if lang == lang_order[0] else 0.0)
+                            sr_cands.append((score_sr, cand))
+                            if lang == lang_order[0] and len(c_words) >= max(2, int(len(orig_words) * 0.65)) and (conf >= 0.72 or conf == 0.0):
+                                break
                 except Exception:
                     continue
-            if not best_txt:
+            if not sr_cands:
                 continue
+            sr_cands.sort(key=lambda x: -x[0])
+            best_txt = sr_cands[0][1]
 
-            # Replace group's text & distribute word timings across active RMS vocal energy inside [g_st, g_en]
-            g_words = [w for w in best_txt.split() if _clean_whisper_token(w)]
+            g_words = [_clean_whisper_token(w) for w in best_txt.split()]
+            g_words = [w for w in g_words if w]
             if not g_words:
                 continue
-            weights = [max(2, len(re.sub(r"[^A-Za-z0-9\u0B80-\u0BFF]", "", w))) for w in g_words]
-            tot_w = max(1, sum(weights))
+            # Reject Google SR if it drops > 55% of Whisper's real spoken word count (unless Whisper text was corrupted noise)
+            if orig_words and len(g_words) < max(2, int(len(orig_words) * 0.48)) and g_dur > 1.8:
+                continue
 
-            # Map cumulative character fraction through cumulative vocal RMS time so words pause in silence & lock to syllables
+            weights = [_syllable_weight(w) for w in g_words]
+            tot_w = max(1e-6, sum(weights))
+
+            # Anchor g_words STRICTLY inside active Whisper word spans & vocal RMS energy (zero silent-gap drift!)
             b0 = max(0, int(g_st * sr_hz))
             b1 = min(len(pcm), int(g_en * sr_hz))
             win_pcm = pcm[b0:b1]
@@ -1177,40 +1410,58 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
             n_sub = len(win_pcm) // bin_samp
             if n_sub >= 4:
                 sub_rms = np.sqrt(np.mean(win_pcm[: n_sub * bin_samp].reshape(n_sub, bin_samp) ** 2, axis=1) + 1e-6)
-                sub_thr = max(float(np.percentile(sub_rms, 20)) * 2.0, float(np.percentile(sub_rms, 65)) * 0.20, 140.0)
-                bin_w = np.where(sub_rms >= sub_thr, 1.0 + np.minimum(2.0, sub_rms / max(1.0, sub_thr * 2.0)), 0.04)
-                cum_w = np.concatenate([[0.0], np.cumsum(bin_w)])
+                sub_thr = max(float(np.percentile(sub_rms, 18)) * 2.1, float(np.percentile(sub_rms, 65)) * 0.28, 155.0)
+                bin_times_mid = g_st + (np.arange(n_sub, dtype=np.float32) + 0.5) * 0.02
+                if orig_words:
+                    w_mask = np.zeros(n_sub, dtype=np.float32)
+                    for ow in orig_words:
+                        ows = float(ow.get("start", g_st)) - 0.03
+                        owe = float(ow.get("end", ows + 0.1)) + 0.03
+                        w_mask[(bin_times_mid >= ows) & (bin_times_mid <= owe)] = 1.0
+                    # Pure pauses between Whisper words get near-zero weight so words jump cleanly over silence
+                    bin_w = np.where(
+                        w_mask > 0.5,
+                        np.where(sub_rms >= sub_thr * 0.65, 1.0 + np.minimum(1.8, sub_rms / max(1.0, sub_thr * 2.0)), 0.35),
+                        0.005,
+                    )
+                else:
+                    bin_w = np.where(sub_rms >= sub_thr, 1.0 + np.minimum(1.8, sub_rms / max(1.0, sub_thr * 2.0)), 0.01)
+
+                active_idx = np.where(bin_w > 0.15)[0]
+                eff_st = float(g_st + int(active_idx[0]) * 0.02) if len(active_idx) else g_st
+                eff_en = float(min(g_en, g_st + (int(active_idx[-1]) + 1) * 0.02)) if len(active_idx) else g_en
+                if eff_en - eff_st < 0.25:
+                    eff_st, eff_en = g_st, g_en
+                i0 = max(0, min(n_sub - 1, int((eff_st - g_st) / 0.02)))
+                i1 = max(i0 + 1, min(n_sub, int(np.ceil((eff_en - g_st) / 0.02))))
+                sub_bw = bin_w[i0:i1]
+                cum_w = np.concatenate([[0.0], np.cumsum(sub_bw)])
                 cum_w /= max(1e-6, float(cum_w[-1]))
-                bin_times = np.linspace(g_st, g_en, n_sub + 1)
+                bin_times = np.linspace(g_st + i0 * 0.02, g_st + i1 * 0.02, (i1 - i0) + 1)
                 fracs = [0.0]
                 acc_w = 0.0
                 for wt in weights:
                     acc_w += wt
-                    fracs.append(acc_w / float(tot_w))
+                    fracs.append(acc_w / tot_w)
                 boundaries = np.interp(fracs, cum_w, bin_times)
                 new_word_objs: List[Dict[str, Any]] = []
                 for wi, w_tok in enumerate(g_words):
                     ws = float(boundaries[wi])
                     we = max(ws + 0.08, float(boundaries[wi + 1]))
                     new_word_objs.append({"word": w_tok, "start": round(ws, 3), "end": round(we, 3)})
+                s["start"] = round(float(new_word_objs[0]["start"]), 3)
+                s["end"] = round(float(new_word_objs[-1]["end"]), 3)
             else:
                 cur_t = g_st
                 new_word_objs = []
                 for w_tok, wt in zip(g_words, weights):
-                    wd = g_dur * (wt / float(tot_w))
+                    wd = g_dur * (wt / tot_w)
                     new_word_objs.append({"word": w_tok, "start": round(cur_t, 3), "end": round(cur_t + wd, 3)})
                     cur_t += wd
 
-            # Collapse the group cleanly into its first segment and clear duplicates
-            segs[grp[0]]["start"] = round(g_st, 3)
-            segs[grp[0]]["end"] = round(g_en, 3)
-            segs[grp[0]]["text"] = " ".join(w["word"] for w in new_word_objs)
-            segs[grp[0]]["en_text"] = _tanglish_and_topics(segs[grp[0]]["text"])
-            segs[grp[0]]["words"] = new_word_objs
-            segs[grp[0]].pop("_placeholder", None)
-            for drop_i in grp[1:]:
-                segs[drop_i]["_drop"] = True
-        segs[:] = [s for s in segs if not s.get("_drop") and (s.get("text") or "").strip()]
+            s["text"] = " ".join(w["word"] for w in new_word_objs)
+            s["en_text"] = _tanglish_and_topics(s["text"])
+            s["words"] = new_word_objs
     except Exception:
         pass
 
@@ -1526,7 +1777,8 @@ def pick_editorial_plan(
             txt_parts.append(str(s.get("text", "")).strip())
             for w in s.get("words") or []:
                 ws, we = float(w.get("start", 0)), float(w.get("end", 0))
-                if we > t0 and ws < t1:
+                w_mid = (ws + we) * 0.5
+                if t0 - 0.02 <= w_mid <= t1 + 0.02 and we > t0 and ws < t1:
                     words_out.append({
                         "word": str(w.get("word", "")).strip(),
                         "start": max(t0, ws),
@@ -1917,8 +2169,20 @@ def pick_brolls_for_timeline(
     total_duration: float,
     ffmpeg_bin: str,
     global_used_brolls: Optional[set] = None,
+    explicit_enable_broll: Optional[bool] = None,
 ) -> List[Dict[str, Any]]:
-    if style_id == "ref-3-kinetic" or not broll_dirs or total_duration < 8.0:
+    # Speaker-first & Q&A/podcast styles stay locked on the speaking person unless the user explicitly requested B-roll
+    speaker_first_styles = {
+        "ref-3-kinetic",
+        "ref-4-split",
+        "ref-backseat-qa",
+        "ref-cardone-glow",
+        "ref-white-banner-2027",
+        "ref-11-banner",
+        "ref-header-banner",
+        "ref-rounded-career",
+    }
+    if (style_id in speaker_first_styles and explicit_enable_broll is not True) or not broll_dirs or total_duration < 8.0:
         return []
 
     outside_dir = next((d for d in broll_dirs if "llbs-brolls" in str(d).lower()), broll_dirs[0])
@@ -2066,16 +2330,17 @@ def pick_brolls_for_timeline(
 
     global_text = f"{text_blob} " + " ".join(s.get("en_text", "") for s in ordered_segs)
     global_ranked = rank_files_for_text(global_text, session_used)
-    global_fallback_pool = [p for sc, p in global_ranked if sc >= -35.0]
+    # Require positive topical match — never inject negative-score unrelated filler B-rolls
+    global_fallback_pool = [p for sc, p in global_ranked if sc >= 12.0]
 
     if style_id == "ref-kinetic-script":
-        interval = 3.8
+        interval = 5.4
         broll_dur = 2.0
-        t = 3.2
+        t = 3.5
     else:
-        interval = 4.5 if style_id == "ref-5-viral" else 6.0
-        broll_dur = 2.6 if style_id == "ref-5-viral" else 2.8
-        t = 3.2 if style_id == "ref-5-viral" else 4.2
+        interval = 6.6 if style_id == "ref-5-viral" else 7.2
+        broll_dur = 2.4 if style_id == "ref-5-viral" else 2.5
+        t = 3.8 if style_id == "ref-5-viral" else 4.5
     slots: List[Dict[str, Any]] = []
     # Start excluding both session_used (other reels in batch) AND recently used clips across exports
     used_names: set = set(session_used)
@@ -2086,7 +2351,7 @@ def pick_brolls_for_timeline(
         pause_window = (p_st - 0.15, p_st + 1.15)
 
     meta_cache: Dict[str, float] = {}
-    while t + broll_dur < total_duration - 1.2 and len(slots) < 10:
+    while t + broll_dur < total_duration - 1.5 and len(slots) < 4:
         if pause_window and not (t + broll_dur <= pause_window[0] or t >= pause_window[1]):
             t = pause_window[1] + 0.4
             continue
@@ -2095,14 +2360,13 @@ def pick_brolls_for_timeline(
             txt for (s0, s1, txt) in seg_timeline
             if s1 >= t - 1.2 and s0 <= t + broll_dur + 1.2
         )
-        # First prefer clips NOT in used_names AND NOT in recent_history_set
+        # Only place B-roll when local speech strongly matches a semantically relevant clip (score >= 12.0)
         fresh_ranked = [
             (sc, p) for (sc, p) in rank_files_for_text(local_text, used_names | recent_history_set)
-            if sc >= 9.0
+            if sc >= 12.0
         ]
         chosen_path: Optional[Path] = fresh_ranked[0][1] if fresh_ranked else None
         if chosen_path is None:
-            # Next try fresh clips matching the reel's spoken global topics, preferring unseen B-roll slugs
             fresh_global = [
                 cand for cand in global_fallback_pool
                 if cand.name not in used_names and cand.name not in recent_history_set
@@ -2111,11 +2375,7 @@ def pick_brolls_for_timeline(
             if fresh_global:
                 chosen_path = fresh_global[0]
         if chosen_path is None:
-            # Recycle older history clips ONLY if never used in this batch and matching local/global topic
-            recycle_ranked = [(sc, p) for (sc, p) in rank_files_for_text(local_text, used_names) if sc > -42.0]
-            chosen_path = recycle_ranked[0][1] if recycle_ranked else None
-        if chosen_path is None:
-            t += 2.2
+            t += 2.6
             continue
 
         key = str(chosen_path)
@@ -2482,7 +2742,7 @@ def build_ass_subtitles(
             ):
                 st1, et1, w1 = clean_items[idx_i + 1]
                 k1 = re.sub(r"[^a-z]", "", w1.lower())
-                if st1 - et0 <= 0.18 and et1 - st0 <= 1.25 and k1 not in CONNECTOR_SUB_WORDS:
+                if st1 - et0 <= 0.14 and et1 - st0 <= 0.90 and k1 not in CONNECTOR_SUB_WORDS:
                     grouped_items.append((st0, et1, w0, w1))
                     idx_i += 2
                     continue
@@ -2491,26 +2751,36 @@ def build_ass_subtitles(
     else:
         grouped_items = [(st0, et0, w0, None) for (st0, et0, w0) in clean_items]
 
-    # Keep every unit locked to its true acoustic speech onset (zero cumulative downstream drift!),
-    # smoothly holding phrase-final words into pauses and dissolving cleanly with \fad(65,55).
-    events: List[str] = []
-    prev_et_cs = 0
+    # Sample-locked timing: NEVER push upcoming words forward past their spoken onset!
+    # If the previous unit lingered slightly past this unit's onset, cleanly trim the previous event's end timestamp.
+    timed_units: List[Tuple[int, int, str, Optional[str]]] = []
     n_items = len(grouped_items)
     for ti, (st_f, et_f, word_a, word_b) in enumerate(grouped_items):
-        raw_st_cs = max(0, int(round(st_f * 100)))
-        raw_et_cs = max(raw_st_cs + 16, int(round(et_f * 100)))
-        st_cs = max(prev_et_cs + 1, raw_st_cs)
-        if st_cs > raw_st_cs + 4:
-            st_cs = max(prev_et_cs + 1, raw_st_cs + 4)
-
+        st_cs = max(0, int(round(st_f * 100)))
+        raw_et_cs = max(st_cs + 10, int(round(et_f * 100)))
+        if timed_units:
+            prev_st_cs, prev_et_cs, p_wa, p_wb = timed_units[-1]
+            if st_cs < prev_et_cs:
+                if st_cs >= prev_st_cs + 5:
+                    timed_units[-1] = (prev_st_cs, st_cs, p_wa, p_wb)
+                else:
+                    st_cs = prev_st_cs + 5
+                    raw_et_cs = max(st_cs + 10, raw_et_cs)
+                    timed_units[-1] = (prev_st_cs, st_cs, p_wa, p_wb)
         if ti + 1 < n_items:
-            nxt_st_cs = max(st_cs + 14, int(round(grouped_items[ti + 1][0] * 100)))
-            gap_cs = nxt_st_cs - raw_et_cs
-            hold_end = raw_et_cs + min(26, max(0, gap_cs - 2))
-            et_cs = min(nxt_st_cs - 1, max(st_cs + 20, hold_end))
+            nxt_raw_st_cs = int(round(grouped_items[ti + 1][0] * 100))
+            gap_cs = nxt_raw_st_cs - raw_et_cs
+            hold_end = raw_et_cs + min(20, max(0, gap_cs - 1))
+            if nxt_raw_st_cs > st_cs + 5:
+                et_cs = min(nxt_raw_st_cs, max(st_cs + 10, hold_end))
+            else:
+                et_cs = max(st_cs + 8, raw_et_cs)
         else:
-            et_cs = max(st_cs + 36, raw_et_cs + 20)
-        prev_et_cs = et_cs
+            et_cs = max(st_cs + 28, raw_et_cs + 18)
+        timed_units.append((st_cs, et_cs, word_a, word_b))
+
+    events: List[str] = []
+    for ti, (st_cs, et_cs, word_a, word_b) in enumerate(timed_units):
 
         if style_id == "ref-kinetic-script":
             fs_top = max(44, min(130, int(round(80 * s_sc))))
@@ -2548,13 +2818,13 @@ def build_ass_subtitles(
             if word_b is not None:
                 events.append(
                     f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b1\\fs{fs_small}\\bord3.0\\shad4\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(35,30)}}{word_a.lower()}\\N"
+                    f"{{\\fnPoppins\\b1\\fs{fs_small}\\bord3.0\\shad4\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(18,15)}}{word_a.lower()}\\N"
                     f"{{\\fnPoppins\\b1\\fs{fs_big}\\bord3.6\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&}}{word_b.lower()}"
                 )
             else:
                 events.append(
                     f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b1\\fs{fs_big}\\bord3.6\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(35,30)}}{word_a.lower()}"
+                    f"{{\\fnPoppins\\b1\\fs{fs_big}\\bord3.6\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(18,15)}}{word_a.lower()}"
                 )
         elif style_id == "ref-white-banner-2027":
             fs_setup = max(48, min(120, int(round(74 * s_sc))))
@@ -2562,13 +2832,13 @@ def build_ass_subtitles(
             if word_b is not None:
                 events.append(
                     f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b0\\fs{fs_setup}\\bord2.8\\shad4\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(35,30)}}{word_a} "
+                    f"{{\\fnPoppins\\b0\\fs{fs_setup}\\bord2.8\\shad4\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(18,15)}}{word_a} "
                     f"{{\\fnPoppins\\b1\\fs{fs_hero}\\bord3.4\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&}}{word_b.capitalize()}"
                 )
             else:
                 events.append(
                     f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b1\\fs{fs_hero}\\bord3.4\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(35,30)}}{word_a}"
+                    f"{{\\fnPoppins\\b1\\fs{fs_hero}\\bord3.4\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(18,15)}}{word_a}"
                 )
         elif style_id == "ref-cardone-glow":
             word_up = word_a.upper()
@@ -2580,12 +2850,12 @@ def build_ass_subtitles(
                 col_tag = glow_green if (has_num or ti % 2 == 0) else "&H0000F2FF&"
                 events.append(
                     f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b1\\fs{fs_c}\\bord1.5\\blur4.5\\shad0\\3c{col_tag}\\c{col_tag}\\an5\\pos(540,{fixed_y})\\fad(45,45)}}{word_up}"
+                    f"{{\\fnPoppins\\b1\\fs{fs_c}\\bord1.5\\blur4.5\\shad0\\3c{col_tag}\\c{col_tag}\\an5\\pos(540,{fixed_y})\\fad(22,20)}}{word_up}"
                 )
             else:
                 events.append(
                     f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b1\\fs{fs_c}\\bord1.5\\blur3.0\\shad0\\3c&H00FFFFFF&\\c&H00FFFFFF&\\an5\\pos(540,{fixed_y})\\fad(45,45)}}{word_up}"
+                    f"{{\\fnPoppins\\b1\\fs{fs_c}\\bord1.5\\blur3.0\\shad0\\3c&H00FFFFFF&\\c&H00FFFFFF&\\an5\\pos(540,{fixed_y})\\fad(22,20)}}{word_up}"
                 )
         else:
             word_up = word_a
@@ -3352,19 +3622,20 @@ def render_single_reel(
     ordered_segs, auto_title = pick_editorial_plan(
         segments, silences, win_dur, style_id, user_clips, used_titles=session_used_titles
     )
-    # Split long segments along natural pauses/word turns (respecting cutPacing overrides)
+    # Only split long monologues when fast pacing/kinetic cuts are intentionally enabled;
+    # keep continuous speaker shots intact to prevent artificial mid-sentence angle jumps
     ov_pacing = str(ov.get("cutPacing", "")).lower()
     if ov_pacing == "fast":
-        split_long_thresh, split_step = 2.0, 1.6
+        split_long_thresh, split_step = 3.4, 2.8
     elif ov_pacing == "slow":
-        split_long_thresh, split_step = 5.0, 4.2
+        split_long_thresh, split_step = 7.5, 6.2
     else:
-        split_long_thresh = 2.6 if style_id == "ref-kinetic-script" else 3.6
-        split_step = 2.1 if style_id == "ref-kinetic-script" else 2.8
-    if (
-        (ov_pacing in ("fast", "slow") or style_id == "ref-kinetic-script" or (person_focus == "auto" and meta["width"] >= meta["height"] * 1.3))
-        and style_id != "ref-4-split"
-    ):
+        split_long_thresh = 3.2 if style_id == "ref-kinetic-script" else 5.5
+        split_step = 2.6 if style_id == "ref-kinetic-script" else 4.5
+    should_split_long = (
+        ov_pacing in ("fast", "slow") or style_id in ("ref-kinetic-script", "ref-5-viral")
+    ) and style_id != "ref-4-split"
+    if should_split_long:
         split_segs: List[Dict[str, Any]] = []
         for s in ordered_segs:
             s0, s1 = float(s["start"]), float(s["end"])
@@ -3373,7 +3644,6 @@ def render_single_reel(
                 while cur_s + split_step < s1 - 1.2:
                     cut_pt = cur_s + split_step
                     words_in_seg = s.get("words") or []
-                    # Prefer splitting at any >=0.18s inter-word pause near cut_pt, else nearest word boundary
                     best_gap_t = None
                     best_gap_score = 999.0
                     for wi in range(len(words_in_seg) - 1):
@@ -3384,21 +3654,27 @@ def render_single_reel(
                             dist = abs(w_end - cut_pt) - (1.8 if gap >= 0.18 else 0.0)
                             if dist < best_gap_score:
                                 best_gap_score = dist
-                                best_gap_t = min(nxt_st, w_end + 0.06) if gap >= 0.12 else w_end
+                                best_gap_t = (w_end + nxt_st) * 0.5 if gap >= 0.08 else w_end
                     raw_cut = best_gap_t if best_gap_t is not None else cut_pt
                     best_w = max(cur_s + 1.4, min(s1 - 0.8, raw_cut))
                     split_segs.append({
                         **s,
                         "start": round(cur_s, 3),
                         "end": round(best_w, 3),
-                        "words": [w for w in words_in_seg if float(w["start"]) >= cur_s - 0.05 and float(w["end"]) <= best_w + 0.05],
+                        "words": [
+                            w for w in words_in_seg
+                            if cur_s <= (float(w["start"]) + float(w["end"])) * 0.5 < best_w
+                        ],
                     })
                     cur_s = best_w
                 split_segs.append({
                     **s,
                     "start": round(cur_s, 3),
                     "end": round(s1, 3),
-                    "words": [w for w in (s.get("words") or []) if float(w["start"]) >= cur_s - 0.05],
+                    "words": [
+                        w for w in (s.get("words") or [])
+                        if (float(w["start"]) + float(w["end"])) * 0.5 >= cur_s
+                    ],
                 })
             else:
                 split_segs.append(s)
@@ -3442,9 +3718,14 @@ def render_single_reel(
             cut_times.append(round(cur_t, 3))
         seg_dur = seg["n_frames"] / 30.0
         for w in seg["words"]:
-            rel_s = max(0.0, float(w["start"]) - seg["start"])
-            rel_e = min(seg_dur, max(rel_s + 0.08, float(w["end"]) - seg["start"]))
-            if rel_s < seg_dur - 0.04:
+            w_st = float(w["start"])
+            w_en = float(w["end"])
+            w_mid = (w_st + w_en) * 0.5
+            if w_mid < seg["start"] - 0.02 or w_mid > seg["end"] + 0.02:
+                continue
+            rel_s = max(0.0, w_st - seg["start"])
+            rel_e = min(seg_dur, max(rel_s + 0.08, w_en - seg["start"]))
+            if rel_s < seg_dur - 0.02:
                 timeline_words.append({
                     "word": w["word"],
                     "t_start": round(cur_t + rel_s, 3),
@@ -3460,7 +3741,8 @@ def render_single_reel(
     )
     hook_end_t = round((ordered_segs[0]["n_frames"] / 30.0), 3) if ordered_segs else 3.0
 
-    if ov.get("enableBroll", True) is False:
+    raw_enable_broll = ov.get("enableBroll", None)
+    if raw_enable_broll is False:
         broll_slots = []
     else:
         broll_slots = pick_brolls_for_timeline(
@@ -3472,6 +3754,7 @@ def render_single_reel(
             total_timeline_dur,
             ffmpeg_bin,
             global_used_brolls=session_used_brolls,
+            explicit_enable_broll=(True if raw_enable_broll is True else None),
         )
 
     # Overlays & ASS subtitles are built right after Pass A base_video so face bounds are measured on actual 1080x1920 pixels
@@ -3719,17 +4002,22 @@ def render_single_reel(
     sx_proxy = render_meta["width"] / max(1, meta["width"])
     sy_proxy = render_meta["height"] / max(1, meta["height"])
 
+    if person_tracker is not None and not is_dual_split and not crop_chain:
+        person_tracker.prepare_reel_anchor(render_win_start, render_win_end, person_focus)
+
     # Pass A: Render each segment video-only onto exact 30fps frame counts (-frames:v N -an)
     # and assemble dialogue audio in one sample-exact PCM WAV filtergraph (zero AAC concat drift).
     seg_files: List[Path] = []
     used_person_tracking = False
     for idx, seg in enumerate(ordered_segs):
         use_punch = (idx % 2 == 0) and not crop_chain
-        if person_focus == "auto" and render_meta["width"] >= render_meta["height"] * 1.3 and not crop_chain:
-            # Natural portrait headroom zoom on landscape video so full head & shoulders stay safely inside 9:16 crop
+        if style_id in ("ref-backseat-qa", "ref-cardone-glow", "ref-white-banner-2027", "ref-3-kinetic", "ref-rounded-career") and not crop_chain:
+            # Keep speaker-first framing steady across cuts without alternating zoom jumps
+            zoom_val = 1.06 if (render_meta["width"] >= render_meta["height"] * 1.3) else 1.02
+        elif person_focus == "auto" and render_meta["width"] >= render_meta["height"] * 1.3 and not crop_chain:
             zoom_val = 1.12 if use_punch else 1.04
-        elif style_id in ("ref-kinetic-script", "ref-backseat-qa", "ref-cardone-glow", "ref-white-banner-2027") and not crop_chain:
-            zoom_val = (1.16 if use_punch else 1.08) if style_id == "ref-kinetic-script" else (1.10 if use_punch else 1.02)
+        elif style_id == "ref-kinetic-script" and not crop_chain:
+            zoom_val = 1.16 if use_punch else 1.08
         else:
             zoom_val = 1.15 if (style_id in ("ref-5-viral", "ref-11-banner", "ref-header-banner") and use_punch) else 1.0
         bw_beat = ""
@@ -3795,8 +4083,9 @@ def render_single_reel(
                             expr = f"if(lt(t,{t1_k:.2f}),{seg_str},{expr})"
                         return f"'{expr}'"
 
-                    x_expr = _build_pwl([(b[0], float(b[1])) for b in crop_boxes], cw * 0.55) if (max(xs_b) - min(xs_b) > 20) else str(int(round(sorted(xs_b)[len(xs_b) // 2])))
-                    y_expr = _build_pwl([(b[0], float(b[2])) for b in crop_boxes], ch * 0.45) if (max(ys_b) - min(ys_b) > 20) else str(int(round(sorted(ys_b)[len(ys_b) // 2])))
+                    is_locked_prim = person_tracker is not None and person_tracker.reel_speaker_mode == "locked_primary"
+                    x_expr = _build_pwl([(b[0], float(b[1])) for b in crop_boxes], 1e9 if is_locked_prim else cw * 0.55) if (max(xs_b) - min(xs_b) > 20) else str(int(round(sorted(xs_b)[len(xs_b) // 2])))
+                    y_expr = _build_pwl([(b[0], float(b[2])) for b in crop_boxes], 1e9 if is_locked_prim else ch * 0.45) if (max(ys_b) - min(ys_b) > 20) else str(int(round(sorted(ys_b)[len(ys_b) // 2])))
                     seg_fc = (
                         f"[0:v]fps=30,crop={cw}:{ch}:{x_expr}:{y_expr},scale={target_w}:{target_h}:flags=lanczos,setsar=1{pad_after}{bw_beat}[vseg]"
                     )
@@ -4003,23 +4292,13 @@ def render_single_reel(
         ts = slot["timeline_start"]
         te = slot["timeline_end"]
         bd = slot["dur"]
-        # Keep B-roll 100% opaque (yuv420p) with motion-designer cubic ease-out slide entrances synced to SFX
+        # Keep B-roll 100% opaque full-frame clean cut so partial slide animation never reveals vertical edge seams
         filter_parts.append(
             f"[{in_idx}:v]trim=0:{bd:.3f},setpts=PTS-STARTPTS+{ts:.3f}/TB,fps=30,{broll_v_fmt},format=yuv420p[vb{b_idx}]"
         )
-        if transitions_on and broll_x == 0:
-            mode_m = b_idx % 3
-            if mode_m == 0:
-                x_expr = f"if(between(t-{ts:.3f}\\,0\\,0.24)\\,round(pow(1-(t-{ts:.3f})/0.24\\,3)*260)\\,0)"
-            elif mode_m == 1:
-                x_expr = f"if(between(t-{ts:.3f}\\,0\\,0.24)\\,-round(pow(1-(t-{ts:.3f})/0.24\\,3)*240)\\,0)"
-            else:
-                x_expr = f"if(between(t-{ts:.3f}\\,0\\,0.18)\\,round(pow(1-(t-{ts:.3f})/0.18\\,3)*160)\\,0)"
-        else:
-            x_expr = str(broll_x)
         next_v = f"[vov{b_idx}]"
         filter_parts.append(
-            f"{cur_v}[vb{b_idx}]overlay=x='{x_expr}':y={broll_y}:eof_action=pass:enable='between(t,{ts:.3f},{te:.3f})'{next_v}"
+            f"{cur_v}[vb{b_idx}]overlay=x={broll_x}:y={broll_y}:eof_action=pass:enable='between(t,{ts:.3f},{te:.3f})'{next_v}"
         )
         cur_v = next_v
 
@@ -4572,7 +4851,8 @@ def main() -> int:
         meta = probe_media(ffmpeg_bin, str(input_path))
         duration = meta["duration"]
         has_audio = meta["has_audio"]
-        person_tracker = PersonTracker(input_path, meta["width"], meta["height"], tmp_dir, ffmpeg_bin=ffmpeg_bin)
+        if meta["width"] <= 1920 and meta["height"] <= 1920:
+            person_tracker = PersonTracker(input_path, meta["width"], meta["height"], tmp_dir, ffmpeg_bin=ffmpeg_bin)
 
         user_clips = json.loads(args.clips_json) if args.clips_json else []
         user_crop = json.loads(args.crop_json) if args.crop_json and args.crop_json != "null" else None
@@ -4674,7 +4954,7 @@ def main() -> int:
 
             if win_start > 0.05 or win_end < duration - 0.1 or meta["width"] > 1920 or meta["height"] > 1920:
                 emit_progress(p_base + 1, f"Reel {reel_num}/{total_reels}: Preparing frame-locked 1080p clip slice...")
-                slice_path = tmp_dir / f"slice_{reel_num}.mp4"
+                slice_path = tmp_dir / f"slice_{reel_num}.mov"
                 slice_cmd = [ffmpeg_bin, "-y", "-threads", "2"]
                 if win_start > 0.05:
                     slice_cmd.extend(["-ss", f"{win_start:.3f}"])
@@ -4685,12 +4965,14 @@ def main() -> int:
                     if (meta["width"] > 1920 or meta["height"] > 1920)
                     else ""
                 )
+                # CFR 30fps, zero B-frames, 0.5s GOP, and uncompressed PCM audio eliminate VFR & AAC encoder-delay drift
                 slice_cmd.extend([
                     "-i", str(input_path),
                     "-avoid_negative_ts", "make_zero",
                     "-vf", f"{scale_expr}fps=30,format=yuv420p",
+                    "-fps_mode", "cfr", "-r", "30", "-g", "15", "-bf", "0",
                     "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16",
-                    *(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"] if has_audio else ["-an"]),
+                    *(["-af", "aresample=async=1:first_pts=0", "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"] if has_audio else ["-an"]),
                     str(slice_path),
                 ])
                 sl_res = run_cmd(slice_cmd, check=False)
