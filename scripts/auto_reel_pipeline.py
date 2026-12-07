@@ -392,7 +392,7 @@ def _word_boundary_match(text_lower: str, kw: str) -> bool:
 
 
 class PersonTracker:
-    """Finds active speaker / person face centers across macOS (Vision) and Windows/Linux (FFmpeg+NumPy motion/speaker detection)."""
+    """Finds active speaker / person face centers using OpenCV Haar/Profile + motion (Windows/Linux/macOS), Vision (macOS), or full-frame NumPy skin/motion fallback."""
 
     def __init__(self, video_path: Path, width: int, height: int, tmp_dir: Path, ffmpeg_bin: Optional[str] = None):
         self.video_path = Path(video_path)
@@ -402,25 +402,52 @@ class PersonTracker:
         self.ffmpeg_bin = ffmpeg_bin or shutil.which("ffmpeg")
         self.cap = None
         self.available = False
+        self.use_cv2 = False
+        self.use_vision = False
         self.use_ffmpeg_motion = False
         self.last_cx: float = self.width / 2.0
         self.last_cy: float = self.height / 2.0
         self.last_side: str = "center"
-        self.cache: Dict[int, List[Tuple[float, float, float, float, float]]] = {}
+        self.cache: Dict[Tuple[Any, ...], List[Tuple[float, float, float, float, float]]] = {}
         self.two_speakers: List[Tuple[float, float]] = []
+        self._cv2 = None
+        self._NSURL = None
+        self._cascades: List[Tuple[Any, bool, bool]] = []
 
         try:
             import cv2  # type: ignore
-            import objc  # type: ignore
-            from Foundation import NSURL  # type: ignore
 
-            objc.loadBundle("Vision", globals(), bundle_path="/System/Library/Frameworks/Vision.framework")
             self._cv2 = cv2
-            self._NSURL = NSURL
-            self.cap = cv2.VideoCapture(str(video_path))
-            self.available = bool(self.cap and self.cap.isOpened())
+            cap = cv2.VideoCapture(str(video_path))
+            if cap and cap.isOpened():
+                self.cap = cap
+                self.available = True
+                self.use_cv2 = True
+                data_dir = Path(getattr(cv2.data, "haarcascades", ""))
+                for fname, flipped in (
+                    ("haarcascade_frontalface_alt2.xml", False),
+                    ("haarcascade_frontalface_default.xml", False),
+                    ("haarcascade_profileface.xml", False),
+                    ("haarcascade_profileface.xml", True),
+                ):
+                    cpath = data_dir / fname
+                    if cpath.exists():
+                        clf = cv2.CascadeClassifier(str(cpath))
+                        if not clf.empty():
+                            self._cascades.append((clf, "profile" in fname, flipped))
         except Exception:
-            self.available = False
+            pass
+
+        if sys.platform == "darwin" and self.cap is not None:
+            try:
+                import objc  # type: ignore
+                from Foundation import NSURL  # type: ignore
+
+                objc.loadBundle("Vision", globals(), bundle_path="/System/Library/Frameworks/Vision.framework")
+                self._NSURL = NSURL
+                self.use_vision = True
+            except Exception:
+                self.use_vision = False
 
         if not self.available and self.ffmpeg_bin and self.video_path.exists():
             self.use_ffmpeg_motion = True
@@ -434,9 +461,94 @@ class PersonTracker:
                 pass
             self.cap = None
 
+    def _detect_fullframe_numpy(
+        self, frames_rgb: "Any", probe_w: int, probe_h: int
+    ) -> List[Tuple[float, float, float, float, float]]:
+        """Full-frame active speaker / person detector across [0..W] without podcast-only left/right blind spots."""
+        import numpy as np  # type: ignore
+
+        arr = frames_rgb.astype(np.float32)
+        n_frames = arr.shape[0]
+        if n_frames < 1:
+            return []
+
+        y0 = int(probe_h * 0.06)
+        y1 = int(probe_h * 0.72)
+        band = arr[:, y0:y1, :, :]
+        R, G, B = band[..., 0], band[..., 1], band[..., 2]
+        Cb = 128.0 - 0.168736 * R - 0.331264 * G + 0.5 * B
+        Cr = 128.0 + 0.5 * R - 0.418688 * G - 0.081312 * B
+        cmax = np.maximum(np.maximum(R, G), B)
+        cmin = np.minimum(np.minimum(R, G), B)
+        skin_mask = (
+            (R > 58.0) & (G > 30.0) & (B > 16.0)
+            & ((R - G) > 6.0) & ((cmax - cmin) > 9.0)
+            & (Cb >= 72.0) & (Cb <= 132.0) & (Cr >= 130.0) & (Cr <= 178.0)
+        ).astype(np.float32)
+
+        gray = (0.299 * R + 0.587 * G + 0.114 * B)
+        gx = np.abs(np.diff(gray, axis=2, prepend=gray[:, :, :1]))
+        gy = np.abs(np.diff(gray, axis=1, prepend=gray[:, :1, :]))
+        detail = np.minimum(1.0, (gx + gy) / 42.0)
+        # Weight skin by facial/eye/edge detail so smooth wooden walls score near zero
+        face_cue = (skin_mask * (0.28 + 1.35 * detail)).mean(axis=0)
+
+        if n_frames >= 2:
+            raw_diff = np.abs(band[1:] - band[:-1]).mean(axis=(0, 3))
+            bg_med = float(np.median(raw_diff))
+            motion_cue = np.maximum(0.0, raw_diff - bg_med * 1.15)
+        else:
+            motion_cue = np.zeros_like(face_cue)
+
+        # Emphasize upper head/shoulders rows cleanly while still detecting seated speakers
+        bh = max(1, y1 - y0)
+        row_w = np.linspace(1.15, 0.75, bh, dtype=np.float32)[:, None]
+        energy = (motion_cue * 0.14 + face_cue * 1.35 + detail.mean(axis=0) * 0.25) * row_w
+
+        # Sliding spatial box (~14% width x ~26% height) to locate genuine person blobs anywhere horizontally
+        win_x = max(5, int(round(probe_w * 0.14)) | 1)
+        win_y = max(5, int(round(bh * 0.34)) | 1)
+        kx = np.ones(win_x, dtype=np.float32) / float(win_x)
+        ky = np.ones(win_y, dtype=np.float32) / float(win_y)
+        sm_x = np.apply_along_axis(lambda r: np.convolve(r, kx, mode="same"), 1, energy)
+        sm_xy = np.apply_along_axis(lambda c: np.convolve(c, ky, mode="same"), 0, sm_x)
+
+        # Pick top global peak, plus optional secondary peak separated horizontally (>= 28% width)
+        margin_x = max(2, int(probe_w * 0.05))
+        sub = sm_xy[:, margin_x : max(margin_x + 1, probe_w - margin_x)]
+        if sub.size == 0:
+            return []
+        py1, px1_rel = np.unravel_index(int(np.argmax(sub)), sub.shape)
+        px1 = px1_rel + margin_x
+        s1 = float(sm_xy[py1, px1])
+        faces: List[Tuple[float, float, float, float, float]] = []
+
+        def _to_full(px: int, py: int, sc: float) -> Tuple[float, float, float, float, float]:
+            cx = max(self.width * 0.05, min(self.width * 0.95, (px / float(probe_w)) * self.width))
+            cy = max(self.height * 0.16, min(self.height * 0.64, ((y0 + py) / float(probe_h)) * self.height))
+            return (cx, cy, self.width * 0.16, self.height * 0.28, sc)
+
+        faces.append(_to_full(int(px1), int(py1), s1))
+
+        # Suppress around peak1 to see if a second distinct speaker sits elsewhere (e.g. left/right podcast)
+        suppress_r = max(4, int(probe_w * 0.24))
+        sm_masked = sm_xy.copy()
+        x_lo = max(0, int(px1) - suppress_r)
+        x_hi = min(probe_w, int(px1) + suppress_r)
+        sm_masked[:, x_lo:x_hi] = 0.0
+        sub2 = sm_masked[:, margin_x : max(margin_x + 1, probe_w - margin_x)]
+        if sub2.size > 0:
+            py2, px2_rel = np.unravel_index(int(np.argmax(sub2)), sub2.shape)
+            px2 = px2_rel + margin_x
+            s2 = float(sm_masked[py2, px2])
+            if s2 >= max(0.08, s1 * 0.55):
+                faces.append(_to_full(int(px2), int(py2), s2))
+
+        return faces
+
     def _detect_speaker_ffmpeg(self, t1: float, t2: Optional[float]) -> List[Tuple[float, float, float, float, float]]:
         end_t = t2 if (t2 is not None and t2 > t1 + 0.1) else (t1 + 0.45)
-        bucket = (int(round(t1 * 4.0)), int(round(end_t * 4.0)))
+        bucket = ("ff", int(round(t1 * 4.0)), int(round(end_t * 4.0)))
         if bucket in self.cache:
             return self.cache[bucket]
         if not self.ffmpeg_bin:
@@ -444,9 +556,9 @@ class PersonTracker:
         try:
             import numpy as np  # type: ignore
 
-            probe_w = 160
+            probe_w = 224
             probe_h = max(2, int(round(self.height * (probe_w / float(self.width)))) & ~1)
-            dur = max(0.35, min(6.0, end_t - t1))
+            dur = max(0.35, min(4.5, end_t - t1))
             cmd = [
                 self.ffmpeg_bin, "-v", "error",
                 "-ss", f"{max(0.0, t1):.3f}", "-t", f"{dur:.3f}",
@@ -457,74 +569,117 @@ class PersonTracker:
             res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10)
             frame_bytes = probe_w * probe_h * 3
             n_frames = len(res.stdout) // frame_bytes if frame_bytes > 0 else 0
-            if n_frames < 2:
+            if n_frames < 1:
                 return []
-            arr = np.frombuffer(res.stdout[: n_frames * frame_bytes], dtype=np.uint8).reshape((n_frames, probe_h, probe_w, 3)).astype(np.float32)
-            # Measure active speaking motion in head/mouth/upper-torso band (ignoring knees/table below 58%)
-            y0 = int(probe_h * 0.12)
-            y1 = int(probe_h * 0.58)
-            diff = np.abs(arr[1:, y0:y1, :, :] - arr[:-1, y0:y1, :, :]).mean(axis=(0, 3))
-
-            # Background floor from empty backdrop column band (median motion) so camera shake doesn't dominate
-            mid_a, mid_b = int(probe_w * 0.43), int(probe_w * 0.57)
-            bg_floor = float(np.median(diff[:, mid_a:mid_b])) if mid_b > mid_a else 0.0
-            active_diff = np.maximum(0.0, diff - bg_floor * 1.1)
-
-            left_end = int(probe_w * 0.43)
-            right_start = int(probe_w * 0.57)
-            # Focus head/mouth upper band strongly so faces stay centered
-            face_y1 = max(1, int((y1 - y0) * 0.65))
-            l_col = active_diff[:face_y1, :left_end].mean(axis=0) * 1.4 + active_diff[:, :left_end].mean(axis=0) * 0.6
-            r_col = active_diff[:face_y1, right_start:].mean(axis=0) * 1.4 + active_diff[:, right_start:].mean(axis=0) * 0.6
-
-            # Score using top 35% most active columns per speaker region (isolates head/mouth/gestures cleanly)
-            k_l = max(1, int(len(l_col) * 0.35))
-            k_r = max(1, int(len(r_col) * 0.35))
-            l_score = float(np.sort(l_col)[-k_l:].mean()) if len(l_col) else 0.0
-            r_score = float(np.sort(r_col)[-k_r:].mean()) if len(r_col) else 0.0
-
-            # Fallback static person silhouette/edge presence so quiet pauses still frame a speaker, never empty center wall
-            gray = arr[:, y0 : y0 + face_y1, :, :].mean(axis=(0, 3))
-            gx = np.abs(np.diff(gray, axis=1, prepend=gray[:, :1])).mean(axis=0)
-            l_edge = float(np.sort(gx[:left_end])[-k_l:].mean()) if len(gx[:left_end]) else 0.0
-            r_edge = float(np.sort(gx[right_start:])[-k_r:].mean()) if len(gx[right_start:]) else 0.0
-            c_edge = float(np.sort(gx[mid_a:mid_b])[-max(1, int((mid_b - mid_a) * 0.35)):].mean()) if mid_b > mid_a else 0.0
-
-            faces: List[Tuple[float, float, float, float, float]] = []
-            cy = self.height * 0.39
-            fw = self.width * 0.18
-            fh = self.height * 0.32
-            if l_score > 0.12 or r_score > 0.12:
-                # Centroid around peak active column on each side so crop lands squarely on person's head/torso
-                l_sig = l_col * 0.8 + gx[:left_end] * 0.25
-                r_sig = r_col * 0.8 + gx[right_start:] * 0.25
-                l_weights = np.maximum(0.0, l_sig - l_sig.mean() * 0.55)
-                r_weights = np.maximum(0.0, r_sig - r_sig.mean() * 0.55)
-                lx_norm = float(np.sum(np.arange(len(l_sig)) * l_weights) / max(1e-6, np.sum(l_weights))) if l_weights.sum() > 0 else float(np.argmax(l_sig))
-                rx_norm = right_start + (float(np.sum(np.arange(len(r_sig)) * r_weights) / max(1e-6, np.sum(r_weights))) if r_weights.sum() > 0 else float(np.argmax(r_sig)))
-                lx = max(self.width * 0.18, min(self.width * 0.35, (lx_norm / probe_w) * self.width))
-                rx = max(self.width * 0.65, min(self.width * 0.82, (rx_norm / probe_w) * self.width))
-                if l_edge > c_edge * 0.85 or l_score >= r_score:
-                    faces.append((lx, cy, fw, fh, l_score + l_edge * 0.02))
-                if r_edge > c_edge * 0.85 or r_score > l_score:
-                    faces.append((rx, cy, fw, fh, r_score + r_edge * 0.02))
-            elif l_edge > c_edge * 1.1 or r_edge > c_edge * 1.1:
-                # Two-speaker static shot: stay on detected person, never drift to center backdrop
-                lx = max(self.width * 0.18, min(self.width * 0.35, (float(np.argmax(gx[:left_end])) / probe_w) * self.width))
-                rx = max(self.width * 0.65, min(self.width * 0.82, ((right_start + float(np.argmax(gx[right_start:]))) / probe_w) * self.width))
-                faces.append((lx, cy, fw, fh, l_edge))
-                faces.append((rx, cy, fw, fh, r_edge))
-            else:
-                faces.append((self.width * 0.5, cy, fw, fh, max(0.05, c_edge)))
+            arr = np.frombuffer(res.stdout[: n_frames * frame_bytes], dtype=np.uint8).reshape((n_frames, probe_h, probe_w, 3))
+            faces = self._detect_fullframe_numpy(arr, probe_w, probe_h)
             self.cache[bucket] = faces
             return faces
         except Exception:
             return []
 
+    def _detect_faces_cv2_at(self, t1: float, t2: Optional[float]) -> List[Tuple[float, float, float, float, float]]:
+        bucket = ("cv", int(round(t1 * 4.0)), int(round((t2 or t1) * 4.0)))
+        if bucket in self.cache:
+            return self.cache[bucket]
+        if not self.available or self.cap is None or self._cv2 is None:
+            return []
+
+        import numpy as np  # type: ignore
+
+        cv2 = self._cv2
+        self.cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, t1 * 1000.0))
+        ok1, f1 = self.cap.read()
+        if not ok1 or f1 is None:
+            return []
+
+        f2 = None
+        if t2 is not None and t2 > t1 + 0.05:
+            self.cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, t2 * 1000.0))
+            ok2, frame2 = self.cap.read()
+            if ok2 and frame2 is not None and frame2.shape == f1.shape:
+                f2 = frame2
+
+        scale_w = 720.0
+        scale = min(1.0, scale_w / float(f1.shape[1]))
+        small1 = cv2.resize(f1, (int(f1.shape[1] * scale), int(f1.shape[0] * scale))) if scale < 1.0 else f1
+        sh, sw = small1.shape[:2]
+        gray1 = cv2.cvtColor(small1, cv2.COLOR_BGR2GRAY)
+        gray1 = cv2.equalizeHist(gray1)
+
+        motion_map = None
+        bg_med = 0.0
+        if f2 is not None:
+            small2 = cv2.resize(f2, (sw, sh)) if scale < 1.0 else f2
+            motion_map = np.abs(small2.astype(np.float32) - small1.astype(np.float32)).mean(axis=2)
+            bg_med = float(np.median(motion_map))
+
+        raw_boxes: List[Tuple[int, int, int, int, float]] = []
+        min_face = max(20, int(min(sw, sh) * 0.045))
+        for clf, is_prof, flipped in self._cascades:
+            img_in = cv2.flip(gray1, 1) if flipped else gray1
+            dets = clf.detectMultiScale(
+                img_in,
+                scaleFactor=1.12,
+                minNeighbors=4 if is_prof else 5,
+                minSize=(min_face, min_face),
+            )
+            if dets is not None and len(dets) > 0:
+                for (bx, by, bw, bh) in dets:
+                    rx = (sw - (int(bx) + int(bw))) if flipped else int(bx)
+                    raw_boxes.append((rx, int(by), int(bw), int(bh), 0.7 if not is_prof else 0.4))
+            if raw_boxes and not is_prof:
+                break
+
+        # Non-max deduplication by center distance
+        merged_boxes: List[Tuple[int, int, int, int, float]] = []
+        for bx, by, bw, bh, qual in sorted(raw_boxes, key=lambda b: -(b[2] * b[3] + b[4] * 100.0)):
+            bcx, bcy = bx + bw * 0.5, by + bh * 0.5
+            if any(abs(bcx - (mx + mw * 0.5)) < max(bw, mw) * 0.6 and abs(bcy - (my + mh * 0.5)) < max(bh, mh) * 0.6 for mx, my, mw, mh, _ in merged_boxes):
+                continue
+            merged_boxes.append((bx, by, bw, bh, qual))
+
+        faces: List[Tuple[float, float, float, float, float]] = []
+        for bx, by, bw, bh, qual in merged_boxes:
+            cx = ((bx + bw * 0.5) / float(sw)) * self.width
+            cy = ((by + bh * 0.5) / float(sh)) * self.height
+            fw = (bw / float(sw)) * self.width
+            fh = (bh / float(sh)) * self.height
+            act_mot = 0.0
+            if motion_map is not None:
+                xa = max(0, int(bx - bw * 0.15))
+                xb = min(sw, int(bx + bw * 1.15))
+                ya = max(0, int(by))
+                yb = min(sh, int(by + bh * 1.55))
+                if xb > xa and yb > ya:
+                    act_mot = max(0.0, float(motion_map[ya:yb, xa:xb].mean()) - bg_med * 1.1)
+            # Active speaking motion + clear foreground size beat static background seats/screens
+            score = act_mot * 2.4 + (fh / max(1.0, self.height)) * 5.0 + qual
+            faces.append((cx, cy, fw, fh, score))
+
+        # Fallback to full-frame skin+detail+motion right on downscaled BGR frames if Haar saw no clear front/profile face
+        if not faces:
+            pw_fb = min(224, sw)
+            ph_fb = max(2, int(round(sh * (pw_fb / float(max(1, sw))))) & ~1)
+            fb1 = cv2.resize(small1, (pw_fb, ph_fb)) if pw_fb != sw else small1
+            rgb1 = cv2.cvtColor(fb1, cv2.COLOR_BGR2RGB)
+            if f2 is not None:
+                fb2 = cv2.resize(f2, (pw_fb, ph_fb))
+                rgb2 = cv2.cvtColor(fb2, cv2.COLOR_BGR2RGB)
+                stack = np.stack([rgb1, rgb2], axis=0)
+            else:
+                stack = rgb1[None, ...]
+            faces = self._detect_fullframe_numpy(stack, pw_fb, ph_fb)
+
+        self.cache[bucket] = faces
+        return faces
+
     def _detect_faces_at_with_motion(self, t1: float, t2: Optional[float]) -> List[Tuple[float, float, float, float, float]]:
         if self.use_ffmpeg_motion:
             return self._detect_speaker_ffmpeg(t1, t2)
-        bucket = int(round(t1 * 2.0))
+        if self.use_cv2 and not self.use_vision:
+            return self._detect_faces_cv2_at(t1, t2)
+        bucket = ("vis", int(round(t1 * 2.0)))
         if bucket in self.cache:
             return self.cache[bucket]
         if not self.available or self.cap is None:
@@ -547,7 +702,7 @@ class PersonTracker:
         scale_w = 960.0
         scale = min(1.0, scale_w / float(f1.shape[1]))
         small1 = self._cv2.resize(f1, (int(f1.shape[1] * scale), int(f1.shape[0] * scale))) if scale < 1.0 else f1
-        tmp_jpg = self.tmp_dir / f"face_probe_{bucket}.jpg"
+        tmp_jpg = self.tmp_dir / f"face_probe_{bucket[1]}.jpg"
         self._cv2.imwrite(str(tmp_jpg), small1)
 
         try:
@@ -590,6 +745,11 @@ class PersonTracker:
                     motion_score = float(motion_map[y_a:y_b, x_a:x_b].mean()) + (fw / self.width) * 1.5
             faces.append((cx, cy, fw, fh, motion_score))
 
+        if not faces:
+            rgb1 = self._cv2.cvtColor(small1, self._cv2.COLOR_BGR2RGB)
+            stack = rgb1[None, ...]
+            faces = self._detect_fullframe_numpy(stack, sw, sh)
+
         self.cache[bucket] = faces
         return faces
 
@@ -621,6 +781,73 @@ class PersonTracker:
 
         self.last_cx, self.last_cy = chosen[0], chosen[1]
         return (chosen[0], chosen[1])
+
+    def track_segment_trajectory(
+        self, abs_start: float, abs_end: float, focus_mode: str = "auto"
+    ) -> List[Tuple[float, float, float]]:
+        """
+        Samples active subject centers across [abs_start .. abs_end] (up to 7 keyframes)
+        and returns smoothed (rel_t, cx, cy) pairs so FFmpeg smoothly pans with walking speakers.
+        """
+        seg_dur = max(0.2, abs_end - abs_start)
+        if focus_mode == "center" or not self.available:
+            return [(0.0, self.width / 2.0, self.height * 0.42)]
+
+        n_pts = max(2, min(7, int(round(seg_dur / 0.55)) + 1))
+        raw_pts: List[Tuple[float, float, float]] = []
+        for i in range(n_pts):
+            rel_t = (seg_dur * i) / float(max(1, n_pts - 1))
+            t_probe = min(abs_end - 0.05, abs_start + rel_t)
+            t_next = min(abs_end, t_probe + 0.24)
+            faces = self._detect_faces_at_with_motion(
+                t_probe, t_next if (t_next > t_probe + 0.08) else None
+            )
+            if faces:
+                if focus_mode == "left":
+                    chosen = min(faces, key=lambda f: f[0])
+                elif focus_mode == "right":
+                    chosen = max(faces, key=lambda f: f[0])
+                else:
+                    # Slight temporal continuity preference within the same shot so background jitter doesn't steal focus
+                    def _rank(f: Tuple[float, float, float, float, float]) -> float:
+                        dist_norm = abs(f[0] - self.last_cx) / max(1.0, self.width)
+                        cont_bonus = max(0.0, 0.35 - dist_norm) * 0.45 if self.last_cx != self.width / 2.0 else 0.0
+                        return f[4] + cont_bonus
+                    chosen = max(faces, key=_rank)
+                self.last_cx, self.last_cy = chosen[0], chosen[1]
+                raw_pts.append((rel_t, chosen[0], chosen[1]))
+            elif raw_pts:
+                raw_pts.append((rel_t, raw_pts[-1][1], raw_pts[-1][2]))
+            elif self.last_cx != self.width / 2.0:
+                raw_pts.append((rel_t, self.last_cx, self.last_cy))
+
+        if not raw_pts:
+            return [(0.0, self.width / 2.0, self.height * 0.39)]
+        if len(raw_pts) == 1:
+            return raw_pts
+
+        # 3-tap median + damped smoothing to eliminate single-frame detection jitter while keeping fast pans responsive
+        med_pts: List[Tuple[float, float, float]] = []
+        for i in range(len(raw_pts)):
+            lo = max(0, i - 1)
+            hi = min(len(raw_pts), i + 2)
+            xs = sorted(p[1] for p in raw_pts[lo:hi])
+            ys = sorted(p[2] for p in raw_pts[lo:hi])
+            med_pts.append((raw_pts[i][0], xs[len(xs) // 2], ys[len(ys) // 2]))
+
+        sm_pts: List[Tuple[float, float, float]] = [med_pts[0]]
+        for i in range(1, len(med_pts)):
+            rt, mx, my = med_pts[i]
+            _, px, py = sm_pts[-1]
+            dx = mx - px
+            # Snap immediately on large scene jumps (>35% width), smooth gently on walking motion
+            if abs(dx) > self.width * 0.35:
+                nx, ny = mx, my
+            else:
+                nx = px + dx * 0.65
+                ny = py + (my - py) * 0.55
+            sm_pts.append((rt, nx, ny))
+        return sm_pts
 
     def detect_two_speakers(self, abs_start: float, abs_end: float) -> Optional[Tuple[Tuple[float, float], Tuple[float, float]]]:
         for t in (abs_start + (abs_end - abs_start) * 0.2, (abs_start + abs_end) * 0.5, abs_start + (abs_end - abs_start) * 0.8):
@@ -2321,13 +2548,13 @@ def build_ass_subtitles(
             if word_b is not None:
                 events.append(
                     f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b1\\fs{fs_small}\\bord1.5\\shad5\\blur0.6\\c&H00FFFFFF&\\an5\\pos(540,{fixed_y})\\fad(50,45)}}{word_a.lower()}\\N"
-                    f"{{\\fnPoppins\\b1\\fs{fs_big}\\bord2.0\\shad6\\blur0.6\\c&H00FFFFFF&}}{word_b.lower()}"
+                    f"{{\\fnPoppins\\b1\\fs{fs_small}\\bord3.0\\shad4\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(35,30)}}{word_a.lower()}\\N"
+                    f"{{\\fnPoppins\\b1\\fs{fs_big}\\bord3.6\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&}}{word_b.lower()}"
                 )
             else:
                 events.append(
                     f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b1\\fs{fs_big}\\bord2.0\\shad6\\blur0.6\\c&H00FFFFFF&\\an5\\pos(540,{fixed_y})\\fad(50,45)}}{word_a.lower()}"
+                    f"{{\\fnPoppins\\b1\\fs{fs_big}\\bord3.6\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(35,30)}}{word_a.lower()}"
                 )
         elif style_id == "ref-white-banner-2027":
             fs_setup = max(48, min(120, int(round(74 * s_sc))))
@@ -2335,13 +2562,13 @@ def build_ass_subtitles(
             if word_b is not None:
                 events.append(
                     f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b0\\fs{fs_setup}\\bord1.5\\shad5\\blur0.6\\c&H00FFFFFF&\\an5\\pos(540,{fixed_y})\\fad(55,50)}}{word_a} "
-                    f"{{\\fnPoppins\\b1\\fs{fs_hero}\\bord2.0\\shad6\\blur0.6\\c&H00FFFFFF&}}{word_b.capitalize()}"
+                    f"{{\\fnPoppins\\b0\\fs{fs_setup}\\bord2.8\\shad4\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(35,30)}}{word_a} "
+                    f"{{\\fnPoppins\\b1\\fs{fs_hero}\\bord3.4\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&}}{word_b.capitalize()}"
                 )
             else:
                 events.append(
                     f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b1\\fs{fs_hero}\\bord2.0\\shad6\\blur0.6\\c&H00FFFFFF&\\an5\\pos(540,{fixed_y})\\fad(55,50)}}{word_a}"
+                    f"{{\\fnPoppins\\b1\\fs{fs_hero}\\bord3.4\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(35,30)}}{word_a}"
                 )
         elif style_id == "ref-cardone-glow":
             word_up = word_a.upper()
@@ -2409,9 +2636,9 @@ def _compute_subject_crop(
         ch = max(240, int(round(sh / z)) & ~1)
         cw = min(sw, max(320, int(round(ch * t_aspect)) & ~1))
         center_x = sw / 2.0 if cx is None else cx
-        center_y = sh * 0.39 if cy is None else cy
+        center_y = sh * 0.36 if cy is None else cy
         x0 = max(0, min(sw - cw, int(round(center_x - cw / 2.0)) & ~1))
-        y0 = max(0, min(sh - ch, int(round(center_y - ch * 0.36)) & ~1))
+        y0 = max(0, min(sh - ch, int(round(center_y - ch * 0.29)) & ~1))
     elif s_aspect < t_aspect - 0.02:
         cw = max(240, int(round(sw / z)) & ~1)
         ch = min(sh, max(240, int(round(cw / t_aspect)) & ~1))
@@ -3499,10 +3726,10 @@ def render_single_reel(
     for idx, seg in enumerate(ordered_segs):
         use_punch = (idx % 2 == 0) and not crop_chain
         if person_focus == "auto" and render_meta["width"] >= render_meta["height"] * 1.3 and not crop_chain:
-            # Tight studio portrait framing on multi-speaker 16:9 podcasts: keeps speaker centered and excludes neighbor edges
-            zoom_val = 1.30 if use_punch else 1.22
+            # Natural portrait headroom zoom on landscape video so full head & shoulders stay safely inside 9:16 crop
+            zoom_val = 1.12 if use_punch else 1.04
         elif style_id in ("ref-kinetic-script", "ref-backseat-qa", "ref-cardone-glow", "ref-white-banner-2027") and not crop_chain:
-            zoom_val = (1.18 if use_punch else 1.10) if style_id == "ref-kinetic-script" else (1.12 if use_punch else 1.0)
+            zoom_val = (1.16 if use_punch else 1.08) if style_id == "ref-kinetic-script" else (1.10 if use_punch else 1.02)
         else:
             zoom_val = 1.15 if (style_id in ("ref-5-viral", "ref-11-banner", "ref-header-banner") and use_punch) else 1.0
         bw_beat = ""
@@ -3529,22 +3756,61 @@ def render_single_reel(
                 f"[0:v]fps=30,{crop_chain}scale={target_w}:{target_h}:force_original_aspect_ratio=increase,crop={target_w}:{target_h},setsar=1{pad_after}{bw_beat}[vseg]"
             )
         else:
-            subj = (
-                person_tracker.pick_subject_center(
+            traj = (
+                person_tracker.track_segment_trajectory(
                     render_win_start + seg["start"], render_win_start + seg["end"], person_focus
                 )
                 if person_tracker is not None
-                else None
+                else []
             )
-            if subj is not None:
+            if traj:
                 used_person_tracking = True
-                cx, cy = subj[0] * sx_proxy, subj[1] * sy_proxy
+                crop_boxes = []
+                cw, ch = 1080, 1920
+                for rel_t, raw_cx, raw_cy in traj:
+                    bcw, bch, bx0, by0 = _compute_subject_crop(
+                        render_meta["width"], render_meta["height"], target_w, target_h,
+                        raw_cx * sx_proxy, raw_cy * sy_proxy, zoom=zoom_val
+                    )
+                    cw, ch = bcw, bch
+                    crop_boxes.append((rel_t, bx0, by0))
+                xs_b = [b[1] for b in crop_boxes]
+                ys_b = [b[2] for b in crop_boxes]
+                if len(crop_boxes) >= 2 and (max(xs_b) - min(xs_b) > 20 or max(ys_b) - min(ys_b) > 20):
+                    def _build_pwl(pairs: List[Tuple[float, float]], snap_thresh: float) -> str:
+                        if len(pairs) == 1:
+                            return str(int(round(pairs[0][1])))
+                        expr = str(int(round(pairs[-1][1])))
+                        for k in range(len(pairs) - 2, -1, -1):
+                            t0_k, v0_k = pairs[k]
+                            t1_k, v1_k = pairs[k + 1]
+                            dt_k = max(0.05, t1_k - t0_k)
+                            dv = v1_k - v0_k
+                            if abs(dv) > snap_thresh or abs(dv / dt_k) < 0.5:
+                                # Instant crisp switch across two-speaker cuts or stationary hold
+                                seg_str = str(int(round(v0_k)))
+                            else:
+                                slope = dv / dt_k
+                                seg_str = f"{v0_k:.1f}+({slope:.2f})*(t-{t0_k:.2f})"
+                            expr = f"if(lt(t,{t1_k:.2f}),{seg_str},{expr})"
+                        return f"'{expr}'"
+
+                    x_expr = _build_pwl([(b[0], float(b[1])) for b in crop_boxes], cw * 0.55) if (max(xs_b) - min(xs_b) > 20) else str(int(round(sorted(xs_b)[len(xs_b) // 2])))
+                    y_expr = _build_pwl([(b[0], float(b[2])) for b in crop_boxes], ch * 0.45) if (max(ys_b) - min(ys_b) > 20) else str(int(round(sorted(ys_b)[len(ys_b) // 2])))
+                    seg_fc = (
+                        f"[0:v]fps=30,crop={cw}:{ch}:{x_expr}:{y_expr},scale={target_w}:{target_h}:flags=lanczos,setsar=1{pad_after}{bw_beat}[vseg]"
+                    )
+                else:
+                    med_x = int(round(sorted(xs_b)[len(xs_b) // 2])) & ~1
+                    med_y = int(round(sorted(ys_b)[len(ys_b) // 2])) & ~1
+                    seg_fc = (
+                        f"[0:v]fps=30,crop={cw}:{ch}:{med_x}:{med_y},scale={target_w}:{target_h}:flags=lanczos,setsar=1{pad_after}{bw_beat}[vseg]"
+                    )
             else:
-                cx, cy = None, None
-            cw, ch, x0, y0 = _compute_subject_crop(render_meta["width"], render_meta["height"], target_w, target_h, cx, cy, zoom=zoom_val)
-            seg_fc = (
-                f"[0:v]fps=30,crop={cw}:{ch}:{x0}:{y0},scale={target_w}:{target_h}:flags=lanczos,setsar=1{pad_after}{bw_beat}[vseg]"
-            )
+                cw, ch, x0, y0 = _compute_subject_crop(render_meta["width"], render_meta["height"], target_w, target_h, None, None, zoom=zoom_val)
+                seg_fc = (
+                    f"[0:v]fps=30,crop={cw}:{ch}:{x0}:{y0},scale={target_w}:{target_h}:flags=lanczos,setsar=1{pad_after}{bw_beat}[vseg]"
+                )
 
         n_frames = int(seg["n_frames"])
         seg_dur = n_frames / 30.0
