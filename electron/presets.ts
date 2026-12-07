@@ -141,10 +141,19 @@ const BUILTIN_SPECS: BuiltInSpec[] = [
 ];
 
 function getReelEditorRootDir(): string {
-  return (
-    process.env.LLBS_REEL_EDITOR_DIR ||
-    path.join(os.homedir(), '.gemini', 'antigravity', 'scratch', 'reel-editor')
-  );
+  const candidates = [
+    process.env.LLBS_REEL_EDITOR_DIR,
+    typeof process.resourcesPath === 'string'
+      ? path.join(process.resourcesPath, 'reel-engine')
+      : undefined,
+    path.resolve(__dirname, '..', 'reel-engine'),
+    path.resolve(process.cwd(), 'reel-engine'),
+    path.join(os.homedir(), '.gemini', 'antigravity', 'scratch', 'reel-editor'),
+  ];
+  for (const dir of candidates) {
+    if (dir && fs.existsSync(dir)) return dir;
+  }
+  return path.join(os.homedir(), '.gemini', 'antigravity', 'scratch', 'reel-editor');
 }
 
 export function ensureBuiltInPresets(): void {
@@ -261,7 +270,7 @@ export function ensureBuiltInPresets(): void {
 
         const portablePreset: Preset = {
           ...presetData,
-          locked: true,
+          locked: presetData.locked ?? false,
           reference: {
             ...presetData.reference,
             ...(thumbResolved ? { thumbnailPath: thumbResolved } : {}),
@@ -290,7 +299,7 @@ export function ensureBuiltInPresets(): void {
             const cur = PresetSchema.safeParse(JSON.parse(fs.readFileSync(dstJson, 'utf8')));
             if (
               !cur.success ||
-              !cur.data.locked ||
+              (Boolean(presetData.locked) && !cur.data.locked) ||
               (thumbResolved && (!cur.data.reference.thumbnailPath || !fs.existsSync(cur.data.reference.thumbnailPath)))
             ) {
               shouldWrite = true;

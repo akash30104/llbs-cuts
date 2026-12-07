@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "id": "ref-backseat-qa",
+  "name": "Backseat Q&A — Bold Clean White",
+  "description": "9:16 portrait close-up, stacked bold white sans captions below face, punch cuts, -14 LUFS.",
+  "createdAt": "2026-12-07T05:53:00.000Z",
+  "builtIn": false,
+  "locked": false,
+  "reference": {
+    "videoPath": "I took your questions from the backseat 🚙 on building a business, leading a team, and figuring .mp4",
+    "thumbnailPath": "assets/ref-backseat-qa/thumbnail.jpg",
+    "previewPath": "assets/ref-backseat-qa/preview.mp4",
+    "duration": 53.01,
+    "width": 720,
+    "height": 1280
+  },
+  "crop": {
+    "aspect": "9:16",
+    "anchor": "center"
+  },
+  "length": {
+    "mode": "max",
+    "seconds": 60
+  },
+  "rhythm": {
+    "mode": "pattern",
+    "shotLengths": [
+      6.77,
+      8.24,
+      38
+    ]
+  },
+  "styleProfile": {
+    "cutPacing": "medium",
+    "transitionStyle": "cut",
+    "musicEnergy": "calm",
+    "sfxEnabled": false,
+    "sfxTimestamps": [],
+    "textPosition": "bottom-safe",
+    "accentColor": "#FFFFFF",
+    "colorGrade": {
+      "contrast": 1.06,
+      "saturation": 1.02,
+      "brightness": 0,
+      "temperature": 0,
+      "tint": 0,
+      "highlights": 0,
+      "shadows": 0,
+      "blackPoint": 0,
+      "whitePoint": 1,
+      "strength": 100,
+      "ffmpegFilter": "eq=contrast=1.06:saturation=1.02",
+      "cubeLutPath": "assets/ref-backseat-qa/reference.cube"
+    }
+  },
+  "tags": [
+    "custom",
+    "backseat",
+    "qa",
+    "bold-white",
+    "9:16"
+  ]
+}

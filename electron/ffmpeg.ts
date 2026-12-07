@@ -54,9 +54,17 @@ export interface BuildFfmpegOptions {
   videoEncoder?: VideoEncoderOption;
 }
 
+export interface ExtraAudioTrackExport {
+  filePath: string;
+  startTime: number;
+  volume: number;
+  role: 'track' | 'cleaned-dialogue' | 'sfx';
+}
+
 export interface ExportOptions {
   crf?: number;
   hardwareAcceleration?: boolean;
+  extraAudioTracks?: ExtraAudioTrackExport[];
 }
 
 function resolveUnpackedBinary(binaryPath: string | null | undefined): string {
@@ -78,10 +86,17 @@ function findSystemBinary(name: string): string | null {
     const cmd = process.platform === 'win32' ? 'where' : 'which';
     const out = execFileSync(cmd, [name], { encoding: 'utf8', timeout: 2000 }).trim();
     const first = out.split(/\r?\n/).find((line) => line.trim() && fs.existsSync(line.trim()));
-    return first ? first.trim() : null;
+    if (first) return first.trim();
   } catch {
-    return null;
+    // try fallback paths
   }
+  if (process.platform !== 'win32') {
+    for (const dir of ['/opt/homebrew/bin', '/usr/local/bin', path.join(os.homedir(), '.local', 'bin')]) {
+      const candidate = path.join(dir, name);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
 }
 
 export function getFfmpegPath(): string {
@@ -461,6 +476,114 @@ function getHardwareCandidates(): VideoEncoderOption[] {
   return [];
 }
 
+export function buildFfmpegArgsWithExtraAudio(
+  state: ProjectState,
+  outputPath: string,
+  options: BuildFfmpegOptions & { extraAudioTracks: ExtraAudioTrackExport[] }
+): string[] {
+  const tracks = options.extraAudioTracks.filter((t) => t.filePath && fs.existsSync(t.filePath));
+  if (tracks.length === 0) {
+    return buildFfmpegArgs(state, outputPath, options);
+  }
+  if (!state.sourcePath) {
+    throw new Error('Cannot build FFmpeg arguments without a sourcePath.');
+  }
+
+  const crf = options.crf ?? 18;
+  const videoEncoder: VideoEncoderOption = options.videoEncoder ?? 'libx264';
+  const clips =
+    state.clips.length > 0
+      ? state.clips
+      : [{ id: 'clip-1', start: 0, end: state.duration }];
+  const hasOddSource = state.width % 2 !== 0 || state.height % 2 !== 0;
+  const hasCleanedDialogue = tracks.some((t) => t.role === 'cleaned-dialogue');
+  const keepBaseAudio = state.hasAudio !== false && !hasCleanedDialogue;
+
+  let videoFilter: string | null = null;
+  if (state.crop) {
+    videoFilter = `crop=${state.crop.width}:${state.crop.height}:${state.crop.x}:${state.crop.y}`;
+  } else if (hasOddSource) {
+    videoFilter = 'pad=ceil(iw/2)*2:ceil(ih/2)*2';
+  }
+
+  const args: string[] = ['-y'];
+  const encoderArgs = getVideoEncoderArgs(videoEncoder, crf);
+  const filterParts: string[] = [];
+  const baseStreamInputs: string[] = [];
+
+  clips.forEach((clip, idx) => {
+    args.push('-ss', clip.start.toFixed(3), '-to', clip.end.toFixed(3), '-i', state.sourcePath!);
+    baseStreamInputs.push(keepBaseAudio ? `[${idx}:v][${idx}:a]` : `[${idx}:v]`);
+  });
+
+  if (clips.length === 1) {
+    if (videoFilter) {
+      filterParts.push(`[0:v]${videoFilter}[vout]`);
+    } else {
+      filterParts.push(`[0:v]null[vout]`);
+    }
+    if (keepBaseAudio) {
+      filterParts.push(`[0:a]anull[abase]`);
+    }
+  } else if (keepBaseAudio) {
+    if (videoFilter) {
+      filterParts.push(`${baseStreamInputs.join('')}concat=n=${clips.length}:v=1:a=1[vcat][abase]`);
+      filterParts.push(`[vcat]${videoFilter}[vout]`);
+    } else {
+      filterParts.push(`${baseStreamInputs.join('')}concat=n=${clips.length}:v=1:a=1[vout][abase]`);
+    }
+  } else if (videoFilter) {
+    filterParts.push(`${baseStreamInputs.join('')}concat=n=${clips.length}:v=1:a=0[vcat]`);
+    filterParts.push(`[vcat]${videoFilter}[vout]`);
+  } else {
+    filterParts.push(`${baseStreamInputs.join('')}concat=n=${clips.length}:v=1:a=0[vout]`);
+  }
+
+  const mixLabels: string[] = [];
+  if (keepBaseAudio) {
+    mixLabels.push('[abase]');
+  }
+
+  const trimOffset = clips[0]?.start ?? 0;
+  tracks.forEach((tr, i) => {
+    const inIdx = clips.length + i;
+    args.push('-i', tr.filePath);
+    const relativeStart = Math.max(0, (tr.startTime ?? 0) - (tr.role === 'cleaned-dialogue' ? 0 : trimOffset));
+    const delayMs = Math.max(0, Math.round(relativeStart * 1000));
+    const vol = Number.isFinite(tr.volume) ? Math.max(0, Math.min(2, tr.volume)) : 1;
+    filterParts.push(
+      `[${inIdx}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${vol.toFixed(2)},adelay=${delayMs}:all=1[atr${i}]`
+    );
+    mixLabels.push(`[atr${i}]`);
+  });
+
+  if (mixLabels.length === 1) {
+    filterParts.push(`${mixLabels[0]}anull[aout]`);
+  } else {
+    filterParts.push(
+      `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.95[aout]`
+    );
+  }
+
+  args.push(
+    '-filter_complex',
+    filterParts.join(';'),
+    '-map',
+    '[vout]',
+    '-map',
+    '[aout]',
+    ...encoderArgs,
+    '-c:a',
+    'aac',
+    '-b:a',
+    '192k',
+    '-movflags',
+    '+faststart',
+    outputPath
+  );
+  return args;
+}
+
 export function startFfmpegExport(
   state: ProjectState,
   outputPath: string,
@@ -504,7 +627,14 @@ export function startFfmpegExport(
   let cancelled = false;
 
   const runAttempt = (encoder: VideoEncoderOption) => {
-    const args = buildFfmpegArgs(state, resolvedOut, { crf, videoEncoder: encoder });
+    const args =
+      options.extraAudioTracks && options.extraAudioTracks.length > 0
+        ? buildFfmpegArgsWithExtraAudio(state, resolvedOut, {
+            crf,
+            videoEncoder: encoder,
+            extraAudioTracks: options.extraAudioTracks,
+          })
+        : buildFfmpegArgs(state, resolvedOut, { crf, videoEncoder: encoder });
     logger.info(`Starting FFmpeg export (${encoder}, crf=${crf}): ${args.join(' ')}`);
 
     return new Promise<void>((resolve, reject) => {

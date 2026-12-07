@@ -57,8 +57,23 @@ export interface McpConfigInfo {
   connected: boolean;
 }
 
+import type {
+  AudioClipRange,
+  AudioExtractItemInput,
+  AudioExtractOptions,
+  AudioExtractResultItem,
+  AudioOutputFormat,
+  AudioSampleRateOption,
+  AudioToolsStatus,
+  ConflictPolicy,
+} from '../electron/audioExtract';
+import type {
+  AudioTranscriptionResult,
+  TranscriptSegment,
+} from '../electron/audioTranscription';
 import type { AutosaveData } from '../electron/autosave';
-import type { AppSettings } from '../electron/settingsSchema';
+import type { ExtraAudioTrackExport } from '../electron/ffmpeg';
+import type { AppSettings, AudioExtractSettings } from '../electron/settingsSchema';
 import type {
   ColorLutInfo,
   GeneratedReelItem,
@@ -74,7 +89,18 @@ import type {
 import type { Preset, PresetLoadResult } from './presets/schema';
 
 export type {
+  AudioClipRange,
+  AudioExtractItemInput,
+  AudioExtractOptions,
+  AudioExtractResultItem,
+  AudioExtractSettings,
+  AudioOutputFormat,
+  AudioSampleRateOption,
+  AudioToolsStatus,
+  AudioTranscriptionResult,
   ColorLutInfo,
+  ConflictPolicy,
+  ExtraAudioTrackExport,
   GeneratedReelItem,
   MusicMode,
   PersonFocusMode,
@@ -83,6 +109,7 @@ export type {
   RenderReelStyleResult,
   SkillInfo,
   SkillsAndStylesPayload,
+  TranscriptSegment,
   VendorRepoInfo,
 };
 
@@ -110,7 +137,11 @@ export interface VideoEditorAPI {
   saveVideoDialog: (defaultName?: string) => Promise<string | null>;
   probeVideo: (filePath: string) => Promise<VideoMetadata>;
   getPathForFile: (file: File) => string;
-  exportVideo: (state: ProjectState, outputPath: string) => Promise<void>;
+  exportVideo: (
+    state: ProjectState,
+    outputPath: string,
+    extraAudioTracks?: ExtraAudioTrackExport[]
+  ) => Promise<void>;
   cancelExport: () => Promise<void>;
   onExportProgress: (cb: (progress: ExportProgress) => void) => () => void;
   getMcpConfigInfo: () => Promise<McpConfigInfo>;
@@ -152,6 +183,55 @@ export interface VideoEditorAPI {
   onAppError: (
     cb: (err: { title: string; message: string; details?: string }) => void
   ) => () => void;
+  checkAudioTools: () => Promise<AudioToolsStatus>;
+  pickAudioSourceFiles: () => Promise<string[]>;
+  pickAudioSourceFolder: () => Promise<{ folderPath: string | null; files: string[] }>;
+  scanAudioSourcePaths: (paths: string[]) => Promise<{ files: string[]; skipped: string[] }>;
+  chooseAudioOutputFolder: () => Promise<string | null>;
+  startAudioExtract: (
+    items: AudioExtractItemInput[],
+    options: AudioExtractOptions
+  ) => Promise<{ cancelled: boolean }>;
+  cancelAudioExtract: (itemId?: string) => Promise<void>;
+  resolveAudioConflict: (payload: {
+    conflictId: string;
+    decision: 'overwrite' | 'rename' | 'skip';
+    applyToAll?: boolean;
+  }) => Promise<void>;
+  showAudioInFolder: (filePath: string) => Promise<void>;
+  transcribeExtractedAudio: (payload: {
+    audioPath: string;
+    whisperModel?: string;
+    sourceVideoPath?: string | null;
+  }) => Promise<AudioTranscriptionResult>;
+  saveAudioSrt: (payload: { defaultName: string; srtContent: string }) => Promise<string | null>;
+  cleanExtractedAudio: (payload: {
+    audioPath: string;
+    outputDir?: string;
+    useDemucs?: boolean;
+  }) => Promise<AudioExtractResultItem>;
+  onAudioExtractProgress: (
+    cb: (progress: {
+      itemId: string;
+      status: 'downloading' | 'probing' | 'converting';
+      percent: number;
+      stage: string;
+    }) => void
+  ) => () => void;
+  onAudioExtractDone: (cb: (result: AudioExtractResultItem) => void) => () => void;
+  onAudioExtractError: (
+    cb: (err: { itemId: string; error: string; cancelled?: boolean }) => void
+  ) => () => void;
+  onAudioExtractConflict: (
+    cb: (conflict: {
+      conflictId: string;
+      itemId: string;
+      sourceLabel: string;
+      existingPath: string;
+      renamedPath: string;
+    }) => void
+  ) => () => void;
+  onAudioExtractQueueDone: (cb: (payload: { cancelled: boolean }) => void) => () => void;
 }
 
 declare global {

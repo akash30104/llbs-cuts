@@ -574,7 +574,7 @@ export function clearProject(): void {
 }
 
 export async function exportVideo(outputPath: string): Promise<void> {
-  const { project, hasAudio } = useEditorStore.getState();
+  const { project, hasAudio, editorAudioTracks } = useEditorStore.getState();
   if (!project.sourcePath) {
     throw new Error('No video loaded.');
   }
@@ -582,9 +582,22 @@ export async function exportVideo(outputPath: string): Promise<void> {
     throw new Error('Output path is required.');
   }
 
+  const extraAudioTracks = editorAudioTracks
+    .filter((t) => !t.muted && t.filePath)
+    .map((t) => ({
+      filePath: t.filePath,
+      startTime: t.startTime,
+      volume: t.volume,
+      role: t.role,
+    }));
+
   useEditorStore.setState({ isExporting: true, exportProgress: 0, toast: null });
   try {
-    await window.videoEditorAPI.exportVideo({ ...project, hasAudio }, outputPath);
+    await window.videoEditorAPI.exportVideo(
+      { ...project, hasAudio },
+      outputPath,
+      extraAudioTracks.length > 0 ? extraAudioTracks : undefined
+    );
     useEditorStore.setState({
       isExporting: false,
       exportProgress: 100,

@@ -185,7 +185,7 @@ function getExternalReelWorkspaceDir(): string {
   return path.join(os.homedir(), '.gemini', 'antigravity', 'scratch', 'reel-editor');
 }
 
-function resolvePythonExecutable(reelDir: string): string | null {
+export function resolvePythonExecutable(reelDir: string): string | null {
   if (process.env.LLBS_PYTHON_BIN && fs.existsSync(process.env.LLBS_PYTHON_BIN)) {
     return process.env.LLBS_PYTHON_BIN;
   }
@@ -597,6 +597,54 @@ export function loadReelEditorStyles(): ReelStyleInfo[] {
       ]),
       linkedScript: 'auto_reel_pipeline.py',
     },
+    {
+      id: 'ref-backseat-qa',
+      name: 'Backseat Q&A — Bold Clean White',
+      shortLabel: 'Backseat Q&A',
+      sourcePath: path.join(reelDir, 'GEMINI.md'),
+      palette: ['#FFFFFF', '#18181B', '#0A0A0A'],
+      framingRule: 'Full 9:16 portrait close-up, crisp natural grade, quick emphasis punch-ins',
+      subtitleRule: 'Stacked bold white Poppins captions below chin (small setup over large hero word)',
+      audioRule: '-14.0 LUFS dialogue + mild calm BGM (-26 dB)',
+      colorFilter: 'eq=contrast=1.06:saturation=1.02',
+      bgmTrack: path.join(audioDir, 'podcast_ambient_bgm.mp3'),
+      bgmDb: -26,
+      hasBgmAsset: bgmExists('podcast_ambient_bgm.mp3'),
+      fontsAvailable: fonts(['Poppins-Bold.ttf', 'Poppins-SemiBold.ttf', 'Montserrat-Regular.ttf']),
+      linkedScript: 'auto_reel_pipeline.py',
+    },
+    {
+      id: 'ref-cardone-glow',
+      name: 'Cardone Stage — Neon Yellow & Green Glow',
+      shortLabel: 'Cardone Glow',
+      sourcePath: path.join(reelDir, 'GEMINI.md'),
+      palette: ['#39FF14', '#FFF200', '#0A0A0A'],
+      framingRule: 'Full 9:16 rich stage contrast portrait + black #FFF200 opening hook box',
+      subtitleRule: 'Glowing bold uppercase Poppins (#FFFFFF / #FFF200 / #39FF14) strictly below chin',
+      audioRule: '-14.0 LUFS dialogue + energetic BGM (-23 dB) + subtle SFX hits',
+      colorFilter: 'eq=contrast=1.10:saturation=1.12',
+      bgmTrack: path.join(audioDir, 'ref5_bgm.mp3'),
+      bgmDb: -23,
+      hasBgmAsset: bgmExists('ref5_bgm.mp3'),
+      fontsAvailable: fonts(['Poppins-Bold.ttf', 'Montserrat-Regular.ttf']),
+      linkedScript: 'auto_reel_pipeline.py',
+    },
+    {
+      id: 'ref-white-banner-2027',
+      name: '2027 Creator — White Box & Crisp Sans',
+      shortLabel: '2027 White Box',
+      sourcePath: path.join(reelDir, 'GEMINI.md'),
+      palette: ['#FFFFFF', '#0A0A0A', '#27272A'],
+      framingRule: 'Full 9:16 editorial portrait + crisp solid #FFFFFF top hook box with #0A0A0A text',
+      subtitleRule: 'Clean white Poppins paired-weight captions (regular setup + huge bold keyword) below face',
+      audioRule: '-14.0 LUFS dialogue + clean editorial BGM (-25 dB)',
+      colorFilter: 'eq=contrast=1.06:saturation=1.02',
+      bgmTrack: path.join(audioDir, 'podcast_ambient_bgm.mp3'),
+      bgmDb: -25,
+      hasBgmAsset: bgmExists('podcast_ambient_bgm.mp3'),
+      fontsAvailable: fonts(['Poppins-Bold.ttf', 'Poppins-Regular.ttf', 'Inter-New.ttf']),
+      linkedScript: 'auto_reel_pipeline.py',
+    },
   ];
 }
 
@@ -739,6 +787,35 @@ export function buildReelStyleFfmpegArgs(options: {
         `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920${titleLayer}`;
       break;
     }
+    case 'ref-backseat-qa': {
+      const titleLayer = safeTitle
+        ? `,drawtext=text='${safeTitle}'${fontBoldArg}:fontsize=68:fontcolor=white:borderw=4:bordercolor=black:x=(w-text_w)/2:y=h*0.66-text_h/2:enable='lt(t,3.0)'`
+        : '';
+      styleVideoChain =
+        `${userCropChain}${style.colorFilter},` +
+        `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920${titleLayer}`;
+      break;
+    }
+    case 'ref-cardone-glow': {
+      const titleLayer = safeTitle
+        ? `,drawbox=x=70:y=1080:w=940:h=140:color=0x0A0A0A@0.95:t=fill:enable='lt(t,2.5)',` +
+          `drawtext=text='${safeTitle}'${fontBoldArg}:fontsize=52:fontcolor=0xFFF200:x=(w-text_w)/2:y=1080+(140-text_h)/2:enable='lt(t,2.5)'`
+        : '';
+      styleVideoChain =
+        `${userCropChain}${style.colorFilter},` +
+        `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920${titleLayer}`;
+      break;
+    }
+    case 'ref-white-banner-2027': {
+      const titleLayer = safeTitle
+        ? `,drawbox=x=90:y=290:w=900:h=105:color=white@0.98:t=fill:enable='lt(t,5.0)',` +
+          `drawtext=text='${safeTitle}'${fontBoldArg}:fontsize=48:fontcolor=0x0A0A0A:x=(w-text_w)/2:y=290+(105-text_h)/2:enable='lt(t,5.0)'`
+        : '';
+      styleVideoChain =
+        `${userCropChain}${style.colorFilter},` +
+        `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920${titleLayer}`;
+      break;
+    }
     case 'ref-5-viral':
     default: {
       const titleLayer = safeTitle
@@ -805,7 +882,7 @@ export function buildReelStyleFfmpegArgs(options: {
   return { args, totalDuration };
 }
 
-function resolvePipelineScriptPath(): string | null {
+export function resolvePipelineScriptPath(): string | null {
   const candidates = [
     path.resolve(__dirname, '..', 'scripts', 'auto_reel_pipeline.py'),
     path.resolve(process.cwd(), 'scripts', 'auto_reel_pipeline.py'),

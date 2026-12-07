@@ -3,6 +3,9 @@ import { type AppSettings, createDefaultSettings } from '../../electron/settings
 import type { AppErrorInfo } from '../components/ErrorModal';
 import type { Preset } from '../presets/schema';
 import type {
+  AudioClipRange,
+  AudioExtractResultItem,
+  AudioTranscriptionResult,
   ColorLutInfo,
   GeneratedReelItem,
   MusicMode,
@@ -15,7 +18,29 @@ import type {
 
 export type AspectRatioOption = 'free' | '9:16' | '1:1' | '4:5' | '16:9';
 export type CursorSpeed = 'slow' | 'normal' | 'fast' | 'instant';
-export type InspectorTab = 'edit' | 'presets' | 'chat';
+export type InspectorTab = 'edit' | 'presets' | 'audio' | 'chat';
+
+export interface EditorAudioTrack {
+  id: string;
+  filePath: string;
+  fileName: string;
+  format: string;
+  duration: number;
+  sampleRate?: number;
+  channels?: number;
+  role: 'track' | 'cleaned-dialogue' | 'sfx';
+  startTime: number;
+  volume: number;
+  muted: boolean;
+}
+
+export interface AudioExtractPreloadRequest {
+  id: string;
+  kind: 'file' | 'timeline';
+  source: string;
+  label: string;
+  clips?: AudioClipRange[];
+}
 
 export interface ChatMessage {
   id: string;
@@ -143,6 +168,12 @@ export interface EditorStoreState {
   textOverlays: TextOverlayItem[];
   sfxTimes: number[];
 
+  // Video to Audio Extract & Editor Audio Tracks
+  editorAudioTracks: EditorAudioTrack[];
+  audioExtractResults: AudioExtractResultItem[];
+  extractedTranscripts: Record<string, AudioTranscriptionResult>;
+  pendingAudioExtractRequests: AudioExtractPreloadRequest[];
+
   // Phase 4: Settings & Reliability
   settings: AppSettings;
   videoWarnings: string[];
@@ -183,6 +214,14 @@ export interface EditorStoreState {
   updateTextOverlay: (id: string, text: string) => void;
   removeTextOverlay: (id: string) => void;
   setSfxTimes: (times: number[]) => void;
+  addEditorAudioTrack: (track: Omit<EditorAudioTrack, 'id'>) => void;
+  updateEditorAudioTrack: (id: string, patch: Partial<EditorAudioTrack>) => void;
+  removeEditorAudioTrack: (id: string) => void;
+  addAudioExtractResult: (item: AudioExtractResultItem) => void;
+  setExtractedTranscript: (audioPath: string, transcript: AudioTranscriptionResult) => void;
+  requestExtractAudioForSource: (req: Omit<AudioExtractPreloadRequest, 'id'>) => void;
+  consumePendingAudioExtractRequests: () => AudioExtractPreloadRequest[];
+  applyTranscriptAsCaptions: (segments: AudioTranscriptionResult['segments'], useTanglish: boolean) => void;
   addChatMessage: (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
   clearChatMessages: () => void;
 }
@@ -240,6 +279,11 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   beforeColorPreview: false,
   textOverlays: [],
   sfxTimes: [],
+
+  editorAudioTracks: [],
+  audioExtractResults: [],
+  extractedTranscripts: {},
+  pendingAudioExtractRequests: [],
 
   settings: createDefaultSettings(),
   videoWarnings: [],
@@ -328,6 +372,83 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
       textOverlays: state.textOverlays.filter((t) => t.id !== id),
     })),
   setSfxTimes: (sfxTimes) => set({ sfxTimes }),
+  addEditorAudioTrack: (track) =>
+    set((state) => ({
+      editorAudioTracks: [
+        ...state.editorAudioTracks,
+        {
+          ...track,
+          id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        },
+      ],
+      ...(track.role === 'sfx'
+        ? { sfxTimes: [...state.sfxTimes, Math.max(0, Math.round(track.startTime * 100) / 100)] }
+        : {}),
+    })),
+  updateEditorAudioTrack: (id, patch) =>
+    set((state) => ({
+      editorAudioTracks: state.editorAudioTracks.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+    })),
+  removeEditorAudioTrack: (id) =>
+    set((state) => ({
+      editorAudioTracks: state.editorAudioTracks.filter((t) => t.id !== id),
+    })),
+  addAudioExtractResult: (item) =>
+    set((state) => ({
+      audioExtractResults: [
+        item,
+        ...state.audioExtractResults.filter((r) => r.outputPath !== item.outputPath),
+      ].slice(0, 100),
+    })),
+  setExtractedTranscript: (audioPath, transcript) =>
+    set((state) => ({
+      extractedTranscripts: {
+        ...state.extractedTranscripts,
+        [audioPath]: transcript,
+      },
+    })),
+  requestExtractAudioForSource: (req) =>
+    set((state) => ({
+      inspectorTab: 'audio',
+      pendingAudioExtractRequests: [
+        ...state.pendingAudioExtractRequests,
+        {
+          ...req,
+          id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        },
+      ],
+    })),
+  consumePendingAudioExtractRequests: () => {
+    let drained: AudioExtractPreloadRequest[] = [];
+    set((state) => {
+      drained = state.pendingAudioExtractRequests;
+      return { pendingAudioExtractRequests: [] };
+    });
+    return drained;
+  },
+  applyTranscriptAsCaptions: (segments, useTanglish) =>
+    set((state) => {
+      const topSegments = segments
+        .filter((s) => (useTanglish ? (s.en_text || s.text || '').trim() : (s.text || '').trim()))
+        .slice(0, 12);
+      if (topSegments.length === 0) return state;
+      const firstLine = useTanglish
+        ? (topSegments[0].en_text || topSegments[0].text || '').trim()
+        : (topSegments[0].text || '').trim();
+      const nonCaption = state.textOverlays.filter((t) => t.kind !== 'lower-third');
+      return {
+        textOverlays: [
+          ...nonCaption,
+          {
+            id: `txt-${Date.now()}-cap`,
+            kind: 'lower-third',
+            text: firstLine.slice(0, 90),
+            color: '#FFFFFF',
+            yPct: 78,
+          },
+        ],
+      };
+    }),
   addChatMessage: (msg) =>
     set((state) => ({
       chatMessages: [

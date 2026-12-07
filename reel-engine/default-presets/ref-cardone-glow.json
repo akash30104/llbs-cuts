@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "id": "ref-cardone-glow",
+  "name": "Cardone Stage — Neon Yellow & Green Glow",
+  "description": "9:16 high-contrast stage look, black #FFF200 hook box + glowing white, yellow & #39FF14 caps captions.",
+  "createdAt": "2026-12-07T05:53:00.000Z",
+  "builtIn": false,
+  "locked": false,
+  "reference": {
+    "videoPath": "The words “real asset” should lead to real questions.Kevin OLeary and I discuss real estate as  (1).mp4",
+    "thumbnailPath": "assets/ref-cardone-glow/thumbnail.jpg",
+    "previewPath": "assets/ref-cardone-glow/preview.mp4",
+    "duration": 26.66,
+    "width": 720,
+    "height": 1280
+  },
+  "crop": {
+    "aspect": "9:16",
+    "anchor": "center"
+  },
+  "length": {
+    "mode": "max",
+    "seconds": 60
+  },
+  "rhythm": {
+    "mode": "none",
+    "shotLengths": []
+  },
+  "styleProfile": {
+    "cutPacing": "medium",
+    "transitionStyle": "flash",
+    "musicEnergy": "high",
+    "sfxEnabled": true,
+    "sfxTimestamps": [],
+    "textPosition": "bottom-safe",
+    "accentColor": "#39FF14",
+    "colorGrade": {
+      "contrast": 1.1,
+      "saturation": 1.12,
+      "brightness": 0,
+      "temperature": 0,
+      "tint": 0,
+      "highlights": 0,
+      "shadows": 0,
+      "blackPoint": 0,
+      "whitePoint": 1,
+      "strength": 100,
+      "ffmpegFilter": "eq=contrast=1.10:saturation=1.12",
+      "cubeLutPath": "assets/ref-cardone-glow/reference.cube"
+    }
+  },
+  "tags": [
+    "custom",
+    "cardone",
+    "real-asset",
+    "neon",
+    "glow",
+    "9:16"
+  ]
+}

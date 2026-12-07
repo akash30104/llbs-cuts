@@ -17,6 +17,7 @@ import { editEngine } from '../editEngine';
 import { planPresetApplication } from '../presets/applyEngine';
 import type { Preset } from '../presets/schema';
 import { type ReelGenerationOptions, useEditorStore } from '../store/useEditorStore';
+import { ContextMenu } from './ContextMenu';
 import { GenerateReelsModal } from './GenerateReelsModal';
 import { ReviewPresetModal } from './ReviewPresetModal';
 
@@ -41,6 +42,14 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
   const clearGeneratedReels = useEditorStore((s) => s.clearGeneratedReels);
   const setSelectedPresetId = useEditorStore((s) => s.setSelectedPresetId);
   const setToast = useEditorStore((s) => s.setToast);
+  const requestExtractAudioForSource = useEditorStore((s) => s.requestExtractAudioForSource);
+
+  const [ctxMenu, setCtxMenu] = useState<{
+    x: number;
+    y: number;
+    videoPath: string;
+    label: string;
+  } | null>(null);
 
   const [renderTitle, setRenderTitle] = useState('');
   const [pendingStyleId, setPendingStyleId] = useState<string | null>(null);
@@ -507,6 +516,15 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                   <div
                     key={reel.id}
                     data-edit-id={`generated-reel-card-${reel.index}`}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setCtxMenu({
+                        x: e.clientX,
+                        y: e.clientY,
+                        videoPath: reel.outputPath,
+                        label: reel.fileName,
+                      });
+                    }}
                     className={`rounded-lg border p-2 text-xs transition ${
                       isActive
                         ? 'border-emerald-400 bg-emerald-950/50'
@@ -617,6 +635,17 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                   if (project.sourcePath && styleById.has(preset.id) && !disabled) {
                     requestGenerateReels(preset.id);
                   }
+                }}
+                onContextMenu={(e) => {
+                  const vp = preset.reference.videoPath;
+                  if (!vp) return;
+                  e.preventDefault();
+                  setCtxMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    videoPath: vp,
+                    label: vp.split(/[\\/]/).pop() || preset.name,
+                  });
                 }}
                 onMouseEnter={() => setHoveredId(preset.id)}
                 onMouseLeave={() => setHoveredId(null)}
@@ -894,6 +923,27 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
           setToast({ type: 'success', text: `Saved preset "${saved.name}"` });
         }}
       />
+
+      {ctxMenu && (
+        <ContextMenu
+          x={ctxMenu.x}
+          y={ctxMenu.y}
+          onClose={() => setCtxMenu(null)}
+          items={[
+            {
+              id: 'preset-extract-audio',
+              label: `Extract audio (${ctxMenu.label})`,
+              onClick: () => {
+                requestExtractAudioForSource({
+                  kind: 'file',
+                  source: ctxMenu.videoPath,
+                  label: ctxMenu.label,
+                });
+              },
+            },
+          ]}
+        />
+      )}
     </div>
   );
 }

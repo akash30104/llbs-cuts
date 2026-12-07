@@ -57,6 +57,11 @@ export function buildAppMenu(
           click: () => sendAction('open-video'),
         },
         {
+          label: 'Extract Audio from Video…',
+          accelerator: 'CmdOrCtrl+Shift+A',
+          click: () => sendAction('open-audio-extract'),
+        },
+        {
           label: 'Export Video…',
           accelerator: 'CmdOrCtrl+E',
           click: () => sendAction('export-video'),

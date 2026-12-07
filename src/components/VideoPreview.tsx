@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Upload } from 'lucide-react';
 import { editEngine, getTrimRange } from '../editEngine';
 import { useEditorStore } from '../store/useEditorStore';
+import { ContextMenu } from './ContextMenu';
 
 interface VideoPreviewProps {
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -22,10 +23,46 @@ export function VideoPreview({ videoRef, disabled = false, children }: VideoPrev
   const textOverlays = useEditorStore((s) => s.textOverlays);
   const updateTextOverlay = useEditorStore((s) => s.updateTextOverlay);
   const removeTextOverlay = useEditorStore((s) => s.removeTextOverlay);
+  const editorAudioTracks = useEditorStore((s) => s.editorAudioTracks);
+  const requestExtractAudioForSource = useEditorStore((s) => s.requestExtractAudioForSource);
 
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [editingOverlayId, setEditingOverlayId] = useState<string | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
   const seekingFromStoreRef = useRef(false);
+  const audioRefs = useRef<Map<string, HTMLAudioElement>>(new Map());
+
+  const hasCleanedDialogueOverride = editorAudioTracks.some(
+    (t) => !t.muted && t.role === 'cleaned-dialogue'
+  );
+
+  // Synchronize attached editor audio tracks with video playhead & play/pause
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video) {
+      video.muted = hasCleanedDialogueOverride;
+    }
+    for (const track of editorAudioTracks) {
+      const el = audioRefs.current.get(track.id);
+      if (!el) continue;
+      el.volume = track.muted ? 0 : Math.max(0, Math.min(1, track.volume));
+      const relTime = playhead - track.startTime;
+      const inWindow = relTime >= 0 && (!track.duration || relTime <= track.duration);
+      if (isPlaying && !track.muted && inWindow) {
+        if (Math.abs(el.currentTime - relTime) > 0.25) {
+          el.currentTime = Math.max(0, relTime);
+        }
+        if (el.paused) {
+          el.play().catch(() => {});
+        }
+      } else {
+        if (!el.paused) el.pause();
+        if (inWindow && Math.abs(el.currentTime - relTime) > 0.15) {
+          el.currentTime = Math.max(0, relTime);
+        }
+      }
+    }
+  }, [editorAudioTracks, isPlaying, playhead, hasCleanedDialogueOverride, videoRef]);
 
   const previewCssFilter = (() => {
     if (!colorGrade || beforeColorPreview || colorGrade.strength <= 0) return undefined;
@@ -177,6 +214,11 @@ export function VideoPreview({ videoRef, disabled = false, children }: VideoPrev
             onEnded={() => setIsPlaying(false)}
             onError={() => void handleVideoError()}
             onClick={() => !disabled && setIsPlaying(!isPlaying)}
+            onContextMenu={(e) => {
+              if (!project.sourcePath) return;
+              e.preventDefault();
+              setCtxMenu({ x: e.clientX, y: e.clientY });
+            }}
             data-edit-id="video-preview"
             style={previewCssFilter ? { filter: previewCssFilter } : undefined}
             className="max-h-[calc(100vh-270px)] max-w-full cursor-pointer rounded bg-black shadow-2xl"
@@ -260,6 +302,53 @@ export function VideoPreview({ videoRef, disabled = false, children }: VideoPrev
         <div className="pointer-events-none absolute inset-3 flex items-center justify-center rounded-2xl border-2 border-dashed border-indigo-400 bg-indigo-950/70 text-base font-medium text-indigo-100">
           Drop video to replace current project
         </div>
+      )}
+
+      {editorAudioTracks.map((track) => (
+        <audio
+          key={track.id}
+          ref={(el) => {
+            if (el) audioRefs.current.set(track.id, el);
+            else audioRefs.current.delete(track.id);
+          }}
+          src={`media://video/stream?path=${encodeURIComponent(track.filePath)}`}
+          className="hidden"
+        />
+      ))}
+
+      {ctxMenu && project.sourcePath && (
+        <ContextMenu
+          x={ctxMenu.x}
+          y={ctxMenu.y}
+          onClose={() => setCtxMenu(null)}
+          items={[
+            {
+              id: 'preview-extract-full',
+              label: 'Extract audio (full video)',
+              onClick: () => {
+                const name = project.sourcePath?.split(/[\\/]/).pop() || 'Timeline Video';
+                requestExtractAudioForSource({
+                  kind: 'file',
+                  source: project.sourcePath!,
+                  label: name,
+                });
+              },
+            },
+            {
+              id: 'preview-extract-cut',
+              label: 'Extract audio (selected cut range)',
+              onClick: () => {
+                const name = project.sourcePath?.split(/[\\/]/).pop() || 'Timeline Video';
+                requestExtractAudioForSource({
+                  kind: 'timeline',
+                  source: project.sourcePath!,
+                  label: `${name} (Cut range)`,
+                  clips: project.clips.map((c) => ({ start: c.start, end: c.end })),
+                });
+              },
+            },
+          ]}
+        />
       )}
     </div>
   );

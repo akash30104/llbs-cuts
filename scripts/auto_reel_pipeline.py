@@ -2194,6 +2194,13 @@ def build_ass_subtitles(
     elif style_id == "ref-kinetic-script":
         style_line = f"Style: Main,Poppins,{int(round(82 * s_sc))},&H00FFFFFF,{accent_ass},&H00000000,&HB0000000,0,0,0,0,100,100,0.5,0,1,2.0,5.0,5,48,48,0,1"
         fixed_y = max(1420, min(1760, int(safe_sub_y))) if safe_sub_y else 1645
+    elif style_id in ("ref-backseat-qa", "ref-white-banner-2027"):
+        style_line = f"Style: Main,Poppins,{int(round(86 * s_sc))},&H00FFFFFF,&H00FFFFFF,&H00000000,&HB0000000,1,0,0,0,100,100,0.5,0,1,2.0,5.0,5,48,48,0,1"
+        fixed_y = max(1240, min(1680, int(safe_sub_y))) if safe_sub_y else 1350
+    elif style_id == "ref-cardone-glow":
+        cardone_acc = _hex_to_ass_bgr(accent_hex, "&H0014FF39&")
+        style_line = f"Style: Main,Poppins,{int(round(92 * s_sc))},&H00FFFFFF,{cardone_acc},&H00000000,&H00000000,1,0,0,0,100,100,1.0,0,1,1.8,0,5,48,48,0,1"
+        fixed_y = max(1200, min(1640, int(safe_sub_y))) if safe_sub_y else 1290
     else:
         style_line = f"Style: Main,{f_name},{int(round(88 * s_sc))},&H00FFFFFF,{accent_ass},&H000A0A0A,&H000A0A0A,0,0,0,0,100,100,2,0,3,8,0,5,50,50,0,1"
         fixed_y = max(1420, min(1760, int(safe_sub_y))) if safe_sub_y else 1540
@@ -2220,7 +2227,7 @@ def build_ass_subtitles(
         latin_w = tamil_to_tanglish(raw_w) if re.search(r"[\u0B80-\u0BFF]", raw_w) else raw_w
         latin_w = re.sub(r"[^\x20-\x7E]+", "", latin_w).strip().strip(".,;:")
         if latin_w and re.search(r"[A-Za-z0-9]", latin_w):
-            txt_item = latin_w if style_id == "ref-kinetic-script" else latin_w.upper()
+            txt_item = latin_w if style_id in ("ref-kinetic-script", "ref-backseat-qa", "ref-white-banner-2027") else latin_w.upper()
             clean_items.append((float(w["t_start"]), float(w["t_end"]), txt_item))
 
     if not clean_items:
@@ -2234,9 +2241,9 @@ def build_ass_subtitles(
         "indha", "adhu", "idhu", "namma", "naan", "nee", "la", "da", "di", "va",
     }
 
-    # For ref-kinetic-script, pair short connector + main content word vertically (Sans over Script/Serif Yellow)
+    # For ref-kinetic-script, ref-backseat-qa, ref-white-banner-2027 pair short connector + main content word
     grouped_items: List[Tuple[float, float, str, Optional[str]]] = []
-    if style_id == "ref-kinetic-script":
+    if style_id in ("ref-kinetic-script", "ref-backseat-qa", "ref-white-banner-2027"):
         idx_i = 0
         while idx_i < len(clean_items):
             st0, et0, w0 = clean_items[idx_i]
@@ -2307,6 +2314,51 @@ def build_ass_subtitles(
                 events.append(
                     f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
                     f"{{{fn_tag}\\an5\\pos(540,{fixed_y})\\fad(65,55)}}{disp_w}"
+                )
+        elif style_id == "ref-backseat-qa":
+            fs_small = max(48, min(124, int(round(76 * s_sc))))
+            fs_big = max(72, min(195, int(round(128 * s_sc))))
+            if word_b is not None:
+                events.append(
+                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
+                    f"{{\\fnPoppins\\b1\\fs{fs_small}\\bord1.5\\shad5\\blur0.6\\c&H00FFFFFF&\\an5\\pos(540,{fixed_y})\\fad(50,45)}}{word_a.lower()}\\N"
+                    f"{{\\fnPoppins\\b1\\fs{fs_big}\\bord2.0\\shad6\\blur0.6\\c&H00FFFFFF&}}{word_b.lower()}"
+                )
+            else:
+                events.append(
+                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
+                    f"{{\\fnPoppins\\b1\\fs{fs_big}\\bord2.0\\shad6\\blur0.6\\c&H00FFFFFF&\\an5\\pos(540,{fixed_y})\\fad(50,45)}}{word_a.lower()}"
+                )
+        elif style_id == "ref-white-banner-2027":
+            fs_setup = max(48, min(120, int(round(74 * s_sc))))
+            fs_hero = max(68, min(185, int(round(112 * s_sc))))
+            if word_b is not None:
+                events.append(
+                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
+                    f"{{\\fnPoppins\\b0\\fs{fs_setup}\\bord1.5\\shad5\\blur0.6\\c&H00FFFFFF&\\an5\\pos(540,{fixed_y})\\fad(55,50)}}{word_a} "
+                    f"{{\\fnPoppins\\b1\\fs{fs_hero}\\bord2.0\\shad6\\blur0.6\\c&H00FFFFFF&}}{word_b.capitalize()}"
+                )
+            else:
+                events.append(
+                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
+                    f"{{\\fnPoppins\\b1\\fs{fs_hero}\\bord2.0\\shad6\\blur0.6\\c&H00FFFFFF&\\an5\\pos(540,{fixed_y})\\fad(55,50)}}{word_a}"
+                )
+        elif style_id == "ref-cardone-glow":
+            word_up = word_a.upper()
+            clean_k = re.sub(r"[^a-z]", "", word_up.lower())
+            has_num = any(ch.isdigit() for ch in word_up)
+            glow_green = _hex_to_ass_bgr(accent_hex, "&H0014FF39&")
+            fs_c = max(56, min(170, int(round(94 * s_sc))))
+            if has_num or clean_k in TRIGGER_KEYWORDS:
+                col_tag = glow_green if (has_num or ti % 2 == 0) else "&H0000F2FF&"
+                events.append(
+                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
+                    f"{{\\fnPoppins\\b1\\fs{fs_c}\\bord1.5\\blur4.5\\shad0\\3c{col_tag}\\c{col_tag}\\an5\\pos(540,{fixed_y})\\fad(45,45)}}{word_up}"
+                )
+            else:
+                events.append(
+                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
+                    f"{{\\fnPoppins\\b1\\fs{fs_c}\\bord1.5\\blur3.0\\shad0\\3c&H00FFFFFF&\\c&H00FFFFFF&\\an5\\pos(540,{fixed_y})\\fad(45,45)}}{word_up}"
                 )
         else:
             word_up = word_a
@@ -2715,6 +2767,62 @@ def build_style_overlay_pngs(
             sticker_pop_t = 0.25 if total_timeline_dur >= 4.0 else None
 
         return overlays, sticker_pop_t
+
+    if style_id == "ref-backseat-qa":
+        return overlays, None
+
+    if style_id == "ref-cardone-glow":
+        hook_txt = (banner_title.strip() or "SHOULD YOU BUILD ASSETS OR CHASE CASH?").upper()
+        cg_p = tmp_dir / f"ov_cardone_{reel_index}.png"
+        cim = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
+        cdraw = ImageDraw.Draw(cim)
+        f_cg = load_font(fonts_dir / "Poppins-Bold.ttf" if (fonts_dir / "Poppins-Bold.ttf").exists() else font_bold_path, int(round(58 * max(0.7, min(1.5, float(title_scale or 1.0))))))
+        words_cg = hook_txt.split()
+        mid_cg = max(1, len(words_cg) // 2)
+        lines_cg = [" ".join(words_cg[:mid_cg]), " ".join(words_cg[mid_cg:])] if len(words_cg) > 4 else [hook_txt]
+        lines_cg = [ln for ln in lines_cg if ln]
+        for sz in range(62, 34, -2):
+            f_try = load_font(fonts_dir / "Poppins-Bold.ttf" if (fonts_dir / "Poppins-Bold.ttf").exists() else font_bold_path, sz)
+            if all((cdraw.textbbox((0, 0), ln, font=f_try)[2] - cdraw.textbbox((0, 0), ln, font=f_try)[0]) <= 880 for ln in lines_cg):
+                f_cg = f_try
+                break
+        line_hs = [cdraw.textbbox((0, 0), ln, font=f_cg)[3] - cdraw.textbbox((0, 0), ln, font=f_cg)[1] for ln in lines_cg]
+        box_h = sum(line_hs) + (len(lines_cg) - 1) * 18 + 56
+        box_y = max(920, min(1320, (safe_text_top_y or 1060) + int(title_y_offset or 0)))
+        cdraw.rectangle([(56, box_y), (1024, box_y + box_h)], fill=(10, 10, 10, 248))
+        cy = box_y + 28
+        for ln, lh in zip(lines_cg, line_hs):
+            bw = cdraw.textbbox((0, 0), ln, font=f_cg)[2] - cdraw.textbbox((0, 0), ln, font=f_cg)[0]
+            cdraw.text(((1080 - bw) // 2, cy - 4), ln, font=f_cg, fill=(255, 242, 0, 255))
+            cy += lh + 18
+        cim.save(cg_p)
+        overlays.append((cg_p, 0.0, min(total_timeline_dur, max(2.2, min(3.4, hook_end_t)))))
+        return overlays, None
+
+    if style_id == "ref-white-banner-2027":
+        wb_txt = banner_title.strip() or "#1 Content Opportunity Right Now"
+        wb_p = tmp_dir / f"ov_whitebox_{reel_index}.png"
+        wim = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
+        wdraw = ImageDraw.Draw(wim)
+        wb_font_p = fonts_dir / "Poppins-Bold.ttf" if (fonts_dir / "Poppins-Bold.ttf").exists() else font_bold_path
+        f_wb = load_font(wb_font_p, int(round(46 * max(0.7, min(1.5, float(title_scale or 1.0))))))
+        for sz in range(52, 30, -2):
+            f_try = load_font(wb_font_p, sz)
+            bb = wdraw.textbbox((0, 0), wb_txt, font=f_try)
+            if (bb[2] - bb[0]) <= 860:
+                f_wb = f_try
+                break
+        bb = wdraw.textbbox((0, 0), wb_txt, font=f_wb)
+        tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        box_w = min(980, tw + 68)
+        box_h = th + 38
+        bx0 = (1080 - box_w) // 2
+        by0 = max(210, min(520, 290 + int(title_y_offset or 0)))
+        wdraw.rounded_rectangle([(bx0, by0), (bx0 + box_w, by0 + box_h)], radius=12, fill=(255, 255, 255, 252))
+        wdraw.text(((1080 - tw) // 2, by0 + 16), wb_txt, font=f_wb, fill=(10, 10, 10, 255))
+        wim.save(wb_p)
+        overlays.append((wb_p, 0.0, min(total_timeline_dur, max(5.5, hook_end_t + 2.5))))
+        return overlays, None
 
     # Ref 5: Tier A Kinetic Title Card (White spaced Sans + huge Playfair Italic #FFF200 Hero) during hook + Sticker Pop
     words = [w for w in banner_title.strip().split(" ") if w]
@@ -3348,6 +3456,20 @@ def render_single_reel(
         broll_v_fmt = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
         broll_y = 0
         broll_x = 0
+    elif style_id == "ref-cardone-glow":
+        target_w, target_h = 1080, 1920
+        pad_after = ""
+        color_grade = f"eq=contrast=1.10:saturation=1.12{lut_suffix}"
+        broll_v_fmt = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
+        broll_y = 0
+        broll_x = 0
+    elif style_id in ("ref-backseat-qa", "ref-white-banner-2027"):
+        target_w, target_h = 1080, 1920
+        pad_after = ""
+        color_grade = f"eq=contrast=1.06:saturation=1.02{lut_suffix}"
+        broll_v_fmt = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
+        broll_y = 0
+        broll_x = 0
     else:
         target_w, target_h = 1080, 1920
         pad_after = ""
@@ -3379,8 +3501,8 @@ def render_single_reel(
         if person_focus == "auto" and render_meta["width"] >= render_meta["height"] * 1.3 and not crop_chain:
             # Tight studio portrait framing on multi-speaker 16:9 podcasts: keeps speaker centered and excludes neighbor edges
             zoom_val = 1.30 if use_punch else 1.22
-        elif style_id == "ref-kinetic-script" and not crop_chain:
-            zoom_val = 1.18 if use_punch else 1.10
+        elif style_id in ("ref-kinetic-script", "ref-backseat-qa", "ref-cardone-glow", "ref-white-banner-2027") and not crop_chain:
+            zoom_val = (1.18 if use_punch else 1.10) if style_id == "ref-kinetic-script" else (1.12 if use_punch else 1.0)
         else:
             zoom_val = 1.15 if (style_id in ("ref-5-viral", "ref-11-banner", "ref-header-banner") and use_punch) else 1.0
         bw_beat = ""
@@ -3474,7 +3596,7 @@ def render_single_reel(
     # Detect actual face band on the cropped 1080x1920 video so kinetic text & subtitles NEVER cover speaker faces
     safe_text_top_y: Optional[int] = None
     safe_sub_y: Optional[int] = None
-    if style_id in ("ref-kinetic-script", "ref-5-viral") and base_video.exists():
+    if style_id in ("ref-kinetic-script", "ref-5-viral", "ref-backseat-qa", "ref-cardone-glow", "ref-white-banner-2027") and base_video.exists():
         safe_text_top_y, safe_sub_y = _find_safe_text_zones(ffmpeg_bin, base_video, total_timeline_dur)
 
     title_y_off = int(ov.get("titleYOffset", 0) or 0)
@@ -3482,8 +3604,9 @@ def render_single_reel(
     title_scale = float(ov.get("titleScale", 1.0) or 1.0)
     sub_scale = float(ov.get("subtitleScale", 1.0) or 1.0)
     accent_hex = str(ov.get("accentColor", "") or "")
+    sub_floor = 1380 if style_id in ("ref-kinetic-script", "ref-5-viral") else 1200
     eff_sub_y = (
-        max(1380, min(1760, (safe_sub_y or 1645) + sub_y_off))
+        max(sub_floor, min(1760, (safe_sub_y or (1645 if style_id == "ref-kinetic-script" else 1340)) + sub_y_off))
         if (safe_sub_y is not None or sub_y_off != 0)
         else None
     )

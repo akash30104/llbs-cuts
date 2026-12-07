@@ -4,6 +4,37 @@ export const CursorSpeedSchema = z.enum(['slow', 'normal', 'fast', 'instant']);
 export const ExportQualitySchema = z.enum(['high', 'balanced', 'small']);
 export const ThemeModeSchema = z.enum(['dark', 'light', 'system']);
 
+export const AudioOutputFormatSchema = z.enum(['wav', 'flac', 'mp3', 'm4a', 'copy']);
+export const AudioSampleRateSchema = z.enum(['original', '44100', '48000', '16000']);
+export const AudioConflictPolicySchema = z.enum(['ask', 'rename', 'overwrite']);
+export const AudioTimelineScopeSchema = z.enum(['full', 'cut']);
+
+export const AudioExtractSettingsSchema = z.object({
+  format: AudioOutputFormatSchema.default('wav'),
+  normalizeLoudness: z.boolean().default(false),
+  monoMixdown: z.boolean().default(false),
+  sampleRate: AudioSampleRateSchema.default('original'),
+  removeNoise: z.boolean().default(false),
+  outputFolder: z.string().default(''),
+  conflictPolicy: AudioConflictPolicySchema.default('ask'),
+  timelineScope: AudioTimelineScopeSchema.default('full'),
+});
+
+export type AudioExtractSettings = z.infer<typeof AudioExtractSettingsSchema>;
+
+export function createDefaultAudioExtractSettings(defaultOutputFolder = ''): AudioExtractSettings {
+  return {
+    format: 'wav',
+    normalizeLoudness: false,
+    monoMixdown: false,
+    sampleRate: 'original',
+    removeNoise: false,
+    outputFolder: defaultOutputFolder,
+    conflictPolicy: 'ask',
+    timelineScope: 'full',
+  };
+}
+
 export const AppSettingsSchema = z.object({
   version: z.literal(1).default(1),
   cursorSpeed: CursorSpeedSchema.default('normal'),
@@ -14,6 +45,7 @@ export const AppSettingsSchema = z.object({
   hardwareAcceleration: z.boolean().default(false),
   theme: ThemeModeSchema.default('dark'),
   tutorialCompleted: z.boolean().default(false),
+  audioExtract: AudioExtractSettingsSchema.default(createDefaultAudioExtractSettings()),
 });
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
@@ -43,5 +75,6 @@ export function createDefaultSettings(defaultExportFolder = ''): AppSettings {
     hardwareAcceleration: false,
     theme: 'dark',
     tutorialCompleted: false,
+    audioExtract: createDefaultAudioExtractSettings(defaultExportFolder),
   };
 }

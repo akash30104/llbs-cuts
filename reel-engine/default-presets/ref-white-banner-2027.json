@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "id": "ref-white-banner-2027",
+  "name": "2027 Creator — White Box & Crisp Sans",
+  "description": "9:16 editorial look, crisp white top hook box with black sans title + stacked bold white captions below face.",
+  "createdAt": "2026-12-07T05:53:00.000Z",
+  "builtIn": false,
+  "locked": false,
+  "reference": {
+    "videoPath": "Wanna crush 2027 and become an entrepreneur-creator and struggling to figure out what to say …. .mp4",
+    "thumbnailPath": "assets/ref-white-banner-2027/thumbnail.jpg",
+    "previewPath": "assets/ref-white-banner-2027/preview.mp4",
+    "duration": 27.03,
+    "width": 720,
+    "height": 1280
+  },
+  "crop": {
+    "aspect": "9:16",
+    "anchor": "center"
+  },
+  "length": {
+    "mode": "max",
+    "seconds": 60
+  },
+  "rhythm": {
+    "mode": "none",
+    "shotLengths": []
+  },
+  "styleProfile": {
+    "cutPacing": "medium",
+    "transitionStyle": "cut",
+    "musicEnergy": "medium",
+    "sfxEnabled": false,
+    "sfxTimestamps": [],
+    "textPosition": "bottom-safe",
+    "accentColor": "#FFFFFF",
+    "colorGrade": {
+      "contrast": 1.06,
+      "saturation": 1.02,
+      "brightness": 0,
+      "temperature": 0,
+      "tint": 0,
+      "highlights": 0,
+      "shadows": 0,
+      "blackPoint": 0,
+      "whitePoint": 1,
+      "strength": 100,
+      "ffmpegFilter": "eq=contrast=1.06:saturation=1.02",
+      "cubeLutPath": "assets/ref-white-banner-2027/reference.cube"
+    }
+  },
+  "tags": [
+    "custom",
+    "2027",
+    "creator",
+    "white-banner",
+    "9:16"
+  ]
+}

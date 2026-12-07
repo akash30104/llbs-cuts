@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Crop, MessageSquare, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { AudioLines, Crop, MessageSquare, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { editEngine, getTrimRange } from '../editEngine';
 import { type AspectRatioOption, useEditorStore } from '../store/useEditorStore';
 import { formatTime, parseTime } from '../utils/time';
+import { AudioExtractPanel } from './AudioExtractPanel';
 import { ChatPanel } from './ChatPanel';
 import { PresetsPanel } from './PresetsPanel';
 
@@ -131,9 +132,13 @@ export function Inspector({ disabled = false }: InspectorProps) {
   };
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col border-l border-zinc-800 bg-zinc-900/60">
+    <aside
+      className={`flex shrink-0 flex-col border-l border-zinc-800 bg-zinc-900/60 transition-[width] duration-150 ${
+        inspectorTab === 'audio' ? 'w-96' : 'w-80'
+      }`}
+    >
       {/* Tab switcher */}
-      <div className="grid grid-cols-3 gap-1 border-b border-zinc-800 p-2">
+      <div className="grid grid-cols-4 gap-1 border-b border-zinc-800 p-2">
         <button
           type="button"
           data-edit-id="edit-tab"
@@ -164,6 +169,21 @@ export function Inspector({ disabled = false }: InspectorProps) {
 
         <button
           type="button"
+          data-edit-id="audio-tab"
+          onClick={() => setInspectorTab('audio')}
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-medium transition ${
+            inspectorTab === 'audio'
+              ? 'bg-zinc-800 text-zinc-100 shadow-sm'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+          title="Video to Audio Extract"
+        >
+          <AudioLines className="h-3.5 w-3.5 text-sky-400" />
+          <span>Audio</span>
+        </button>
+
+        <button
+          type="button"
           data-edit-id="chat-tab"
           onClick={() => setInspectorTab('chat')}
           className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-medium transition ${
@@ -177,7 +197,11 @@ export function Inspector({ disabled = false }: InspectorProps) {
         </button>
       </div>
 
-      {inspectorTab === 'chat' ? (
+      {inspectorTab === 'audio' ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
+          <AudioExtractPanel disabled={disabled} />
+        </div>
+      ) : inspectorTab === 'chat' ? (
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
           <ChatPanel disabled={disabled} />
         </div>

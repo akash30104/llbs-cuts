@@ -1,5 +1,13 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type {
+  AudioExtractItemInput,
+  AudioExtractOptions,
+  AudioExtractResultItem,
+  AudioToolsStatus,
+} from './audioExtract';
+import type { AudioTranscriptionResult } from './audioTranscription';
 import type { AutosaveData } from './autosave';
+import type { ExtraAudioTrackExport } from './ffmpeg';
 import type { Preset, PresetLoadResult } from './presetSchema';
 import type { AppSettings } from './settingsSchema';
 
@@ -82,8 +90,11 @@ const api = {
   probeVideo: (filePath: string): Promise<VideoMetadata> =>
     ipcRenderer.invoke('video:probe', filePath),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
-  exportVideo: (state: ProjectStatePayload, outputPath: string): Promise<void> =>
-    ipcRenderer.invoke('video:export', state, outputPath),
+  exportVideo: (
+    state: ProjectStatePayload,
+    outputPath: string,
+    extraAudioTracks?: ExtraAudioTrackExport[]
+  ): Promise<void> => ipcRenderer.invoke('video:export', state, outputPath, extraAudioTracks),
   cancelExport: (): Promise<void> => ipcRenderer.invoke('video:export-cancel'),
   onExportProgress: (cb: (progress: ExportProgress) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: ExportProgress) => cb(progress);
@@ -188,6 +199,107 @@ const api = {
     ) => cb(err);
     ipcRenderer.on('app:error', listener);
     return () => ipcRenderer.removeListener('app:error', listener);
+  },
+
+  // Video to Audio Extract
+  checkAudioTools: (): Promise<AudioToolsStatus> =>
+    ipcRenderer.invoke('audio-extract:check-tools'),
+  pickAudioSourceFiles: (): Promise<string[]> => ipcRenderer.invoke('audio-extract:pick-files'),
+  pickAudioSourceFolder: (): Promise<{ folderPath: string | null; files: string[] }> =>
+    ipcRenderer.invoke('audio-extract:pick-folder'),
+  scanAudioSourcePaths: (
+    paths: string[]
+  ): Promise<{ files: string[]; skipped: string[] }> =>
+    ipcRenderer.invoke('audio-extract:scan-paths', paths),
+  chooseAudioOutputFolder: (): Promise<string | null> =>
+    ipcRenderer.invoke('audio-extract:choose-output-folder'),
+  startAudioExtract: (
+    items: AudioExtractItemInput[],
+    options: AudioExtractOptions
+  ): Promise<{ cancelled: boolean }> => ipcRenderer.invoke('audio-extract:start', items, options),
+  cancelAudioExtract: (itemId?: string): Promise<void> =>
+    ipcRenderer.invoke('audio-extract:cancel', itemId),
+  resolveAudioConflict: (payload: {
+    conflictId: string;
+    decision: 'overwrite' | 'rename' | 'skip';
+    applyToAll?: boolean;
+  }): Promise<void> => ipcRenderer.invoke('audio-extract:resolve-conflict', payload),
+  showAudioInFolder: (filePath: string): Promise<void> =>
+    ipcRenderer.invoke('audio-extract:show-in-folder', filePath),
+  transcribeExtractedAudio: (payload: {
+    audioPath: string;
+    whisperModel?: string;
+    sourceVideoPath?: string | null;
+  }): Promise<AudioTranscriptionResult> =>
+    ipcRenderer.invoke('audio-extract:transcribe', payload),
+  saveAudioSrt: (payload: { defaultName: string; srtContent: string }): Promise<string | null> =>
+    ipcRenderer.invoke('audio-extract:save-srt', payload),
+  cleanExtractedAudio: (payload: {
+    audioPath: string;
+    outputDir?: string;
+    useDemucs?: boolean;
+  }): Promise<AudioExtractResultItem> => ipcRenderer.invoke('audio-extract:clean-audio', payload),
+  onAudioExtractProgress: (
+    cb: (progress: {
+      itemId: string;
+      status: 'downloading' | 'probing' | 'converting';
+      percent: number;
+      stage: string;
+    }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: {
+        itemId: string;
+        status: 'downloading' | 'probing' | 'converting';
+        percent: number;
+        stage: string;
+      }
+    ) => cb(data);
+    ipcRenderer.on('audio-extract:progress', listener);
+    return () => ipcRenderer.removeListener('audio-extract:progress', listener);
+  },
+  onAudioExtractDone: (cb: (result: AudioExtractResultItem) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: AudioExtractResultItem) => cb(data);
+    ipcRenderer.on('audio-extract:item-done', listener);
+    return () => ipcRenderer.removeListener('audio-extract:item-done', listener);
+  },
+  onAudioExtractError: (
+    cb: (err: { itemId: string; error: string; cancelled?: boolean }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { itemId: string; error: string; cancelled?: boolean }
+    ) => cb(data);
+    ipcRenderer.on('audio-extract:item-error', listener);
+    return () => ipcRenderer.removeListener('audio-extract:item-error', listener);
+  },
+  onAudioExtractConflict: (
+    cb: (conflict: {
+      conflictId: string;
+      itemId: string;
+      sourceLabel: string;
+      existingPath: string;
+      renamedPath: string;
+    }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: {
+        conflictId: string;
+        itemId: string;
+        sourceLabel: string;
+        existingPath: string;
+        renamedPath: string;
+      }
+    ) => cb(data);
+    ipcRenderer.on('audio-extract:conflict', listener);
+    return () => ipcRenderer.removeListener('audio-extract:conflict', listener);
+  },
+  onAudioExtractQueueDone: (cb: (payload: { cancelled: boolean }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: { cancelled: boolean }) => cb(data);
+    ipcRenderer.on('audio-extract:queue-done', listener);
+    return () => ipcRenderer.removeListener('audio-extract:queue-done', listener);
   },
 };
 

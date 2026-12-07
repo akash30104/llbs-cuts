@@ -3,11 +3,25 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { Worker } from 'node:worker_threads';
+import {
+  type AudioExtractItemInput,
+  type AudioExtractOptions,
+  expandDroppedPaths,
+  resolveAudioTools,
+  scanVideoFolder,
+  SUPPORTED_AUDIO_SOURCE_EXTENSIONS,
+} from './audioExtract';
+import type { WorkerOutboundMessage } from './audioExtractorWorker';
+import { cleanExtractedAudioFile, transcribeExtractedAudio } from './audioTranscription';
 import { clearAutosave, readRestorableAutosave, writeAutosave } from './autosave';
 import {
   type ExportController,
+  type ExportOptions,
   type ProjectState,
   type ThumbnailController,
+  getFfmpegPath,
+  getFfprobePath,
   probeVideo,
   startFfmpegExport,
   startThumbnailStripGeneration,
@@ -37,10 +51,12 @@ import {
 import type { McpWebSocketBridge } from './wsBridge';
 
 const VIDEO_EXTENSIONS = ['mp4', 'mov', 'mkv', 'webm'];
+const AUDIO_EXTRACT_VIDEO_EXTENSIONS = SUPPORTED_AUDIO_SOURCE_EXTENSIONS.map((e) => e.slice(1));
 const allowedMediaPaths = new Set<string>();
 let activeExport: ExportController | null = null;
 let activeThumbs: ThumbnailController | null = null;
 let activeReelRender: { cancel: () => void } | null = null;
+let activeAudioWorker: Worker | null = null;
 
 function getThumbCacheRoot(): string {
   return path.join(app.getPath('userData'), 'thumb-cache');
@@ -73,6 +89,15 @@ export function shutdownAllBackgroundWork(): void {
   } catch {
     // ignore
   }
+  try {
+    if (activeAudioWorker) {
+      activeAudioWorker.postMessage({ type: 'cancel-all' });
+      void activeAudioWorker.terminate();
+      activeAudioWorker = null;
+    }
+  } catch {
+    // ignore
+  }
   killAllChildProcesses();
 }
 
@@ -80,8 +105,17 @@ const MIME_BY_EXT: Record<string, string> = {
   '.mp4': 'video/mp4',
   '.mov': 'video/quicktime',
   '.mkv': 'video/x-matroska',
+  '.avi': 'video/x-msvideo',
   '.webm': 'video/webm',
   '.m4v': 'video/mp4',
+  '.wav': 'audio/wav',
+  '.flac': 'audio/flac',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.opus': 'audio/ogg',
+  '.ogg': 'audio/ogg',
+  '.mka': 'audio/x-matroska',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
@@ -278,32 +312,41 @@ export function registerIpcHandlers(
     activeThumbs = null;
   });
 
-  ipcMain.handle('video:export', async (_event, state: ProjectState, outputPath: string) => {
-    if (activeExport) {
-      throw new Error('An export is already in progress.');
-    }
-    const { settings } = loadSettings();
-    const controller = startFfmpegExport(
-      state,
-      outputPath,
-      (progress) => {
-        const win = getWindow();
-        if (win && !win.isDestroyed()) {
-          win.webContents.send('video:export-progress', progress);
-        }
-      },
-      {
-        crf: qualityToCrf(settings.exportQuality),
-        hardwareAcceleration: settings.hardwareAcceleration,
+  ipcMain.handle(
+    'video:export',
+    async (
+      _event,
+      state: ProjectState,
+      outputPath: string,
+      extraAudioTracks?: ExportOptions['extraAudioTracks']
+    ) => {
+      if (activeExport) {
+        throw new Error('An export is already in progress.');
       }
-    );
-    activeExport = controller;
-    try {
-      await controller.promise;
-    } finally {
-      activeExport = null;
+      const { settings } = loadSettings();
+      const controller = startFfmpegExport(
+        state,
+        outputPath,
+        (progress) => {
+          const win = getWindow();
+          if (win && !win.isDestroyed()) {
+            win.webContents.send('video:export-progress', progress);
+          }
+        },
+        {
+          crf: qualityToCrf(settings.exportQuality),
+          hardwareAcceleration: settings.hardwareAcceleration,
+          ...(extraAudioTracks && extraAudioTracks.length > 0 ? { extraAudioTracks } : {}),
+        }
+      );
+      activeExport = controller;
+      try {
+        await controller.promise;
+      } finally {
+        activeExport = null;
+      }
     }
-  });
+  );
 
   ipcMain.handle('video:export-cancel', async () => {
     if (activeExport) {
@@ -525,6 +568,221 @@ export function registerIpcHandlers(
       }
       await copyReelToDestination(sourcePath, result.filePath);
       return result.filePath;
+    }
+  );
+
+  // Video to Audio Extract IPC handlers
+  ipcMain.handle('audio-extract:check-tools', async () => {
+    return resolveAudioTools({
+      ffmpegPath: getFfmpegPath(),
+      ffprobePath: getFfprobePath(),
+      resourcesPath: process.resourcesPath,
+    });
+  });
+
+  ipcMain.handle('audio-extract:pick-files', async () => {
+    const win = getWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Select Video File(s) for Audio Extraction',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: 'Videos', extensions: AUDIO_EXTRACT_VIDEO_EXTENSIONS },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return [];
+    return result.filePaths.map((p) => path.resolve(p));
+  });
+
+  ipcMain.handle('audio-extract:pick-folder', async () => {
+    const win = getWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Select Folder of Videos (Batch)',
+      properties: ['openDirectory'],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) {
+      return { folderPath: null, files: [] as string[] };
+    }
+    const folderPath = path.resolve(result.filePaths[0]);
+    return {
+      folderPath,
+      files: scanVideoFolder(folderPath, true),
+    };
+  });
+
+  ipcMain.handle('audio-extract:scan-paths', async (_event, rawPaths: string[]) => {
+    return expandDroppedPaths(Array.isArray(rawPaths) ? rawPaths : []);
+  });
+
+  ipcMain.handle('audio-extract:choose-output-folder', async () => {
+    const win = getWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Choose Audio Output Folder',
+      properties: ['openDirectory', 'createDirectory'],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return null;
+    return path.resolve(result.filePaths[0]);
+  });
+
+  ipcMain.handle(
+    'audio-extract:start',
+    async (_event, items: AudioExtractItemInput[], options: AudioExtractOptions) => {
+      if (activeAudioWorker) {
+        throw new Error('An audio extraction queue is already running.');
+      }
+      if (!Array.isArray(items) || items.length === 0) {
+        throw new Error('Add at least one video or link before converting.');
+      }
+
+      const tools = resolveAudioTools({
+        ffmpegPath: getFfmpegPath(),
+        ffprobePath: getFfprobePath(),
+        resourcesPath: process.resourcesPath,
+      });
+
+      const rawWorker = path.join(__dirname, 'audioExtractorWorker.js');
+      const unpackedWorker = rawWorker.replace(/app\.asar([\\/])/i, 'app.asar.unpacked$1');
+      const workerScript = fs.existsSync(unpackedWorker) ? unpackedWorker : rawWorker;
+      if (!fs.existsSync(workerScript)) {
+        throw new Error(`Audio worker bundle not found: ${workerScript}`);
+      }
+
+      const sendToRenderer = (channel: string, payload: unknown) => {
+        const win = getWindow();
+        if (win && !win.isDestroyed()) {
+          win.webContents.send(channel, payload);
+        }
+      };
+
+      const worker = new Worker(workerScript, {
+        workerData: {
+          items,
+          options,
+          ffmpegPath: tools.ffmpegPath ?? undefined,
+          ffprobePath: tools.ffprobePath ?? undefined,
+          resourcesPath: process.resourcesPath,
+        },
+      });
+      activeAudioWorker = worker;
+
+      return await new Promise<{ cancelled: boolean }>((resolve, reject) => {
+        worker.on('message', (msg: WorkerOutboundMessage) => {
+          if (msg.type === 'progress') {
+            sendToRenderer('audio-extract:progress', msg);
+          } else if (msg.type === 'item-done') {
+            allowMediaPath(msg.result.outputPath);
+            logger.info(`Extracted audio: ${msg.result.fileName} (${msg.result.format})`);
+            sendToRenderer('audio-extract:item-done', msg.result);
+          } else if (msg.type === 'item-error') {
+            sendToRenderer('audio-extract:item-error', msg);
+          } else if (msg.type === 'conflict') {
+            sendToRenderer('audio-extract:conflict', msg);
+          } else if (msg.type === 'queue-done') {
+            sendToRenderer('audio-extract:queue-done', msg);
+            if (activeAudioWorker === worker) activeAudioWorker = null;
+            resolve({ cancelled: msg.cancelled });
+          }
+        });
+
+        worker.on('error', (err) => {
+          logger.error(`Audio extractor worker error: ${err.message}`);
+          if (activeAudioWorker === worker) activeAudioWorker = null;
+          reject(err);
+        });
+
+        worker.on('exit', (code) => {
+          if (activeAudioWorker === worker) {
+            activeAudioWorker = null;
+            if (code !== 0) {
+              reject(new Error(`Audio worker exited unexpectedly with code ${code}.`));
+            } else {
+              resolve({ cancelled: false });
+            }
+          }
+        });
+      });
+    }
+  );
+
+  ipcMain.handle('audio-extract:cancel', async (_event, itemId?: string) => {
+    if (!activeAudioWorker) return;
+    if (itemId) {
+      activeAudioWorker.postMessage({ type: 'cancel-item', itemId });
+    } else {
+      activeAudioWorker.postMessage({ type: 'cancel-all' });
+    }
+  });
+
+  ipcMain.handle(
+    'audio-extract:resolve-conflict',
+    async (
+      _event,
+      payload: { conflictId: string; decision: 'overwrite' | 'rename' | 'skip'; applyToAll?: boolean }
+    ) => {
+      if (activeAudioWorker) {
+        activeAudioWorker.postMessage({
+          type: 'conflict-decision',
+          conflictId: payload.conflictId,
+          decision: payload.decision,
+          applyToAll: payload.applyToAll,
+        });
+      }
+    }
+  );
+
+  ipcMain.handle('audio-extract:show-in-folder', async (_event, filePath: string) => {
+    const resolved = path.resolve(filePath);
+    if (!fs.existsSync(resolved)) {
+      throw new Error(`File no longer exists: ${path.basename(resolved)}`);
+    }
+    shell.showItemInFolder(resolved);
+  });
+
+  ipcMain.handle(
+    'audio-extract:transcribe',
+    async (
+      _event,
+      payload: { audioPath: string; whisperModel?: string; sourceVideoPath?: string | null }
+    ) => {
+      return transcribeExtractedAudio(payload);
+    }
+  );
+
+  ipcMain.handle(
+    'audio-extract:save-srt',
+    async (_event, payload: { defaultName: string; srtContent: string }) => {
+      const win = getWindow();
+      const base = payload.defaultName.replace(/\.[^.]+$/, '') || 'captions';
+      const options: Electron.SaveDialogOptions = {
+        title: 'Save SRT Captions',
+        defaultPath: `${base}.srt`,
+        filters: [{ name: 'SubRip Subtitles', extensions: ['srt'] }],
+      };
+      const result = win
+        ? await dialog.showSaveDialog(win, options)
+        : await dialog.showSaveDialog(options);
+      if (result.canceled || !result.filePath) return null;
+      const resolved = path.resolve(result.filePath);
+      fs.writeFileSync(resolved, payload.srtContent, 'utf8');
+      return resolved;
+    }
+  );
+
+  ipcMain.handle(
+    'audio-extract:clean-audio',
+    async (_event, payload: { audioPath: string; outputDir?: string; useDemucs?: boolean }) => {
+      const cleaned = await cleanExtractedAudioFile(payload);
+      allowMediaPath(cleaned.outputPath);
+      return cleaned;
     }
   );
 }

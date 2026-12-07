@@ -49,6 +49,11 @@ export function loadSettings(): { settings: AppSettings; wasReset: boolean } {
       ...defaults,
       ...parsed.data,
       defaultExportFolder: parsed.data.defaultExportFolder || defaults.defaultExportFolder,
+      audioExtract: {
+        ...defaults.audioExtract,
+        ...(parsed.data.audioExtract ?? {}),
+        outputFolder: parsed.data.audioExtract?.outputFolder || defaults.audioExtract.outputFolder,
+      },
     };
     return { settings: merged, wasReset: false };
   } catch {
@@ -72,11 +77,28 @@ export function saveSettings(next: Partial<AppSettings>): AppSettings {
     }
   }
 
+  const nextAudioExtract = next.audioExtract
+    ? {
+        ...defaults.audioExtract,
+        ...(existing.audioExtract ?? {}),
+        ...next.audioExtract,
+        outputFolder:
+          next.audioExtract.outputFolder !== undefined
+            ? next.audioExtract.outputFolder
+            : existing.audioExtract?.outputFolder || defaults.audioExtract.outputFolder,
+      }
+    : {
+        ...defaults.audioExtract,
+        ...(existing.audioExtract ?? {}),
+        outputFolder: existing.audioExtract?.outputFolder || defaults.audioExtract.outputFolder,
+      };
+
   const candidate = AppSettingsSchema.parse({
     ...existing,
     ...next,
     version: 1,
     defaultExportFolder: next.defaultExportFolder ?? (existing.defaultExportFolder || defaults.defaultExportFolder),
+    audioExtract: nextAudioExtract,
   });
 
   fs.mkdirSync(path.dirname(filePath), { recursive: true });

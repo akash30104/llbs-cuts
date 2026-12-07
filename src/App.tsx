@@ -200,6 +200,7 @@ export default function App() {
       const state = useEditorStore.getState();
       if (action === 'open-about') state.setAboutOpen(true);
       else if (action === 'open-settings') state.setSettingsOpen(true);
+      else if (action === 'open-audio-extract') state.setInspectorTab('audio');
       else if (action === 'open-tutorial') state.setTutorialOpen(true);
       else if (action === 'open-shortcuts') state.setShortcutsOpen(true);
       else if (action === 'open-feedback') state.openFeedback();

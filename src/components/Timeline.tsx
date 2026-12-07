@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import {
   captureSnapshot,
   editEngine,
@@ -9,6 +9,7 @@ import {
 } from '../editEngine';
 import { useEditorStore } from '../store/useEditorStore';
 import { formatTime, roundTime } from '../utils/time';
+import { ContextMenu } from './ContextMenu';
 
 interface TimelineProps {
   disabled?: boolean;
@@ -22,9 +23,20 @@ export function Timeline({ disabled = false }: TimelineProps) {
   const setIsPlaying = useEditorStore((s) => s.setIsPlaying);
   const setSelectedClipId = useEditorStore((s) => s.setSelectedClipId);
   const setToast = useEditorStore((s) => s.setToast);
+  const includeBgm = useEditorStore((s) => s.reelOptions.includeBgm);
+  const sfxTimes = useEditorStore((s) => s.sfxTimes);
+  const editorAudioTracks = useEditorStore((s) => s.editorAudioTracks);
+  const updateEditorAudioTrack = useEditorStore((s) => s.updateEditorAudioTrack);
+  const removeEditorAudioTrack = useEditorStore((s) => s.removeEditorAudioTrack);
+  const requestExtractAudioForSource = useEditorStore((s) => s.requestExtractAudioForSource);
 
   const trackRef = useRef<HTMLDivElement>(null);
   const [thumbs, setThumbs] = useState<string[]>([]);
+  const [ctxMenu, setCtxMenu] = useState<{
+    x: number;
+    y: number;
+    clipRange?: { start: number; end: number };
+  } | null>(null);
 
   const hasVideo = Boolean(project.sourcePath) && project.duration > 0;
   const duration = project.duration || 1;
@@ -199,6 +211,11 @@ export function Timeline({ disabled = false }: TimelineProps) {
         aria-valuenow={playhead}
         tabIndex={0}
         onPointerDown={startTrackDrag}
+        onContextMenu={(e) => {
+          if (!hasVideo || !project.sourcePath) return;
+          e.preventDefault();
+          setCtxMenu({ x: e.clientX, y: e.clientY });
+        }}
         className="relative h-14 w-full cursor-pointer select-none overflow-visible rounded-lg border border-zinc-800 bg-zinc-950"
       >
         {/* Background thumbnail strip */}
@@ -242,6 +259,17 @@ export function Timeline({ disabled = false }: TimelineProps) {
                 onClick={(e) => {
                   e.stopPropagation();
                   if (!disabled) setSelectedClipId(clip.id);
+                }}
+                onContextMenu={(e) => {
+                  if (!hasVideo || !project.sourcePath) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!disabled) setSelectedClipId(clip.id);
+                  setCtxMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    clipRange: { start: clip.start, end: clip.end },
+                  });
                 }}
                 style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                 className={`group absolute inset-y-1 flex items-center justify-between overflow-hidden rounded border px-2 transition ${
@@ -339,18 +367,18 @@ export function Timeline({ disabled = false }: TimelineProps) {
           <div className="flex items-center gap-2 text-[10px]">
             <span className="w-12 shrink-0 font-medium text-sky-300">Music</span>
             <div className="relative h-2 flex-1 overflow-hidden rounded bg-zinc-900">
-              {useEditorStore.getState().reelOptions.includeBgm ? (
+              {includeBgm ? (
                 <div className="h-full w-full rounded bg-sky-500/35" title="Auto-ducked -18 dB under speech" />
               ) : (
                 <span className="px-1 text-[9px] text-zinc-500">Muted</span>
               )}
             </div>
           </div>
-          {useEditorStore.getState().sfxTimes.length > 0 && (
+          {sfxTimes.length > 0 && (
             <div className="flex items-center gap-2 text-[10px]">
               <span className="w-12 shrink-0 font-medium text-amber-300">SFX</span>
               <div className="relative h-2 flex-1 rounded bg-zinc-900">
-                {useEditorStore.getState().sfxTimes.map((t, i) => (
+                {sfxTimes.map((t, i) => (
                   <div
                     key={`sfx-${i}`}
                     style={{ left: `${Math.min(99, (t / duration) * 100)}%` }}
@@ -361,7 +389,108 @@ export function Timeline({ disabled = false }: TimelineProps) {
               </div>
             </div>
           )}
+          {editorAudioTracks.map((tr) => {
+            const leftPct = Math.min(98, Math.max(0, (tr.startTime / duration) * 100));
+            const widthPct = Math.min(
+              100 - leftPct,
+              Math.max(4, ((tr.duration || duration) / duration) * 100)
+            );
+            return (
+              <div
+                key={tr.id}
+                data-edit-id={`editor-audio-track-${tr.id}`}
+                className="flex items-center gap-2 text-[10px]"
+              >
+                <span className="w-12 shrink-0 truncate font-medium text-violet-300" title={tr.fileName}>
+                  {tr.role === 'sfx' ? 'SFX' : tr.role === 'cleaned-dialogue' ? 'Clean' : 'Audio'}
+                </span>
+                <div className="relative h-4 flex-1 overflow-hidden rounded bg-zinc-900">
+                  <div
+                    style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                    className={`absolute inset-y-0 flex items-center justify-between gap-1 rounded px-1.5 ${
+                      tr.muted
+                        ? 'border border-zinc-700 bg-zinc-800/70 text-zinc-500'
+                        : 'border border-violet-500/40 bg-violet-500/30 text-violet-100'
+                    }`}
+                  >
+                    <span className="truncate text-[9px] font-medium">{tr.fileName}</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => updateEditorAudioTrack(tr.id, { muted: !tr.muted })}
+                  title={tr.muted ? 'Unmute track' : 'Mute track'}
+                  className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                >
+                  {tr.muted ? <VolumeX className="h-3 w-3 text-red-400" /> : <Volume2 className="h-3 w-3 text-violet-300" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeEditorAudioTrack(tr.id)}
+                  title="Remove audio track"
+                  className="rounded p-0.5 text-zinc-500 hover:bg-red-950 hover:text-red-300"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            );
+          })}
         </div>
+      )}
+
+      {ctxMenu && project.sourcePath && (
+        <ContextMenu
+          x={ctxMenu.x}
+          y={ctxMenu.y}
+          onClose={() => setCtxMenu(null)}
+          items={[
+            ...(ctxMenu.clipRange
+              ? [
+                  {
+                    id: 'extract-audio-clip',
+                    label: `Extract audio (${formatTime(ctxMenu.clipRange.start)}–${formatTime(ctxMenu.clipRange.end)})`,
+                    onClick: () => {
+                      const baseName =
+                        project.sourcePath?.split(/[\\/]/).pop() || 'Timeline Video';
+                      requestExtractAudioForSource({
+                        kind: 'timeline',
+                        source: project.sourcePath!,
+                        label: `${baseName} (${formatTime(ctxMenu.clipRange!.start)}–${formatTime(ctxMenu.clipRange!.end)})`,
+                        clips: [ctxMenu.clipRange!],
+                      });
+                    },
+                  },
+                ]
+              : [
+                  {
+                    id: 'extract-audio-cut',
+                    label: 'Extract audio (selected cut range)',
+                    onClick: () => {
+                      const baseName =
+                        project.sourcePath?.split(/[\\/]/).pop() || 'Timeline Video';
+                      requestExtractAudioForSource({
+                        kind: 'timeline',
+                        source: project.sourcePath!,
+                        label: `${baseName} (Cut range)`,
+                        clips: project.clips.map((c) => ({ start: c.start, end: c.end })),
+                      });
+                    },
+                  },
+                ]),
+            {
+              id: 'extract-audio-full',
+              label: 'Extract audio (full video)',
+              onClick: () => {
+                const baseName = project.sourcePath?.split(/[\\/]/).pop() || 'Timeline Video';
+                requestExtractAudioForSource({
+                  kind: 'file',
+                  source: project.sourcePath!,
+                  label: baseName,
+                });
+              },
+            },
+          ]}
+        />
       )}
 
       <div className="mt-1.5 flex justify-between font-mono text-[10px] text-zinc-500">

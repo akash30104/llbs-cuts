@@ -144,6 +144,18 @@ const STYLE_ALIASES: Array<{ regex: RegExp; id: string }> = [
     regex: /\b(?:kinetic\s*script|stubborn|stubun|universe|heart|cursive|serif|ref(?:er(?:ence)?)?\s*2)\b/i,
     id: 'ref-kinetic-script',
   },
+  {
+    regex: /\b(?:backseat|gary\s*vee|bold\s+white|q&a)\b/i,
+    id: 'ref-backseat-qa',
+  },
+  {
+    regex: /\b(?:cardone|real\s+asset|oleary|neon\s+glow|green\s+glow|investor\s+boss)\b/i,
+    id: 'ref-cardone-glow',
+  },
+  {
+    regex: /\b(?:2027|white\s+box|white\s+banner|content\s+opportunity|entrepreneur[-\s]*creator)\b/i,
+    id: 'ref-white-banner-2027',
+  },
 ];
 
 export function matchPresetInText(text: string, presets: Preset[]): Preset | null {
