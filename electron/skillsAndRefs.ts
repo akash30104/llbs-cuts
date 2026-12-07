@@ -83,6 +83,9 @@ export interface RenderReelStyleRequest {
   enableBroll?: boolean;
   cutPacing?: 'fast' | 'medium' | 'slow';
   accentColor?: string;
+  colorGradeFilter?: string;
+  subtitleFont?: string;
+  allowTamilScript?: boolean;
 }
 
 export interface GeneratedReelItem {
@@ -909,9 +912,10 @@ export function startReelStyleRender(
   }
 
   const count = Math.max(1, Math.min(20, Math.round(req.count ?? 1)));
+  // Global Editing Rules 2 & 4: Music and transitions are mandatory on every generated reel.
   const resolvedMusicMode: MusicMode =
-    req.includeBgm === false ? 'none' : req.musicMode ?? 'auto';
-  const resolvedTransitions = req.includeTransitions ?? true;
+    req.musicMode && req.musicMode !== 'none' ? req.musicMode : 'auto';
+  const resolvedTransitions = true;
   const resolvedPersonFocus: PersonFocusMode = req.personFocus ?? 'auto';
   const resolvedColorLut = req.colorLut?.trim() || 'none';
   const resolvedCleanVocals = Boolean(req.cleanVocals);
@@ -1005,9 +1009,12 @@ export function startReelStyleRender(
             ...(typeof req.subtitleScale === 'number' ? { subtitleScale: req.subtitleScale } : {}),
             ...(typeof req.titleYOffset === 'number' ? { titleYOffset: req.titleYOffset } : {}),
             ...(typeof req.subtitleYOffset === 'number' ? { subtitleYOffset: req.subtitleYOffset } : {}),
-            ...(typeof req.enableBroll === 'boolean' ? { enableBroll: req.enableBroll } : {}),
+            enableBroll: true,
             ...(req.cutPacing ? { cutPacing: req.cutPacing } : {}),
             ...(req.accentColor ? { accentColor: req.accentColor } : {}),
+            ...(req.colorGradeFilter ? { colorGradeFilter: req.colorGradeFilter } : {}),
+            ...(req.subtitleFont ? { subtitleFont: req.subtitleFont } : {}),
+            ...(typeof req.allowTamilScript === 'boolean' ? { allowTamilScript: req.allowTamilScript } : {}),
           }),
           ...(resolvedCleanVocals ? ['--clean-vocals'] : []),
         ],

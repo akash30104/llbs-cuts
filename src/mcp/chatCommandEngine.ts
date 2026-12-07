@@ -49,6 +49,9 @@ export type ChatAction =
       enableBroll?: boolean;
       cutPacing?: 'fast' | 'medium' | 'slow';
       accentColor?: string;
+      colorGradeFilter?: string;
+      subtitleFont?: string;
+      allowTamilScript?: boolean;
       label: string;
     }
   | { type: 'set_reel_options'; patch: Partial<ReelGenerationOptions>; label: string }
@@ -899,12 +902,20 @@ function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatActio
         /\breels?|shorts?|style|this\s+video|video\b/i.test(rawLower))
     ) {
       const title = extractTitleOption(trimmed);
+      const presetLut = matchedPreset?.styleProfile?.colorGrade?.cubeLutPath;
+      const presetGrade = matchedPreset?.styleProfile?.colorGrade?.ffmpegFilter;
+      const presetAccent = matchedPreset?.styleProfile?.accentColor;
+      const presetPacing = matchedPreset?.styleProfile?.cutPacing;
       return single({
         type: 'render_style',
         styleId: targetStyle.id,
         styleName: targetStyle.name,
         count,
         title,
+        ...(presetLut ? { colorLut: presetLut } : {}),
+        ...(presetGrade ? { colorGradeFilter: presetGrade } : {}),
+        ...(presetAccent ? { accentColor: presetAccent } : {}),
+        ...(presetPacing ? { cutPacing: presetPacing } : {}),
         ...inlineOpts,
         label: `Generate ${count ?? 1} reel${(count ?? 1) > 1 ? 's' : ''} (${targetStyle.name})`,
       });
@@ -974,6 +985,9 @@ function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatActio
     if (matchedStyle && !wantsCutsOnly) {
       const count = extractCountOption(rawClause);
       const presetLut = matchedPreset.styleProfile?.colorGrade?.cubeLutPath;
+      const presetGrade = matchedPreset.styleProfile?.colorGrade?.ffmpegFilter;
+      const presetAccent = matchedPreset.styleProfile?.accentColor;
+      const presetPacing = matchedPreset.styleProfile?.cutPacing;
       return single({
         type: 'render_style',
         styleId: matchedStyle.id,
@@ -981,6 +995,9 @@ function parseSingleClause(rawClause: string, ctx: ChatParserContext): ChatActio
         count,
         title: extractTitleOption(trimmed),
         ...(presetLut ? { colorLut: presetLut } : {}),
+        ...(presetGrade ? { colorGradeFilter: presetGrade } : {}),
+        ...(presetAccent ? { accentColor: presetAccent } : {}),
+        ...(presetPacing ? { cutPacing: presetPacing } : {}),
         ...inlineOpts,
         label: `Analyze & Generate (${matchedStyle.name})`,
       });

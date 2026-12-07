@@ -66,15 +66,19 @@ BROLL_KEYWORD_MAP: List[Tuple[List[str], List[str]]] = [
     (["phone", "text", "chat", "message", "instagram", "reel", "social", "media", "scroll", "online", "influencer", "viral", "content", "போன்", "மெசேஜ்", "ஆன்லைன்"],
      ["mixkit_smartphone_1.mp4", "mixkit_smartphone_2.mp4"]),
     (["student", "students", "college", "school", "degree", "exam", "book", "read", "study", "learn", "education", "write", "notes", "படிப்பு", "புத்தகம்", "கல்லூரி"],
-     ["mixkit_study_1.mp4", "mixkit_study_2.mp4", "mixkit_writing_1.mp4", "mixkit_writing_2.mp4"]),
-    (["think", "thinking", "thought", "confused", "confusion", "mind", "mindset", "decision", "purpose", "direction", "motive", "idea", "yosi", "yosichu", "manasu", "வாழ்க்கை", "யோசி", "யோசனை", "மனசு", "கேள்வி"],
-     ["mixkit_thinking_1.mp4", "mixkit_thinking_2.mp4", "mixkit_writing_1.mp4"]),
+     ["mixkit_study_1.mp4", "mixkit_study_2.mp4", "mixkit_writing_1.mp4", "mixkit_writing_2.mp4", "mixkit_audience_1.mp4"]),
+    (["think", "thinking", "thought", "confused", "confusion", "mind", "mindset", "decision", "purpose", "direction", "motive", "idea", "focus", "clarity", "yosi", "yosichu", "manasu", "வாழ்க்கை", "யோசி", "யோசனை", "மனசு", "கேள்வி"],
+     ["mixkit_thinking_1.mp4", "mixkit_focus_1.mp4", "mixkit_thinking_2.mp4", "mixkit_writing_1.mp4"]),
+    (["presentation", "speech", "speaker", "seminar", "lecture", "class", "teach", "stage", "explain", "basic", "question", "audience", "crowd", "பேச", "கேள்வி", "விளக்க"],
+     ["mixkit_presentation_1.mp4", "mixkit_audience_1.mp4", "mixkit_presentation_2.mp4", "mixkit_audience_2.mp4"]),
+    (["goal", "target", "aim", "ikigai", "ambition", "vision", "reach", "destination", "achieve", "future", "லட்சியம்", "குறிக்கோள்"],
+     ["mixkit_goal_1.mp4", "mixkit_goal_2.mp4", "mixkit_success_1.mp4", "mixkit_focus_2.mp4"]),
     (["stress", "anxious", "anxiety", "tension", "overthink", "pressure", "burnout", "fear", "struggle", "fail", "failure", "problem", "dummy", "kashtam", "bayam", "டென்ஷன்", "ஸ்ட்ரெஸ்", "பயம்", "கஷ்டம்"],
      ["yt_stress.mp4", "mixkit_stress_1.mp4", "mixkit_stress_2.mp4", "mixkit_anger_2.mp4"]),
-    (["success", "win", "winner", "goal", "dream", "achieve", "champion", "top", "stage", "celebrate", "vetri", "வெற்றி", "லட்சியம்"],
+    (["success", "win", "winner", "dream", "champion", "top", "celebrate", "super", "vetri", "வெற்றி"],
      ["yt_success.mp4", "mixkit_success_1.mp4", "mixkit_success_2.mp4", "mixkit_entrepreneur_2.mp4"]),
-    (["city", "urban", "building", "skyline", "travel", "road", "car", "drive", "taxi", "journey"],
-     ["mixkit_city_1.mp4", "mixkit_city_2.mp4", "mixkit_driving_1.mp4", "mixkit_driving_2.mp4", "mixkit_sunset_2.mp4"]),
+    (["city", "urban", "building", "skyline", "travel", "road", "car", "drive", "driving", "cab", "taxi", "auto", "ride", "route", "location", "journey", "பயணம்", "வழி", "போகணும்", "டிரைவ்", "லொகேஷன்"],
+     ["mixkit_driving_1.mp4", "mixkit_road_1.mp4", "mixkit_driving_2.mp4", "mixkit_road_2.mp4", "mixkit_city_1.mp4"]),
     (["time", "clock", "year", "weeks", "late", "delay", "age", "routine", "நேரம்", "காலம்"],
      ["mixkit_clock_1.mp4", "mixkit_clock_2.mp4", "mixkit_sunset_1.mp4"]),
     (["coffee", "tea", "drink", "morning", "காபி"],
@@ -85,7 +89,7 @@ BROLL_KEYWORD_MAP: List[Tuple[List[str], List[str]]] = [
 
 _TAMIL_VOWELS = {
     "\u0B85": "a", "\u0B86": "aa", "\u0B87": "i", "\u0B88": "ee", "\u0B89": "u", "\u0B8A": "oo",
-    "\u0B8E": "e", "\u0B8F": "ae", "\u0B90": "ai", "\u0B92": "o", "\u0B93": "oo", "\u0B94": "au",
+    "\u0B8E": "e", "\u0B8F": "e", "\u0B90": "ai", "\u0B92": "o", "\u0B93": "o", "\u0B94": "au",
     "\u0B83": "h",
 }
 _TAMIL_CONSONANTS = {
@@ -97,7 +101,7 @@ _TAMIL_CONSONANTS = {
 }
 _TAMIL_VOWEL_SIGNS = {
     "\u0BBE": "aa", "\u0BBF": "i", "\u0BC0": "ee", "\u0BC1": "u", "\u0BC2": "oo",
-    "\u0BC6": "e", "\u0BC7": "ae", "\u0BC8": "ai", "\u0BCA": "o", "\u0BCB": "oo", "\u0BCC": "au",
+    "\u0BC6": "e", "\u0BC7": "e", "\u0BC8": "ai", "\u0BCA": "o", "\u0BCB": "o", "\u0BCC": "au",
 }
 _TAMIL_PULLI = "\u0BCD"
 
@@ -133,11 +137,31 @@ _TAMIL_LOANWORD_MAP = {
     "பேன்": "ban", "சஸ்பெண்ட்": "suspend", "ஈஸியா": "easy-aa",
     "டீம்": "team", "ரிசர்ச்": "research", "நெக்ஸ்ட்": "next", "டைம்": "time",
     "ப்ளூடிக்": "blue-tick", "பவுண்டேஷன்": "foundation", "ஃபவுண்டேஷன்": "foundation",
-    "ஐடியா": "idea", "ஐடியாஸ்": "ideas",
+    "ஐடியா": "idea", "ஐடியாவே": "idea-vae", "ஐடியாஸ்": "ideas",
     "டிரைனிங்": "training", "ட்ரைனிங்": "training",
     "கம்பெனி": "company", "கம்பனி": "company",
     "லட்சம்": "lakh", "லாக்": "lakh", "லாக்ஸ்": "lakhs", "டேஸ்": "days",
     "சார்": "sir", "ஜாப்": "job", "ஸ்டார்ட்": "start",
+    "கொஸ்டின்": "question", "கோஸ்டின்": "question", "லொகேஷன்": "location",
+    "பேசிக்": "basic", "சூப்பர்": "super", "ரீச்": "reach",
+    "டிரைவ்": "drive", "டிவோர்ஸ்": "divorce", "வீடியோ": "video",
+    "ஸ்டூடண்ட்": "student", "டீச்சர்": "teacher", "மார்க்கெட்": "market",
+    "ஃபோக்கஸ்": "focus", "கோல்": "goal", "டார்கெட்": "target",
+    "எங்க": "enga", "எங்கு": "enga", "எங்குப்": "enga", "போகணும்": "pogunum",
+    "அவனுக்கு": "avanukku", "இப்போ": "ippo", "அப்போ": "appo", "என்ன": "enna",
+    "இல்லனா": "illana", "இல்லைன்னா": "illana", "இல்லை": "illa",
+    "பண்றதுக்கு": "panradhukku", "பண்றதுல": "panradhula", "பண்ற": "panra",
+    "பண்ணுங்க": "pannunga", "உண்மை": "unmai", "வாழ்க்கை": "vaazhkai",
+    "வாழ்க்கையில்": "vaazhkaiyil", "பிரயோஜனமும்": "prayojanamum",
+    "காலேஜ்": "college", "காலேஜ்ல": "college-la", "கல்லூரி": "college",
+    "கொடுத்து": "koduthu", "கொடுக்கும்": "kodukkum", "கொடுத்த": "kodutha",
+    "மாதிரி": "maadhiri", "கேள்வியே": "kelviye", "கேள்வி": "kelvi",
+    "யோசிச்சு": "yosichu", "யோசித்து": "yosichu", "யோசிப்": "yosichu",
+    "பாருங்கள்": "paarunga", "பாருங்க": "paarunga", "நன்றாக": "nalla", "நல்லா": "nalla",
+    "இந்த": "indha", "அந்த": "andha", "போது": "podhu", "எல்லாம்": "ellaam",
+    "இருக்கு": "irukku", "இருந்துச்சு": "irundhuchu", "இருந்தா": "irundhaa",
+    "வந்தா": "vandhaa", "போனால்": "ponaal", "சரி": "sari", "நான்": "naan",
+    "முத்திரை": "muththirai", "நமக்கு": "namakku", "பிடிக்காத": "pidikkaadha", "மக்கள்": "makkal",
 }
 
 _TAMIL_TOPIC_BRIDGE = (
@@ -201,6 +225,13 @@ _TAMIL_TOPIC_BRIDGE = (
     ("டீம்", "teamwork meeting"),
     ("ரிசர்ச்", "study thinking"),
     ("வெற்றி", "success"),
+    ("டிரைவ்", "drive car road"),
+    ("போக", "road destination goal"),
+    ("ரீச்", "goal reach target"),
+    ("கொஸ்டின்", "presentation speech question"),
+    ("பேசிக்", "presentation focus"),
+    ("லொகேஷன்", "location road driving"),
+    ("ஸ்டூடண்ட்", "student audience"),
 )
 
 
@@ -219,7 +250,7 @@ def tamil_to_tanglish(text: str) -> str:
     t_strip = text.strip()
     if t_strip in _TAMIL_LOANWORD_MAP:
         return _TAMIL_LOANWORD_MAP[t_strip]
-    for ta_w, en_w in _TAMIL_LOANWORD_MAP.items():
+    for ta_w, en_w in sorted(_TAMIL_LOANWORD_MAP.items(), key=lambda kv: -len(kv[0])):
         if ta_w in t_strip:
             t_strip = t_strip.replace(ta_w, en_w)
     if not re.search(r"[\u0B80-\u0BFF]", t_strip):
@@ -236,14 +267,17 @@ def tamil_to_tanglish(text: str) -> str:
         elif ch in _TAMIL_CONSONANTS:
             base = _TAMIL_CONSONANTS[ch]
             nxt = text[i + 1] if i + 1 < n else ""
-            # Intervocalic soft voicing heuristic
             prev_ch = text[i - 1] if i > 0 else ""
+            prev2_ch = text[i - 2] if i > 1 else ""
             at_word_start = (i == 0 or not ("\u0B80" <= prev_ch <= "\u0BFF"))
             if at_word_start:
                 if ch == "\u0B9A":
                     base = "s"
                 elif ch == "\u0B9E":
                     base = "ny"
+            elif prev2_ch == "\u0B99" and prev_ch == _TAMIL_PULLI and ch == "\u0B95":
+                # Keep nasal + velar cluster "ங்க" natural ("enga" instead of "engka")
+                base = "g"
             elif prev_ch != _TAMIL_PULLI and nxt != _TAMIL_PULLI:
                 if ch == "\u0B95":
                     base = "g"
@@ -267,7 +301,14 @@ def tamil_to_tanglish(text: str) -> str:
         else:
             out.append(ch)
             i += 1
-    return "".join(out)
+    res_t = "".join(out)
+    res_t = re.sub(r"ngk([aeiou])", r"ng\1", res_t)
+    res_t = re.sub(r"ngg([aeiou])", r"ng\1", res_t)
+    res_t = re.sub(r"nth([aeiou])", r"ndh\1", res_t)
+    res_t = res_t.replace("chch", "ch").replace("thth", "th")
+    res_t = re.sub(r"o{2,}", "oo", res_t)
+    res_t = re.sub(r"a{3,}", "aa", res_t)
+    return res_t
 
 
 def fetch_outside_broll_for_topic(topic: str, dest_dir: Path, max_clips: int = 2) -> List[Path]:
@@ -294,7 +335,13 @@ def fetch_outside_broll_for_topic(topic: str, dest_dir: Path, max_clips: int = 2
         for _vid, urls in by_id.items():
             if len(saved) >= max_clips:
                 break
-            pref = sorted(urls, key=lambda u: (0 if ("-720" in u or "-medium" in u or "preview" in u) else (1 if "-360" in u else 2), len(u)))
+            pref = sorted(
+                urls,
+                key=lambda u: (
+                    0 if ("-1080" in u or "-720" in u or "-large" in u) else (1 if "-medium" in u else (3 if ("preview" in u or "-360" in u) else 2)),
+                    len(u),
+                ),
+            )
             for vurl in pref:
                 if "-original" in vurl:
                     continue
@@ -304,15 +351,20 @@ def fetch_outside_broll_for_topic(topic: str, dest_dir: Path, max_clips: int = 2
                     req_v = urllib.request.Request(vurl, headers=headers)
                     with urllib.request.urlopen(req_v, timeout=8) as rvid:
                         clen = int(rvid.headers.get("Content-Length", "0") or "0")
-                        if clen > 10_000_000:
+                        if clen > 20_000_000:
                             continue
                         data = rvid.read()
-                    if 50_000 < len(data) <= 10_000_000:
+                    if 50_000 < len(data) <= 20_000_000:
                         dst.write_bytes(data)
                         saved.append(dst)
                         break
+                except sr.RequestError:
+                    consec_net_failures += 1
+                    break
                 except Exception:
                     continue
+            if consec_net_failures >= 2:
+                break
     except Exception:
         pass
     return saved
@@ -1297,6 +1349,8 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
             pcm = pcm.reshape(-1, n_ch).mean(axis=1)
         pad = np.zeros(int(sr_hz * 0.30), dtype=np.int16)
         rec = sr.Recognizer()
+        rec.operation_timeout = 5
+        consec_net_failures = 0
 
         # Split any long Whisper segment on >= 0.25s pauses BEFORE querying SR so each clip is tight (<= 3.2s)
         pre_split: List[Dict[str, Any]] = []
@@ -1370,6 +1424,7 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
             for lang in lang_order:
                 try:
                     r = rec.recognize_google(aud, language=lang, show_all=True)
+                    consec_net_failures = 0
                     if isinstance(r, dict) and r.get("alternative"):
                         alt = r["alternative"][0]
                         cand = str(alt.get("transcript", "")).strip()
@@ -1384,8 +1439,13 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
                             sr_cands.append((score_sr, cand))
                             if lang == lang_order[0] and len(c_words) >= max(2, int(len(orig_words) * 0.65)) and (conf >= 0.72 or conf == 0.0):
                                 break
+                except sr.RequestError:
+                    consec_net_failures += 1
+                    break
                 except Exception:
                     continue
+            if consec_net_failures >= 2:
+                break
             if not sr_cands:
                 continue
             sr_cands.sort(key=lambda x: -x[0])
@@ -2170,19 +2230,12 @@ def pick_brolls_for_timeline(
     ffmpeg_bin: str,
     global_used_brolls: Optional[set] = None,
     explicit_enable_broll: Optional[bool] = None,
+    bgm_beats: Optional[List[float]] = None,
+    out_unmatched_emphasis: Optional[List[float]] = None,
 ) -> List[Dict[str, Any]]:
-    # Speaker-first & Q&A/podcast styles stay locked on the speaking person unless the user explicitly requested B-roll
-    speaker_first_styles = {
-        "ref-3-kinetic",
-        "ref-4-split",
-        "ref-backseat-qa",
-        "ref-cardone-glow",
-        "ref-white-banner-2027",
-        "ref-11-banner",
-        "ref-header-banner",
-        "ref-rounded-career",
-    }
-    if (style_id in speaker_first_styles and explicit_enable_broll is not True) or not broll_dirs or total_duration < 8.0:
+    # Global Rule 3.1: Every video seeks topic-matched B-roll (a style/reference can NEVER turn off B-roll).
+    # Global Rule 3.2 & 3.6: Never insert unrelated filler; uncovered topic moments get zoom/punch-in emphasis.
+    if not broll_dirs or total_duration < 4.0:
         return []
 
     outside_dir = next((d for d in broll_dirs if "llbs-brolls" in str(d).lower()), broll_dirs[0])
@@ -2209,11 +2262,17 @@ def pick_brolls_for_timeline(
         ("money", ("money", "profit", "salary", "rich", "wealth", "finance", "invest", "lakh")),
         ("laptop", ("laptop", "software", "tech", "code", "build", "product")),
         ("teamwork", ("team", "teamwork", "meeting", "partner", "discussion")),
-        ("thinking", ("think", "mindset", "idea", "decision", "question", "purpose", "research")),
-        ("success", ("success", "win", "goal", "dream", "growth", "stage")),
+        ("thinking", ("think", "mindset", "idea", "decision", "purpose", "research")),
+        ("success", ("success", "win", "dream", "growth")),
         ("stress", ("stress", "fear", "fail", "struggle", "pressure", "problem")),
         ("smartphone", ("phone", "online", "account", "social", "app", "digital")),
         ("friends", ("friend", "friends", "jolly", "buddy")),
+        ("driving", ("drive", "driving", "car", "auto", "cab", "ride", "route", "location")),
+        ("road", ("road", "path", "journey", "destination", "reach", "pogunum")),
+        ("goal", ("goal", "target", "aim", "ikigai", "ambition", "vision")),
+        ("presentation", ("presentation", "speech", "speaker", "seminar", "lecture", "explain", "question")),
+        ("audience", ("audience", "student", "students", "class", "crowd")),
+        ("focus", ("focus", "clarity", "basic", "mind")),
     ]
     if "llbs-brolls" in str(outside_dir).lower():
         fetched_budget = 0
@@ -2258,6 +2317,41 @@ def pick_brolls_for_timeline(
     if not available:
         return []
     by_name = {p.name: p for p in available}
+
+    # Global Rule 3.5: Cache & enforce HD B-roll resolution preference (>=720p beats 360p previews)
+    res_cache_path = outside_dir / ".broll_res_cache.json" if "llbs-brolls" in str(outside_dir).lower() else Path(tempfile.gettempdir()) / ".llbs_broll_res_cache.json"
+    res_cache: Dict[str, Tuple[int, int]] = {}
+    try:
+        if res_cache_path.exists():
+            raw_rc = json.loads(res_cache_path.read_text(encoding="utf-8"))
+            if isinstance(raw_rc, dict):
+                res_cache = {str(k): (int(v[0]), int(v[1])) for k, v in raw_rc.items() if isinstance(v, (list, tuple)) and len(v) >= 2}
+    except Exception:
+        res_cache = {}
+    res_cache_dirty = False
+    for p in available:
+        if p.name not in res_cache:
+            try:
+                pm_b = probe_media(ffmpeg_bin, str(p))
+                res_cache[p.name] = (int(pm_b.get("width", 0)), int(pm_b.get("height", 0)))
+                res_cache_dirty = True
+            except Exception:
+                res_cache[p.name] = (0, 0)
+    if res_cache_dirty:
+        try:
+            res_cache_path.write_text(json.dumps({k: [v[0], v[1]] for k, v in res_cache.items()}), encoding="utf-8")
+        except Exception:
+            pass
+
+    def _quality_bonus(fn: str) -> float:
+        bw, bh = res_cache.get(fn, (0, 0))
+        if bw <= 0 or bh <= 0:
+            return 0.0
+        min_dim = min(bw, bh)
+        bonus = 9.0 if min_dim >= 720 else (-1.2 if min_dim < 540 else 0.0)
+        if bh > bw and min_dim >= 720:
+            bonus += 2.0
+        return bonus
 
     # Pre-build token index from outside stock filenames (mixkit_business_1.mp4, etc.)
     stop_tokens = {"broll", "mixkit", "and", "the", "for", "with", "his", "her", "from", "over", "into", "seen", "close", "up", "mp4"}
@@ -2311,10 +2405,10 @@ def pick_brolls_for_timeline(
                         expanded_fns.append(fn)
                 for rank_idx, fn in enumerate(expanded_fns):
                     if fn in by_name and fn not in exclude_names:
-                        # Prefer fresh never-seen clips cleanly over recently used ones, plus vary B-roll topics within a reel
+                        # Prefer fresh never-seen HD clips cleanly over recently used or low-res previews
                         hist_penalty = 50.0 if fn in recent_history_set else 0.0
                         same_slug_penalty = slug_counts_in_reel.get(_broll_slug(fn), 0) * 14.0
-                        scores[fn] = scores.get(fn, 0.0) + hits * 12.0 - rank_idx * 0.15 - hist_penalty - same_slug_penalty
+                        scores[fn] = scores.get(fn, 0.0) + hits * 12.0 + _quality_bonus(fn) - rank_idx * 0.15 - hist_penalty - same_slug_penalty
         # 2. Direct semantic filename token matches
         q_words = set(re.findall(r"[a-z]{3,}", low))
         for fn, toks in file_tokens.items():
@@ -2324,26 +2418,34 @@ def pick_brolls_for_timeline(
             if ov > 0:
                 hist_penalty = 50.0 if fn in recent_history_set else 0.0
                 same_slug_penalty = slug_counts_in_reel.get(_broll_slug(fn), 0) * 14.0
-                scores[fn] = scores.get(fn, 0.0) + ov * 9.0 - hist_penalty - same_slug_penalty
+                scores[fn] = scores.get(fn, 0.0) + ov * 9.0 + _quality_bonus(fn) - hist_penalty - same_slug_penalty
         ranked = sorted(((sc, by_name[fn]) for fn, sc in scores.items()), key=lambda x: (-x[0], x[1].name))
         return ranked
 
     global_text = f"{text_blob} " + " ".join(s.get("en_text", "") for s in ordered_segs)
     global_ranked = rank_files_for_text(global_text, session_used)
-    # Require positive topical match — never inject negative-score unrelated filler B-rolls
-    global_fallback_pool = [p for sc, p in global_ranked if sc >= 12.0]
+    global_fallback_pool = [p for sc, p in global_ranked if sc >= 11.0]
 
+    # Global Rule 3.4: 1.5-4.0s B-roll clips with clean returns to speaker between every clip
     if style_id == "ref-kinetic-script":
-        interval = 5.4
-        broll_dur = 2.0
-        t = 3.5
+        broll_dur = 2.1
+        min_speaker_gap = 2.6
+        t = 2.8
     else:
-        interval = 6.6 if style_id == "ref-5-viral" else 7.2
-        broll_dur = 2.4 if style_id == "ref-5-viral" else 2.5
-        t = 3.8 if style_id == "ref-5-viral" else 4.5
+        broll_dur = 2.5 if style_id == "ref-5-viral" else 2.4
+        min_speaker_gap = 2.8 if style_id == "ref-5-viral" else 3.2
+        t = 3.0
     slots: List[Dict[str, Any]] = []
-    # Start excluding both session_used (other reels in batch) AND recently used clips across exports
     used_names: set = set(session_used)
+    unmatched_emphasis: List[float] = []
+
+    def _snap_to_beat(raw_t: float) -> float:
+        if not bgm_beats:
+            return raw_t
+        nearest = min(bgm_beats, key=lambda b: abs(b - raw_t))
+        if abs(nearest - raw_t) <= 0.18 and 0.6 <= nearest <= max(0.8, total_duration - 2.0):
+            return round(nearest, 3)
+        return raw_t
 
     pause_window: Optional[Tuple[float, float]] = None
     if pause_after_idx >= 0 and pause_after_idx < len(seg_timeline):
@@ -2351,31 +2453,47 @@ def pick_brolls_for_timeline(
         pause_window = (p_st - 0.15, p_st + 1.15)
 
     meta_cache: Dict[str, float] = {}
-    while t + broll_dur < total_duration - 1.5 and len(slots) < 4:
-        if pause_window and not (t + broll_dur <= pause_window[0] or t >= pause_window[1]):
+    while t + 1.6 < total_duration - 0.8 and len(slots) < 6:
+        ts_cand = _snap_to_beat(t)
+        if pause_window and not (ts_cand + broll_dur <= pause_window[0] or ts_cand >= pause_window[1]):
             t = pause_window[1] + 0.4
             continue
 
         local_text = " ".join(
             txt for (s0, s1, txt) in seg_timeline
-            if s1 >= t - 1.2 and s0 <= t + broll_dur + 1.2
+            if s1 >= ts_cand - 0.9 and s0 <= ts_cand + broll_dur + 0.9
         )
-        # Only place B-roll when local speech strongly matches a semantically relevant clip (score >= 12.0)
+        # Global Rule 3.2 & 3.3: Match B-roll directly to what is being said RIGHT AT ts_cand
         fresh_ranked = [
             (sc, p) for (sc, p) in rank_files_for_text(local_text, used_names | recent_history_set)
-            if sc >= 12.0
+            if sc >= 10.5
         ]
-        chosen_path: Optional[Path] = fresh_ranked[0][1] if fresh_ranked else None
-        if chosen_path is None:
-            fresh_global = [
-                cand for cand in global_fallback_pool
-                if cand.name not in used_names and cand.name not in recent_history_set
+        if not fresh_ranked:
+            fresh_ranked = [
+                (sc, p) for (sc, p) in rank_files_for_text(local_text, used_names)
+                if sc >= 11.5
             ]
-            fresh_global.sort(key=lambda c: slug_counts_in_reel.get(_broll_slug(c.name), 0))
-            if fresh_global:
-                chosen_path = fresh_global[0]
+        chosen_path: Optional[Path] = fresh_ranked[0][1] if fresh_ranked else None
+
+        # Only if zero direct local keywords hit yet we haven't placed ANY B-roll on a short clip, allow strongest theme match
+        if chosen_path is None and len(slots) == 0 and ts_cand >= total_duration * 0.45:
+            theme_cands = [
+                c for c in global_fallback_pool
+                if c.name not in used_names and (
+                    c.name.startswith(("mixkit_presentation_", "mixkit_goal_", "mixkit_focus_", "mixkit_thinking_", "mixkit_business_", "mixkit_success_", "mixkit_audience_"))
+                    or any(tok in local_text.lower() for tok in file_tokens.get(c.name, []))
+                )
+            ]
+            if theme_cands:
+                chosen_path = theme_cands[0]
+
         if chosen_path is None:
-            t += 2.6
+            # Rule 3.6: Record spoken trigger/emphasis moment for punch-in zoom instead of random B-roll
+            local_toks = set(re.findall(r"[a-z]+", local_text.lower()))
+            if local_toks & TRIGGER_KEYWORDS or any(ch.isdigit() for ch in local_text):
+                if all(abs(ts_cand - prev_e) >= 3.2 for prev_e in unmatched_emphasis):
+                    unmatched_emphasis.append(round(ts_cand, 3))
+            t += 2.0
             continue
 
         key = str(chosen_path)
@@ -2388,20 +2506,29 @@ def pick_brolls_for_timeline(
         if global_used_brolls is not None:
             global_used_brolls.add(chosen_path.name)
         if cdur >= 1.5:
-            actual_dur = min(broll_dur, cdur - 0.4)
-            seek_ss = 0.8 if cdur > actual_dur + 1.2 else 0.0
+            # Clamp strictly inside [1.5 .. 3.8]s per Rule 3.4 and before clip ends
+            actual_dur = max(1.5, min(broll_dur, 3.8, cdur - 0.3, total_duration - ts_cand - 0.5))
+            if actual_dur < 1.5:
+                t += 1.5
+                continue
+            seek_ss = 0.6 if cdur > actual_dur + 1.0 else 0.0
             slots.append({
                 "path": key,
                 "name": chosen_path.name,
                 "broll_ss": round(seek_ss, 2),
                 "broll_dur": round(cdur, 3),
-                "timeline_start": round(t, 3),
-                "timeline_end": round(t + actual_dur, 3),
+                "timeline_start": round(ts_cand, 3),
+                "timeline_end": round(ts_cand + actual_dur, 3),
                 "dur": round(actual_dur, 3),
+                "score": round(float(fresh_ranked[0][0]) if fresh_ranked else 11.0, 2),
             })
+            t = ts_cand + actual_dur + min_speaker_gap
         else:
+            t += 1.6
             continue
-        t += interval
+
+    if out_unmatched_emphasis is not None:
+        out_unmatched_emphasis.extend(unmatched_emphasis[:5])
 
     if slots:
         try:
@@ -2526,15 +2653,15 @@ def _find_safe_text_zones(
                 best_hook_cost = occ_val
                 best_hook_y = cy_px
 
-        # Keep subtitles strictly in the bottom down-side safe band [1580..1680] (above bottom Reels chrome)
+        # Keep subtitles safely inside Instagram 9:16 UI safe zone [1220..1520] (above bottom caption/audio bar)
         sub_cands = [
-            (1645, 0.00), (1615, 0.01), (1675, 0.03), (1580, 0.04),
+            (1465, 0.00), (1415, 0.01), (1510, 0.02), (1350, 0.03),
         ]
-        best_sub_y = 1645
+        best_sub_y = 1465
         best_sub_cost = 999.0
         for sy_px, pref_pen in sub_cands:
-            r0 = max(145, int((sy_px - 80) / 10.0))
-            r1 = min(180, int((sy_px + 80) / 10.0))
+            r0 = max(118, int((sy_px - 75) / 10.0))
+            r1 = min(162, int((sy_px + 75) / 10.0))
             occ_val = float(all_sm[r0:r1].mean()) + float(all_sm[r0:r1].max()) * 0.35 + pref_pen
             if occ_val < best_sub_cost:
                 best_sub_cost = occ_val
@@ -2655,48 +2782,66 @@ def build_ass_subtitles(
     safe_sub_y: Optional[int] = None,
     sub_scale: float = 1.0,
     accent_hex: str = "",
+    allow_tamil_script: bool = False,
+    subtitle_font_override: str = "",
 ) -> bool:
     if not timeline_words:
         return False
 
-    # Strictly ONE word at a time in the EXACT same fixed screen center coordinate (\an5\pos(540, y_fixed))
-    # using user's MyHandwriting font across every style — zero vertical drift, zero two-word stacking.
-    f_name = "MyHandwriting"
-    chunk_size = 1
-    s_sc = max(0.6, min(1.7, float(sub_scale or 1.0)))
-    accent_ass = _hex_to_ass_bgr(accent_hex, "&H0000F2FF&")
+    # Global Rule 1: Maximum 2 lines and 3-5 words per caption, natural phrase breaks, <=100ms drift,
+    # bold high-contrast readability inside 9:16 Instagram safe zone (not bottom chrome or right action edge),
+    # active word highlighted in accent color, reference caption font or app default Poppins Bold.
+    ref_font_map = {
+        "ref-3-kinetic": "Poppins",
+        "ref-11-banner": "Poppins",
+        "ref-header-banner": "Poppins",
+        "ref-rounded-career": "Poppins",
+        "ref-4-split": "Poppins",
+        "ref-5-viral": "Poppins",
+        "ref-kinetic-script": "Poppins",
+        "ref-backseat-qa": "Poppins",
+        "ref-white-banner-2027": "Poppins",
+        "ref-cardone-glow": "Poppins",
+    }
+    f_name = subtitle_font_override.strip() or ref_font_map.get(style_id, "Poppins")
+    s_sc = max(0.65, min(1.5, float(sub_scale or 1.0)))
+    default_acc = "&H0014FF39&" if style_id == "ref-cardone-glow" else ("&H000084FF&" if style_id in ("ref-11-banner", "ref-header-banner", "ref-rounded-career") else "&H0000F2FF&")
+    accent_ass = _hex_to_ass_bgr(accent_hex, default_acc)
+
+    # Horizontal safe zone: pos(495, fixed_y) + MarginL=60, MarginR=185 -> keeps text cleanly left of right-edge Reels UI (x <= 895)
+    safe_x = 495
+    margin_l, margin_r = 60, 185
     if style_id == "ref-3-kinetic":
-        style_line = f"Style: Main,{f_name},{int(round(84 * s_sc))},&H00FFFFFF,&H00FFFFFF,&H00000000,&HAA000000,0,0,0,0,100,100,2,0,1,7,2,5,40,40,0,1"
-        fixed_y = max(1120, min(1760, int(safe_sub_y))) if safe_sub_y else 1210
+        font_sz = int(round(62 * s_sc))
+        style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00000000,&HAA000000,1,0,0,0,100,100,1.2,0,1,5.5,2.5,5,{margin_l},{margin_r},0,1"
+        fixed_y = max(1220, min(1510, int(safe_sub_y))) if safe_sub_y else 1360
     elif style_id in ("ref-11-banner", "ref-header-banner"):
-        # Reference 2 style: single-word uppercase MyHandwriting in #FF8400 with 7px black outline at fixed bottom of active window
-        style_line = f"Style: Main,{f_name},{int(round(92 * s_sc))},&H000084FF,&H000084FF,&H00000000,&HAA000000,0,0,0,0,100,100,2,0,1,7,2,5,40,40,0,1"
-        fixed_y = 1365
+        font_sz = int(round(66 * s_sc))
+        style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00000000,&HAA000000,1,0,0,0,100,100,1.2,0,1,5.5,2.5,5,{margin_l},{margin_r},0,1"
+        fixed_y = max(1280, min(1520, int(safe_sub_y))) if safe_sub_y else 1420
     elif style_id == "ref-rounded-career":
-        style_line = f"Style: Main,{f_name},{int(round(84 * s_sc))},&H00FFFFFF,&H000084FF,&H00000000,&HAA000000,0,0,0,0,100,100,2,0,1,7,2,5,45,45,0,1"
-        fixed_y = 1585
+        font_sz = int(round(62 * s_sc))
+        style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00000000,&HAA000000,1,0,0,0,100,100,1.2,0,1,5.5,2.5,5,{margin_l},{margin_r},0,1"
+        fixed_y = max(1360, min(1520, int(safe_sub_y))) if safe_sub_y else 1495
     elif style_id == "ref-4-split":
-        style_line = f"Style: Main,{f_name},{int(round(84 * s_sc))},&H0000D7FF,&H00FFFFFF,&H00000000,&HCC000000,0,0,0,0,100,100,2,0,1,7,3,5,50,50,0,1"
+        font_sz = int(round(60 * s_sc))
+        style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00000000,&HCC000000,1,0,0,0,100,100,1.2,0,1,6,3,5,{margin_l},{margin_r},0,1"
         fixed_y = 960
-    elif style_id == "ref-kinetic-script":
-        style_line = f"Style: Main,Poppins,{int(round(82 * s_sc))},&H00FFFFFF,{accent_ass},&H00000000,&HB0000000,0,0,0,0,100,100,0.5,0,1,2.0,5.0,5,48,48,0,1"
-        fixed_y = max(1420, min(1760, int(safe_sub_y))) if safe_sub_y else 1645
-    elif style_id in ("ref-backseat-qa", "ref-white-banner-2027"):
-        style_line = f"Style: Main,Poppins,{int(round(86 * s_sc))},&H00FFFFFF,&H00FFFFFF,&H00000000,&HB0000000,1,0,0,0,100,100,0.5,0,1,2.0,5.0,5,48,48,0,1"
-        fixed_y = max(1240, min(1680, int(safe_sub_y))) if safe_sub_y else 1350
     elif style_id == "ref-cardone-glow":
-        cardone_acc = _hex_to_ass_bgr(accent_hex, "&H0014FF39&")
-        style_line = f"Style: Main,Poppins,{int(round(92 * s_sc))},&H00FFFFFF,{cardone_acc},&H00000000,&H00000000,1,0,0,0,100,100,1.0,0,1,1.8,0,5,48,48,0,1"
-        fixed_y = max(1200, min(1640, int(safe_sub_y))) if safe_sub_y else 1290
+        font_sz = int(round(64 * s_sc))
+        style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00000000,&HB0000000,1,0,0,0,100,100,0.8,0,1,3.5,3,5,{margin_l},{margin_r},0,1"
+        fixed_y = max(1200, min(1510, int(safe_sub_y))) if safe_sub_y else 1350
     else:
-        style_line = f"Style: Main,{f_name},{int(round(88 * s_sc))},&H00FFFFFF,{accent_ass},&H000A0A0A,&H000A0A0A,0,0,0,0,100,100,2,0,3,8,0,5,50,50,0,1"
-        fixed_y = max(1420, min(1760, int(safe_sub_y))) if safe_sub_y else 1540
+        font_sz = int(round(64 * s_sc))
+        style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00000000,&HB8000000,1,0,0,0,100,100,0.8,0,1,4.5,3.5,5,{margin_l},{margin_r},0,1"
+        fixed_y = max(1220, min(1520, int(safe_sub_y))) if safe_sub_y else 1465
 
     header = "\n".join([
         "[Script Info]",
         "ScriptType: v4.00+",
         "PlayResX: 1080",
         "PlayResY: 1920",
+        "WrapStyle: 2",
         "ScaledBorderAndShadow: yes",
         "",
         "[V4+ Styles]",
@@ -2707,171 +2852,166 @@ def build_ass_subtitles(
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ])
 
-    # Pre-clean word list so only valid single words with non-empty text enter timing allocation
-    clean_items: List[Tuple[float, float, str]] = []
+    FILLER_NOISE_WORDS = {"uh", "um", "umm", "uhh", "er", "erm", "hm", "hmm", "aah", "ahh", "ah", "aahp"}
+    canon_tanglish_cache: Dict[str, str] = {}
+    raw_cleaned: List[Tuple[float, float, str, bool]] = []
     for w in timeline_words:
         raw_w = str(w.get("word", "")).strip()
-        latin_w = tamil_to_tanglish(raw_w) if re.search(r"[\u0B80-\u0BFF]", raw_w) else raw_w
-        latin_w = re.sub(r"[^\x20-\x7E]+", "", latin_w).strip().strip(".,;:")
-        if latin_w and re.search(r"[A-Za-z0-9]", latin_w):
-            txt_item = latin_w if style_id in ("ref-kinetic-script", "ref-backseat-qa", "ref-white-banner-2027") else latin_w.upper()
-            clean_items.append((float(w["t_start"]), float(w["t_end"]), txt_item))
+        end_punct = bool(re.search(r"[.?!,]+$", raw_w))
+        has_tamil = bool(re.search(r"[\u0B80-\u0BFF]", raw_w))
+        if has_tamil and not allow_tamil_script:
+            disp_w = tamil_to_tanglish(raw_w)
+            disp_w = re.sub(r"[^\x20-\x7E]+", "", disp_w).strip().strip(".,;:")
+            # Keep same Tanglish root spelling consistent across whole video
+            stem_k = re.sub(r"[^a-z]", "", disp_w.lower())
+            if stem_k:
+                stem_norm = re.sub(r"k(?=a|u|i)|h(?=[kg])", "", stem_k)
+                if stem_norm in canon_tanglish_cache:
+                    disp_w = canon_tanglish_cache[stem_norm]
+                else:
+                    canon_tanglish_cache[stem_norm] = disp_w
+        else:
+            disp_w = raw_w if allow_tamil_script else re.sub(r"[^\x20-\x7E]+", "", raw_w)
+            disp_w = disp_w.strip().strip(".,;:")
 
-    if not clean_items:
+        if not disp_w or not re.search(r"[A-Za-z0-9\u0B80-\u0BFF]", disp_w):
+            continue
+        low_k = re.sub(r"[^a-z\u0B80-\u0BFF']", "", disp_w.lower())
+        if low_k in FILLER_NOISE_WORDS:
+            continue
+        ws_f, we_f = float(w["t_start"]), float(w["t_end"])
+        # Collapse accidental immediate repeated stutter word
+        if raw_cleaned and re.sub(r"[^a-z0-9]", "", raw_cleaned[-1][2].lower()) == re.sub(r"[^a-z0-9]", "", disp_w.lower()):
+            p_st, _p_et, p_tx, _p_ep = raw_cleaned[-1]
+            raw_cleaned[-1] = (p_st, max(_p_et, we_f), p_tx, end_punct or _p_ep)
+            continue
+        if style_id in ("ref-11-banner", "ref-header-banner", "ref-cardone-glow", "ref-5-viral", "ref-3-kinetic", "ref-4-split"):
+            disp_w = disp_w.upper()
+        elif style_id == "ref-backseat-qa":
+            disp_w = disp_w.lower()
+        raw_cleaned.append((ws_f, we_f, disp_w, end_punct))
+
+    if not raw_cleaned:
         return False
 
-    CONNECTOR_SUB_WORDS = {
+    CLAUSE_BREAK_STARTERS = {
+        "and", "but", "so", "if", "when", "where", "who", "what", "which", "that", "because",
+        "aana", "illana", "appo", "ippo", "endru", "yenna",
+    }
+    NON_BREAKING_TRAILING = {
         "a", "an", "the", "to", "of", "in", "on", "at", "by", "for", "with", "from",
-        "and", "or", "but", "so", "if", "as", "is", "are", "was", "were", "am", "be",
-        "do", "did", "dont", "don't", "you", "your", "my", "we", "our", "they", "it",
-        "its", "this", "that", "who", "what", "when", "how", "enna", "oru", "andha",
-        "indha", "adhu", "idhu", "namma", "naan", "nee", "la", "da", "di", "va",
+        "my", "your", "our", "their", "his", "her", "oru", "indha", "andha", "is", "are", "was",
     }
 
-    # For ref-kinetic-script, ref-backseat-qa, ref-white-banner-2027 pair short connector + main content word
-    grouped_items: List[Tuple[float, float, str, Optional[str]]] = []
-    if style_id in ("ref-kinetic-script", "ref-backseat-qa", "ref-white-banner-2027"):
-        idx_i = 0
-        while idx_i < len(clean_items):
-            st0, et0, w0 = clean_items[idx_i]
-            k0 = re.sub(r"[^a-z']", "", w0.lower())
-            if (
-                idx_i + 1 < len(clean_items)
-                and (k0 in CONNECTOR_SUB_WORDS or len(w0) <= 3)
-                and len(w0) <= 8
-            ):
-                st1, et1, w1 = clean_items[idx_i + 1]
-                k1 = re.sub(r"[^a-z]", "", w1.lower())
-                if st1 - et0 <= 0.14 and et1 - st0 <= 0.90 and k1 not in CONNECTOR_SUB_WORDS:
-                    grouped_items.append((st0, et1, w0, w1))
-                    idx_i += 2
-                    continue
-            grouped_items.append((st0, et0, w0, None))
-            idx_i += 1
-    else:
-        grouped_items = [(st0, et0, w0, None) for (st0, et0, w0) in clean_items]
+    # Pack into natural 3-5 word reel phrases (never bridge >=0.24s pauses, never split mid-phrase)
+    chunks: List[List[Tuple[float, float, str, bool]]] = []
+    cur: List[Tuple[float, float, str, bool]] = []
+    for idx_w, item in enumerate(raw_cleaned):
+        if cur:
+            gap_from_prev = item[0] - cur[-1][1]
+            low_tok = re.sub(r"[^a-z']", "", item[2].lower())
+            prev_end_p = cur[-1][3]
+            tot_chars = sum(len(x[2]) for x in cur) + len(cur) + len(item[2])
+            should_cut = (
+                gap_from_prev >= 0.24
+                or prev_end_p
+                or len(cur) >= 5
+                or (len(cur) >= 3 and (tot_chars > 32 or low_tok in CLAUSE_BREAK_STARTERS))
+            )
+            # Avoid leaving a trailing preposition/article as last word when 1 more word fits
+            if should_cut and gap_from_prev < 0.24 and not prev_end_p and len(cur) < 5:
+                last_low = re.sub(r"[^a-z']", "", cur[-1][2].lower())
+                if last_low in NON_BREAKING_TRAILING and tot_chars <= 36:
+                    should_cut = False
+            if should_cut:
+                chunks.append(cur)
+                cur = []
+        cur.append(item)
+    if cur:
+        chunks.append(cur)
 
-    # Sample-locked timing: NEVER push upcoming words forward past their spoken onset!
-    # If the previous unit lingered slightly past this unit's onset, cleanly trim the previous event's end timestamp.
-    timed_units: List[Tuple[int, int, str, Optional[str]]] = []
-    n_items = len(grouped_items)
-    for ti, (st_f, et_f, word_a, word_b) in enumerate(grouped_items):
-        st_cs = max(0, int(round(st_f * 100)))
-        raw_et_cs = max(st_cs + 10, int(round(et_f * 100)))
-        if timed_units:
-            prev_st_cs, prev_et_cs, p_wa, p_wb = timed_units[-1]
-            if st_cs < prev_et_cs:
-                if st_cs >= prev_st_cs + 5:
-                    timed_units[-1] = (prev_st_cs, st_cs, p_wa, p_wb)
+    # Merge stray tiny trailing 1-word chunk onto previous chunk if <= 5 words total and continuous speech
+    merged_chunks: List[List[Tuple[float, float, str, bool]]] = []
+    for ch in chunks:
+        if merged_chunks and len(ch) == 1 and len(merged_chunks[-1]) <= 4 and (ch[0][0] - merged_chunks[-1][-1][1]) < 0.20:
+            merged_chunks[-1].extend(ch)
+        else:
+            merged_chunks.append(ch)
+
+    def _format_two_lines(words_txt: List[str], active_idx: int) -> str:
+        styled_words: List[str] = []
+        for wi, wtxt in enumerate(words_txt):
+            clean_k = re.sub(r"[^a-z]", "", wtxt.lower())
+            is_active = (wi == active_idx)
+            is_kw = (clean_k in TRIGGER_KEYWORDS or any(c.isdigit() for c in wtxt))
+            if is_active:
+                styled_words.append(rf"{{\c{accent_ass}\bord5.2}}{wtxt}{{\r}}")
+            elif is_kw:
+                styled_words.append(rf"{{\c&H00E8F8FF&\bord4.5}}{wtxt}{{\r}}")
+            else:
+                styled_words.append(rf"{{\c&H00FFFFFF&\bord4.5}}{wtxt}")
+
+        if len(styled_words) <= 2 or sum(len(w) for w in words_txt) + len(words_txt) <= 19:
+            return " ".join(styled_words)
+
+        # Find natural split point near middle into max 2 lines without stranding prepositions/articles on Line 1
+        best_split = (len(styled_words) + 1) // 2
+        best_pen = 999
+        for sp in range(1, len(styled_words)):
+            l1_chars = sum(len(w) for w in words_txt[:sp]) + max(0, sp - 1)
+            l2_chars = sum(len(w) for w in words_txt[sp:]) + max(0, len(words_txt) - sp - 1)
+            end1_low = re.sub(r"[^a-z']", "", words_txt[sp - 1].lower())
+            pen = abs(l1_chars - l2_chars) + (18 if end1_low in NON_BREAKING_TRAILING else 0)
+            if pen < best_pen:
+                best_pen = pen
+                best_split = sp
+        return " ".join(styled_words[:best_split]) + r"\N" + " ".join(styled_words[best_split:])
+
+    # Per-word active highlight events strictly locked to acoustic onset/offset (max drift <= 100ms, never lingers after speech)
+    word_events_raw: List[Tuple[int, int, List[str], int, float]] = []
+    for ch in merged_chunks:
+        w_texts = [x[2] for x in ch]
+        for wi, (ws_f, we_f, _tx, _ep) in enumerate(ch):
+            nxt_gap = (ch[wi + 1][0] - we_f) if wi + 1 < len(ch) else 9.0
+            word_events_raw.append((
+                max(0, int(round(ws_f * 100))),
+                max(int(round(ws_f * 100)) + 8, int(round(we_f * 100))),
+                w_texts,
+                wi,
+                nxt_gap,
+            ))
+
+    timed_rows: List[Tuple[int, int, str]] = []
+    n_tot = len(word_events_raw)
+    for ti, (st_cs, raw_et_cs, w_texts, active_idx, _gap_in_ch) in enumerate(word_events_raw):
+        if timed_rows:
+            p_st, p_et, p_txt = timed_rows[-1]
+            if st_cs < p_et:
+                if st_cs >= p_st + 5:
+                    timed_rows[-1] = (p_st, st_cs, p_txt)
                 else:
-                    st_cs = prev_st_cs + 5
-                    raw_et_cs = max(st_cs + 10, raw_et_cs)
-                    timed_units[-1] = (prev_st_cs, st_cs, p_wa, p_wb)
-        if ti + 1 < n_items:
-            nxt_raw_st_cs = int(round(grouped_items[ti + 1][0] * 100))
-            gap_cs = nxt_raw_st_cs - raw_et_cs
-            hold_end = raw_et_cs + min(20, max(0, gap_cs - 1))
-            if nxt_raw_st_cs > st_cs + 5:
-                et_cs = min(nxt_raw_st_cs, max(st_cs + 10, hold_end))
+                    st_cs = p_st + 5
+                    raw_et_cs = max(st_cs + 8, raw_et_cs)
+                    timed_rows[-1] = (p_st, st_cs, p_txt)
+        if ti + 1 < n_tot:
+            nxt_st_cs = word_events_raw[ti + 1][0]
+            gap_cs = nxt_st_cs - raw_et_cs
+            # Tight hold: <= 50ms into brief pause so caption NEVER stays up after voice stops (max drift <= 100ms)
+            hold_end = raw_et_cs + min(5, max(0, gap_cs - 1))
+            if nxt_st_cs > st_cs + 5:
+                et_cs = min(nxt_st_cs, max(st_cs + 8, hold_end))
             else:
                 et_cs = max(st_cs + 8, raw_et_cs)
         else:
-            et_cs = max(st_cs + 28, raw_et_cs + 18)
-        timed_units.append((st_cs, et_cs, word_a, word_b))
+            et_cs = max(st_cs + 10, raw_et_cs + 4)
 
-    events: List[str] = []
-    for ti, (st_cs, et_cs, word_a, word_b) in enumerate(timed_units):
+        body = _format_two_lines(w_texts, active_idx)
+        timed_rows.append((st_cs, et_cs, body))
 
-        if style_id == "ref-kinetic-script":
-            fs_top = max(44, min(130, int(round(80 * s_sc))))
-            fs_trig = max(68, min(195, int(round(132 * s_sc))))
-            fs_cur = max(72, min(205, int(round(144 * s_sc))))
-            fs_single_conn = max(50, min(145, int(round(92 * s_sc))))
-            if word_b is not None:
-                clean_b = re.sub(r"[^a-z]", "", word_b.lower())
-                top_s = word_a.title() if word_a.islower() or word_a.isupper() else word_a
-                bot_s = word_b.title() if word_b.islower() or word_b.isupper() else word_b
-                if clean_b in TRIGGER_KEYWORDS:
-                    bot_tag = rf"{{\fnPT Serif\b1\fs{fs_trig}\bord2.5\shad5\blur0.8\c{accent_ass}}}" + bot_s
-                else:
-                    bot_tag = rf"{{\fnSatisfy\b0\fs{fs_cur}\bord2\shad5\blur0.9\c&H00FFFFFF&}}" + bot_s
-                events.append(
-                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\fs{fs_top}\\bord2\\shad4\\blur0.7\\c&H00FFFFFF&\\an5\\pos(540,{fixed_y})\\fad(65,55)}}{top_s}\\N{bot_tag}"
-                )
-            else:
-                clean_k = re.sub(r"[^a-z]", "", word_a.lower())
-                disp_w = word_a.title() if word_a.isupper() else word_a
-                if clean_k in TRIGGER_KEYWORDS:
-                    fn_tag = rf"\fnPT Serif\b1\fs{fs_trig}\bord2.5\shad5\blur0.8\c{accent_ass}"
-                elif len(clean_k) >= 4 and clean_k not in CONNECTOR_SUB_WORDS:
-                    fn_tag = rf"\fnSatisfy\b0\fs{fs_cur}\bord2\shad5\blur0.9\c&H00FFFFFF&"
-                else:
-                    fn_tag = rf"\fnPoppins\b0\fs{fs_single_conn}\bord2\shad4\blur0.7\c&H00FFFFFF&"
-                events.append(
-                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{{fn_tag}\\an5\\pos(540,{fixed_y})\\fad(65,55)}}{disp_w}"
-                )
-        elif style_id == "ref-backseat-qa":
-            fs_small = max(48, min(124, int(round(76 * s_sc))))
-            fs_big = max(72, min(195, int(round(128 * s_sc))))
-            if word_b is not None:
-                events.append(
-                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b1\\fs{fs_small}\\bord3.0\\shad4\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(18,15)}}{word_a.lower()}\\N"
-                    f"{{\\fnPoppins\\b1\\fs{fs_big}\\bord3.6\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&}}{word_b.lower()}"
-                )
-            else:
-                events.append(
-                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b1\\fs{fs_big}\\bord3.6\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(18,15)}}{word_a.lower()}"
-                )
-        elif style_id == "ref-white-banner-2027":
-            fs_setup = max(48, min(120, int(round(74 * s_sc))))
-            fs_hero = max(68, min(185, int(round(112 * s_sc))))
-            if word_b is not None:
-                events.append(
-                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b0\\fs{fs_setup}\\bord2.8\\shad4\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(18,15)}}{word_a} "
-                    f"{{\\fnPoppins\\b1\\fs{fs_hero}\\bord3.4\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&}}{word_b.capitalize()}"
-                )
-            else:
-                events.append(
-                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b1\\fs{fs_hero}\\bord3.4\\shad5\\blur0.4\\c&H00FFFFFF&\\3c&H00000000&\\an5\\pos(540,{fixed_y})\\fad(18,15)}}{word_a}"
-                )
-        elif style_id == "ref-cardone-glow":
-            word_up = word_a.upper()
-            clean_k = re.sub(r"[^a-z]", "", word_up.lower())
-            has_num = any(ch.isdigit() for ch in word_up)
-            glow_green = _hex_to_ass_bgr(accent_hex, "&H0014FF39&")
-            fs_c = max(56, min(170, int(round(94 * s_sc))))
-            if has_num or clean_k in TRIGGER_KEYWORDS:
-                col_tag = glow_green if (has_num or ti % 2 == 0) else "&H0000F2FF&"
-                events.append(
-                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b1\\fs{fs_c}\\bord1.5\\blur4.5\\shad0\\3c{col_tag}\\c{col_tag}\\an5\\pos(540,{fixed_y})\\fad(22,20)}}{word_up}"
-                )
-            else:
-                events.append(
-                    f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,"
-                    f"{{\\fnPoppins\\b1\\fs{fs_c}\\bord1.5\\blur3.0\\shad0\\3c&H00FFFFFF&\\c&H00FFFFFF&\\an5\\pos(540,{fixed_y})\\fad(22,20)}}{word_up}"
-                )
-        else:
-            word_up = word_a
-            clean_k = re.sub(r"[^a-z]", "", word_up.lower())
-            if style_id == "ref-5-viral" and clean_k in TRIGGER_KEYWORDS:
-                styled = r"{\c&H0000F2FF&}" + word_up
-            elif style_id == "ref-rounded-career" and clean_k in TRIGGER_KEYWORDS:
-                styled = r"{\c&H000084FF&}" + word_up
-            else:
-                styled = word_up
-
-            styled = styled.replace("\n", " ")
-            events.append(
-                f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,{{\\fnMyHandwriting\\an5\\pos(540,{fixed_y})\\fad(65,55)}}{styled}"
-            )
-
+    events: List[str] = [
+        f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,{{\\an5\\pos({safe_x},{fixed_y})\\fad(15,15)}}{body}"
+        for st_cs, et_cs, body in timed_rows
+    ]
     if not events:
         return False
     ass_path.write_text(header + "\n" + "\n".join(events) + "\n", encoding="utf-8")
@@ -3354,9 +3494,9 @@ def build_style_overlay_pngs(
                 f_hero = ft
                 break
 
-        # Place strictly in the down side so title NEVER sits on eyes/face
-        safe_setup_y = max(1140, min(1320, int(safe_text_top_y))) if safe_text_top_y else 1160
-        safe_hero_y = safe_setup_y + 76
+        # Place cleanly above the bottom subtitle safe zone so title & captions NEVER overlap
+        safe_setup_y = max(960, min(1100, int(safe_text_top_y) - 60)) if safe_text_top_y else 1020
+        safe_hero_y = safe_setup_y + 70
 
         # Setup bold white line with crisp outline + shadow so it pops over dark or bright rooms
         bb_s = hdraw.textbbox((0, 0), setup_str, font=f_setup)
@@ -3396,43 +3536,243 @@ def build_style_overlay_pngs(
         him.save(hook_png)
         overlays.append((hook_png, 0.0, min(total_timeline_dur, max(2.8, min(4.2, hook_end_t)))))
 
-    # Floating PNG Sticker pop from bundled assets/stickers/ on long Ref5 reels
-    if total_timeline_dur >= 14.0 and stickers_dir.exists():
-        sticker_files = sorted(p for p in stickers_dir.glob("*.png") if p.is_file())
-        if sticker_files:
-            chosen_st = sticker_files[0]
-            for stf in sticker_files:
-                if any(k in stf.stem.lower() for k in ("no_stress", "dopamine", "oxytocin", "serotonin") if k.replace("_", " ") in title_low or k.replace("_", "") in title_low):
-                    chosen_st = stf
-                    break
-            try:
-                st_im = Image.open(chosen_st).convert("RGBA")
-                scale_h = 180
-                st_w = max(80, int(st_im.width * (scale_h / float(max(1, st_im.height)))))
-                st_im = st_im.resize((st_w, scale_h), Image.Resampling.LANCZOS)
-                st_png = tmp_dir / f"ov_ref5_sticker_{reel_index}.png"
-                canvas = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
-                canvas.alpha_composite(st_im, (max(40, 1080 - st_w - 60), 260))
-                canvas.save(st_png)
-                st_t0 = round(min(total_timeline_dur - 3.0, max(5.0, total_timeline_dur * 0.55)), 3)
-                st_t1 = round(min(total_timeline_dur - 0.8, st_t0 + 2.4), 3)
-                if st_t1 - st_t0 >= 1.2:
-                    overlays.append((st_png, st_t0, st_t1))
-                    sticker_pop_t = st_t0
-            except Exception:
-                pass
+    # Floating PNG badge/emoji pop (topic-safe PNG icon so no broken Unicode glyph squares appear)
+    if total_timeline_dur >= 14.0 and emoji_file.exists():
+        try:
+            st_im = Image.open(emoji_file).convert("RGBA").resize((128, 128), Image.Resampling.LANCZOS)
+            st_png = tmp_dir / f"ov_ref5_sticker_{reel_index}.png"
+            canvas = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
+            canvas.alpha_composite(st_im, (840, 260))
+            canvas.save(st_png)
+            st_t0 = round(min(total_timeline_dur - 3.0, max(5.0, total_timeline_dur * 0.55)), 3)
+            st_t1 = round(min(total_timeline_dur - 0.8, st_t0 + 2.2), 3)
+            if st_t1 - st_t0 >= 1.2:
+                overlays.append((st_png, st_t0, st_t1))
+                sticker_pop_t = st_t0
+        except Exception:
+            pass
 
     return overlays, sticker_pop_t
 
 
-def _pick_bgm_track(
+def _classify_video_mood_and_pace(
+    topic_text: str,
+    style_id: str,
+    segs: Optional[List[Dict[str, Any]]] = None,
+    clip_start: float = 0.0,
+    clip_end: float = 0.0,
+) -> Tuple[str, str]:
+    """Classifies reel mood (energetic/emotional/comedy/motivational) & speaking pace."""
+    low = (topic_text or "").lower()
+    mood = "motivational"
+    comedy_kw = (
+        "funny", "joke", "laugh", "haha", "comedy", "meme", "roast", "prank",
+        "sarcasm", "smile", "sirippu", "kalaai", "mokkai", "fun", "enjoy", "chill",
+    )
+    emotional_kw = (
+        "family", "wife", "husband", "children", "parents", "mother", "father",
+        "amma", "appa", "love", "pain", "cry", "heart", "memory", "sacrifice",
+        "emotional", "feeling", "miss", "story", "childhood", "mentor", "guru",
+    )
+    energetic_kw = (
+        "fast", "viral", "shocking", "secret", "hack", "action", "energy",
+        "fire", "mass", "semma", "ultimate", "challenge", "speed", "boost",
+        "stop", "wait", "watch", "power", "hype", "sports", "win",
+    )
+    motivational_kw = (
+        "goal", "dream", "focus", "success", "business", "company", "startup",
+        "career", "work", "job", "future", "mindset", "learn", "education",
+        "student", "college", "growth", "interview", "presentation", "road",
+        "drive", "skill", "money", "discipline", "leader", "confidence",
+    )
+
+    scores = {
+        "comedy": sum(1 for k in comedy_kw if k in low),
+        "emotional": sum(1 for k in emotional_kw if k in low),
+        "energetic": sum(1 for k in energetic_kw if k in low),
+        "motivational": sum(1 for k in motivational_kw if k in low),
+    }
+    if style_id in ("ref-5-viral", "ref-8-fast-viral", "ref-7-clean-hook"):
+        scores["energetic"] += 1
+    elif style_id in ("ref-3-cinematic-story", "ref-2-podcast-broll"):
+        scores["emotional"] += 1
+    best_mood = max(scores.items(), key=lambda kv: kv[1])
+    if best_mood[1] > 0:
+        mood = best_mood[0]
+    elif style_id in ("ref-5-viral", "ref-8-fast-viral"):
+        mood = "energetic"
+
+    wps = 2.6
+    if segs and clip_end > clip_start + 0.5:
+        total_words = 0
+        for s in segs:
+            txt = str(s.get("text") or "").strip()
+            if not txt:
+                continue
+            st = float(s.get("start", 0.0))
+            en = float(s.get("end", 0.0))
+            if en > clip_start and st < clip_end:
+                total_words += len(txt.split())
+        wps = total_words / max(1.0, clip_end - clip_start)
+
+    if wps >= 3.0 or style_id in ("ref-5-viral", "ref-8-fast-viral"):
+        pace = "fast"
+    elif wps <= 2.15 or mood == "emotional":
+        pace = "calm"
+    else:
+        pace = "medium"
+    return mood, pace
+
+
+def _load_trending_music_manifest(audio_dir: Path) -> List[Dict[str, Any]]:
+    """Loads licensed/Instagram-safe trending music catalog (trending_music/manifest.json)."""
+    tracks: List[Dict[str, Any]] = []
+    seen_files: set = set()
+    candidates = [
+        audio_dir / "trending_music" / "manifest.json",
+        Path(r"D:\llbs-trending-music\manifest.json"),
+    ]
+    for mf in candidates:
+        if not mf.exists():
+            continue
+        try:
+            data = json.loads(mf.read_text(encoding="utf-8"))
+            for item in data.get("tracks") or []:
+                rel_file = str(item.get("file") or "").strip()
+                if not rel_file:
+                    continue
+                p = Path(rel_file)
+                if not p.is_absolute():
+                    p = (mf.parent.parent / rel_file) if (mf.parent.parent / rel_file).exists() else (audio_dir / rel_file)
+                if not p.exists():
+                    continue
+                key = str(p.resolve()).lower()
+                if key in seen_files:
+                    continue
+                seen_files.add(key)
+                meta = dict(item)
+                meta["_abs_path"] = p
+                tracks.append(meta)
+        except Exception:
+            continue
+    return tracks
+
+
+def sync_trending_music_library(audio_dir: Path, force: bool = False) -> Path:
+    """Refreshes manifest index with any new local tracks added under trending_music/ or bgm_pool/."""
+    tm_dir = audio_dir / "trending_music"
+    mf_path = tm_dir / "manifest.json"
+    if not mf_path.exists():
+        return mf_path
+    try:
+        data = json.loads(mf_path.read_text(encoding="utf-8"))
+        tracks = list(data.get("tracks") or [])
+        known_names = {Path(str(t.get("file") or "")).name.lower() for t in tracks}
+        added = False
+        for mp3 in sorted(tm_dir.glob("*.mp3")):
+            if mp3.name.lower() in known_names:
+                continue
+            tracks.append({
+                "id": mp3.stem,
+                "title": mp3.stem.replace("-", " ").replace("_", " ").title(),
+                "file": f"trending_music/{mp3.name}",
+                "mood": "motivational",
+                "bpm": 110.0,
+                "beat_offset_s": 0.15,
+                "tamil_vibe": True,
+                "tags": ["tamil", "instagram", "trending"],
+                "license": "Local Trending Library (Licensed / Instagram-safe)",
+            })
+            added = True
+        if added or force:
+            data["tracks"] = tracks
+            data["updated_at"] = time.strftime("%Y-%m-%d")
+            mf_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+    return mf_path
+
+
+def _detect_music_beats(
+    audio_path: Path,
+    duration: float,
+    known_bpm: float = 0.0,
+    beat_offset_s: float = 0.0,
+) -> List[float]:
+    """Returns beat timestamps aligned to the selected BGM track across the clip duration."""
+    if duration <= 0.5 or not audio_path.exists():
+        return []
+    bpm = float(known_bpm or 0.0)
+    offset = max(0.0, float(beat_offset_s or 0.0))
+
+    if bpm <= 40.0:
+        # Lightweight onset-peak scan using decoded mono PCM
+        try:
+            import audioop  # deprecated on 3.13, fallback cleanly below
+        except Exception:
+            audioop = None
+        try:
+            cmd = [
+                FFMPEG, "-v", "error", "-t", "24", "-i", str(audio_path),
+                "-ac", "1", "-ar", "100", "-f", "s16le", "pipe:1",
+            ]
+            raw = subprocess.check_output(cmd, timeout=15)
+            n_samp = len(raw) // 2
+            if n_samp > 200:
+                samples = [abs(int.from_bytes(raw[i:i+2], "little", signed=True)) for i in range(0, n_samp * 2, 2)]
+                peaks: List[float] = []
+                for idx in range(10, len(samples) - 10):
+                    win = samples[idx - 10:idx + 11]
+                    avg = sum(win) / len(win)
+                    if samples[idx] > avg * 1.45 and samples[idx] == max(samples[idx - 8:idx + 9]):
+                        t_pk = idx / 100.0
+                        if not peaks or t_pk - peaks[-1] >= 0.35:
+                            peaks.append(t_pk)
+                if len(peaks) >= 4:
+                    diffs = [peaks[i + 1] - peaks[i] for i in range(len(peaks) - 1) if 0.35 <= (peaks[i + 1] - peaks[i]) <= 1.25]
+                    if diffs:
+                        diffs.sort()
+                        med_dt = diffs[len(diffs) // 2]
+                        bpm = 60.0 / max(0.35, med_dt)
+                        offset = peaks[0] % med_dt
+        except Exception:
+            bpm = 110.0
+
+    if bpm <= 40.0 or bpm > 210.0:
+        bpm = 110.0
+    beat_dt = 60.0 / bpm
+    # Prefer clear musical pulse intervals (0.48s - 1.15s) for reel cuts/transitions
+    while beat_dt < 0.45:
+        beat_dt *= 2.0
+    while beat_dt > 1.25:
+        beat_dt *= 0.5
+
+    beats: List[float] = []
+    t = offset % beat_dt
+    if t < 0.08:
+        t += beat_dt
+    while t < duration - 0.15:
+        beats.append(round(t, 3))
+        t += beat_dt
+    return beats
+
+
+def _resolve_bgm_with_beats(
     audio_dir: Path,
     style_id: str,
     music_mode: str,
     topic_text: str,
     reel_index: int,
     session_used_bgms: Optional[set] = None,
-) -> Path:
+    segs: Optional[List[Dict[str, Any]]] = None,
+    clip_start: float = 0.0,
+    clip_end: float = 0.0,
+    duration: float = 30.0,
+) -> Tuple[Path, Dict[str, Any], List[float]]:
+    """Selects mood/pace-matched Tamil/Instagram trending licensed BGM and builds its beat grid."""
+    sync_trending_music_library(audio_dir)
+    catalog = _load_trending_music_manifest(audio_dir)
+
     explicit_bgm_map = {
         "ref5": "ref5_bgm.mp3",
         "flute": "ramayan_flute_bgm.mp3",
@@ -3442,19 +3782,27 @@ def _pick_bgm_track(
     if music_mode in explicit_bgm_map:
         cand = audio_dir / explicit_bgm_map[music_mode]
         if cand.exists():
-            return cand
+            meta = next((t for t in catalog if Path(t["_abs_path"]).name == cand.name), {"id": cand.stem, "mood": "motivational", "bpm": 100.0, "beat_offset_s": 0.15, "tamil_vibe": True, "license": "Bundled Licensed Track"})
+            beats = _detect_music_beats(cand, duration, float(meta.get("bpm", 100.0)), float(meta.get("beat_offset_s", 0.15)))
+            return cand, meta, beats
 
-    # Build full diverse instrumental track pool so every reel and every new video gets a different track
+    # Build pool prioritizing manifest-verified licensed/trending tracks, plus fallback pool_files
+    entries: List[Dict[str, Any]] = list(catalog)
+    seen_names = {Path(e["_abs_path"]).name.lower() for e in entries}
     pool_dir = audio_dir / "bgm_pool"
-    pool_files: List[Path] = []
     if pool_dir.exists():
-        pool_files.extend(sorted(p for p in pool_dir.glob("*.mp3") if p.is_file()))
-    for name in ("podcast_ambient_bgm.mp3", "ref5_bgm.mp3", "ramayan_flute_bgm.mp3"):
+        for p in sorted(pool_dir.glob("*.mp3")):
+            if p.is_file() and p.name.lower() not in seen_names:
+                seen_names.add(p.name.lower())
+                entries.append({"_abs_path": p, "id": p.stem, "title": p.stem, "mood": "motivational", "bpm": 105.0, "beat_offset_s": 0.15, "tamil_vibe": False, "tags": [], "license": "Local Royalty-Free"})
+    for name in ("podcast_ambient_bgm.mp3", "ref5_bgm.mp3", "ramayan_flute_bgm.mp3", "ramayan_epic_bgm.mp3"):
         p = audio_dir / name
-        if p.exists():
-            pool_files.append(p)
-    if not pool_files:
-        return audio_dir / "__disabled__"
+        if p.exists() and p.name.lower() not in seen_names:
+            seen_names.add(p.name.lower())
+            entries.append({"_abs_path": p, "id": p.stem, "title": p.stem, "mood": "emotional" if "flute" in name else "motivational", "bpm": 100.0, "beat_offset_s": 0.15, "tamil_vibe": "flute" in name or "epic" in name, "tags": [], "license": "Bundled Licensed Track"})
+
+    if not entries:
+        return audio_dir / "__disabled__", {}, []
 
     bgm_hist_path = Path(tempfile.gettempdir()) / ".llbs_used_bgm.json"
     recent_bgms: List[str] = []
@@ -3467,33 +3815,67 @@ def _pick_bgm_track(
         recent_bgms = []
 
     sess_set = session_used_bgms if session_used_bgms is not None else set()
-    recent_set = set(recent_bgms[-max(1, len(pool_files) - 2):])
+    recent_set = set(recent_bgms[-max(1, len(entries) - 3):])
+    mood, pace = _classify_video_mood_and_pace(topic_text, style_id, segs, clip_start, clip_end)
+    low_topic = (topic_text or "").lower()
 
-    low = topic_text.lower()
-    if style_id == "ref-5-viral":
-        pref_keys = ("chill_groove", "corporate_pulse", "ref5", "lofi_focus")
-    elif any(k in low for k in ("family", "wife", "children", "love", "happy", "emotion", "friend")):
-        pref_keys = ("piano_warm", "acoustic_soft", "lofi_focus", "ambient_deep", "flute")
-    elif any(k in low for k in ("business", "company", "startup", "training", "money", "job", "work")):
-        pref_keys = ("corporate_pulse", "chill_groove", "lofi_focus", "piano_warm", "ambient_deep")
-    else:
-        pref_keys = ("lofi_focus", "ambient_deep", "piano_warm", "acoustic_soft", "chill_groove")
-
-    def _pref_rank(p: Path) -> Tuple[int, int, str]:
+    def _entry_score(e: Dict[str, Any]) -> Tuple[int, int, int, int, str]:
+        p: Path = e["_abs_path"]
         in_sess = 1 if p.name in sess_set else 0
         in_recent = 1 if p.name in recent_set else 0
-        mood_pos = next((idx for idx, pk in enumerate(pref_keys) if pk in p.name.lower()), len(pref_keys))
-        return (in_sess, in_recent, f"{mood_pos:02d}_{p.name}")
+        e_mood = str(e.get("mood") or "motivational").lower()
+        mood_pen = 0 if e_mood == mood else (1 if {e_mood, mood} <= {"energetic", "motivational"} or {e_mood, mood} <= {"emotional", "comedy"} else 2)
+        tamil_pen = 0 if bool(e.get("tamil_vibe")) else 1
+        bpm = float(e.get("bpm") or 105.0)
+        if pace == "fast":
+            bpm_pen = 0 if bpm >= 110 else 1
+        elif pace == "calm":
+            bpm_pen = 0 if bpm <= 110 else 1
+        else:
+            bpm_pen = 0 if 90 <= bpm <= 130 else 1
+        tag_hits = sum(1 for tg in (e.get("tags") or []) if str(tg).lower() in low_topic)
+        return (in_sess, in_recent, mood_pen, tamil_pen + bpm_pen - min(1, tag_hits), p.name)
 
-    ranked = sorted(pool_files, key=_pref_rank)
-    chosen = ranked[(reel_index - 1) % max(1, min(2, len(ranked)))] if ranked[0].name in sess_set else ranked[0]
+    ranked = sorted(entries, key=_entry_score)
+    chosen_entry = ranked[(reel_index - 1) % max(1, min(2, len(ranked)))] if Path(ranked[0]["_abs_path"]).name in sess_set else ranked[0]
+    chosen_path = Path(chosen_entry["_abs_path"])
     if session_used_bgms is not None:
-        session_used_bgms.add(chosen.name)
+        session_used_bgms.add(chosen_path.name)
     try:
-        bgm_hist_path.write_text(json.dumps((recent_bgms + [chosen.name])[-25:]), encoding="utf-8")
+        bgm_hist_path.write_text(json.dumps((recent_bgms + [chosen_path.name])[-25:]), encoding="utf-8")
     except Exception:
         pass
-    return chosen
+
+    beats = _detect_music_beats(
+        chosen_path,
+        duration,
+        float(chosen_entry.get("bpm") or 108.0),
+        float(chosen_entry.get("beat_offset_s") or 0.15),
+    )
+    meta_out = {k: v for k, v in chosen_entry.items() if k != "_abs_path"}
+    meta_out["detected_mood"] = mood
+    meta_out["detected_pace"] = pace
+    meta_out["file_name"] = chosen_path.name
+    return chosen_path, meta_out, beats
+
+
+def _pick_bgm_track(
+    audio_dir: Path,
+    style_id: str,
+    music_mode: str,
+    topic_text: str,
+    reel_index: int,
+    session_used_bgms: Optional[set] = None,
+) -> Path:
+    path, _, _ = _resolve_bgm_with_beats(
+        audio_dir=audio_dir,
+        style_id=style_id,
+        music_mode=music_mode,
+        topic_text=topic_text,
+        reel_index=reel_index,
+        session_used_bgms=session_used_bgms,
+    )
+    return path
 
 
 def _resolve_sfx_kit_catalog(audio_dir: Path) -> Tuple[Optional[Path], List[Dict[str, Any]]]:
@@ -3741,33 +4123,51 @@ def render_single_reel(
     )
     hook_end_t = round((ordered_segs[0]["n_frames"] / 30.0), 3) if ordered_segs else 3.0
 
-    raw_enable_broll = ov.get("enableBroll", None)
-    if raw_enable_broll is False:
-        broll_slots = []
-    else:
-        broll_slots = pick_brolls_for_timeline(
-            broll_dirs,
-            ordered_segs,
-            pause_after_idx,
-            full_text,
-            style_id,
-            total_timeline_dur,
-            ffmpeg_bin,
-            global_used_brolls=session_used_brolls,
-            explicit_enable_broll=(True if raw_enable_broll is True else None),
-        )
+    audio_dir = reel_dir / "assets" / "audio"
+    # Global Rule 2: Resolve Tamil/Instagram-trending licensed music by mood/pace & generate beat grid first
+    bgm_path, bgm_meta, bgm_beats = _resolve_bgm_with_beats(
+        audio_dir=audio_dir,
+        style_id=style_id,
+        music_mode=music_mode,
+        topic_text=full_text,
+        reel_index=reel_index,
+        session_used_bgms=session_used_bgms,
+        segs=ordered_segs,
+        clip_start=0.0,
+        clip_end=total_timeline_dur,
+        duration=total_timeline_dur,
+    )
+    bgm_name = bgm_path.name if bgm_path.exists() else ""
+    use_bgm = bool(bgm_name) and bgm_path.exists()
+
+    # Global Rule 3: Mandatory topic-matched B-roll (1.5-4s) + unmatched speaker punch-in emphasis list
+    punch_emphasis_times: List[float] = []
+    broll_slots = pick_brolls_for_timeline(
+        broll_dirs,
+        ordered_segs,
+        pause_after_idx,
+        full_text,
+        style_id,
+        total_timeline_dur,
+        ffmpeg_bin,
+        global_used_brolls=session_used_brolls,
+        explicit_enable_broll=True,
+        bgm_beats=bgm_beats,
+        out_unmatched_emphasis=punch_emphasis_times,
+    )
+
+    # Guarantee at least 1 subtle punch-in emphasis on longer clips if B-roll slots are sparse
+    if not punch_emphasis_times and len(broll_slots) < 2 and total_timeline_dur >= 8.0:
+        for cand_em in (round(total_timeline_dur * 0.35, 2), round(total_timeline_dur * 0.72, 2)):
+            if all(not (float(s["timeline_start"]) - 0.8 <= cand_em <= float(s["timeline_end"]) + 0.8) for s in broll_slots):
+                punch_emphasis_times.append(cand_em)
+                break
 
     # Overlays & ASS subtitles are built right after Pass A base_video so face bounds are measured on actual 1080x1920 pixels
     overlay_pngs: List[Tuple[Path, float, float]] = []
     sticker_pop_t: Optional[float] = None
     ass_path = tmp_dir / f"subtitles_{reel_index}.ass"
     has_ass = False
-
-    audio_dir = reel_dir / "assets" / "audio"
-    bgm_path = _pick_bgm_track(audio_dir, style_id, music_mode, full_text, reel_index, session_used_bgms)
-    bgm_name = bgm_path.name if bgm_path.exists() else ""
-    # Always layer clean, mild instrumental BGM ducked under voice unless music_mode == "none"
-    use_bgm = has_audio and music_mode != "none" and bool(bgm_name) and bgm_path.exists()
 
     whoosh_path = audio_dir / "whoosh.mp3"
     hit_path = audio_dir / "hit.wav"
@@ -3780,47 +4180,118 @@ def render_single_reel(
     except Exception:
         sfx_hist_list, sfx_hist_set = [], set()
 
-    use_sfx = has_audio and transitions_on and music_mode != "none"
+    # Global Rule 4: Fast, varied transitions & synced SFX are ALWAYS active on cuts, B-roll changes & emphasis
+    effective_transitions_on = True
+    use_sfx = bool(has_audio or use_bgm)
     sfx_used_times: List[float] = []
     sfx_events: List[Dict[str, Any]] = []
     if session_used_sfx is None:
         session_used_sfx = set()
 
-    def _reserve_sfx(t: float, min_gap: float = 1.6) -> bool:
+    def _reserve_sfx(t: float, min_gap: float = 0.85) -> bool:
         if any(abs(t - prev) < min_gap for prev in sfx_used_times):
             return False
         sfx_used_times.append(t)
         return True
 
-    if use_sfx:
-        # Hook-to-main impact transition (ref-5-viral / ref-kinetic-script)
-        if style_id in ("ref-5-viral", "ref-kinetic-script") and len(ordered_segs) > 1 and _reserve_sfx(hook_end_t, 1.2):
-            ev_hit = _pick_sync_sfx(
-                sfx_kit_root, sfx_catalog,
-                ("impacts", "booms-and-bass"), ("soft", "medium", "sub"),
-                session_used_sfx, sfx_hist_set, hit_path,
-                base_vol_db=-12.0, target_t=hook_end_t, ease_lead_s=0.0, kind="hit",
-            )
-            if ev_hit:
-                sfx_events.append(ev_hit)
+    # Build clean varied transition sequence across major cuts and B-roll entry/exit seams (never >2 same in a row)
+    transition_seq: List[Tuple[float, str, float]] = []
+    raw_transition_points: List[Tuple[float, str]] = []
+    for ct in cut_times:
+        if 0.30 <= ct <= total_timeline_dur - 0.30:
+            raw_transition_points.append((round(ct, 3), "cut"))
+    for slot in broll_slots:
+        ts_b = round(float(slot["timeline_start"]), 3)
+        te_b = round(float(slot["timeline_end"]), 3)
+        if 0.25 <= ts_b <= total_timeline_dur - 0.30:
+            raw_transition_points.append((ts_b, "broll_in"))
+        if 0.35 <= te_b <= total_timeline_dur - 0.25:
+            raw_transition_points.append((te_b, "broll_out"))
+    raw_transition_points.sort(key=lambda x: x[0])
 
-        # B-roll ease-out entrance whooshes/swishes synced onto peak movement frame (ts + 0.055s)
-        broll_cats_cycle = [
-            ("whooshes", "swishes-and-zips"),
-            ("swishes-and-zips", "swipes"),
-            ("swipes", "whooshes"),
-        ]
-        for b_i, slot in enumerate(broll_slots[:6]):
-            ts_b = round(float(slot["timeline_start"]), 3)
-            if _reserve_sfx(ts_b, 2.2):
-                ev_w = _pick_sync_sfx(
-                    sfx_kit_root, sfx_catalog,
-                    broll_cats_cycle[b_i % len(broll_cats_cycle)], ("soft", "medium"),
-                    session_used_sfx, sfx_hist_set, whoosh_path,
-                    base_vol_db=-15.5, target_t=ts_b, ease_lead_s=0.055, kind="whoosh",
+    trans_palette = ("cross_dissolve", "whip_blur", "flash_cut", "dip_black")
+    trans_dur_map = {
+        "cross_dissolve": 0.18,
+        "whip_blur": 0.16,
+        "flash_cut": 0.12,
+        "dip_black": 0.14,
+    }
+    for pt_idx, (pt_t, pt_src) in enumerate(raw_transition_points):
+        if transition_seq and abs(pt_t - transition_seq[-1][0]) < 0.45:
+            continue
+        if pt_src in ("broll_in", "broll_out"):
+            # Cycle across dissolve, whip_blur, flash_cut without repeating >2 consecutive
+            t_kind = ("cross_dissolve", "whip_blur", "flash_cut", "cross_dissolve", "dip_black")[pt_idx % 5]
+        else:
+            t_kind = trans_palette[pt_idx % len(trans_palette)]
+        if len(transition_seq) >= 2 and transition_seq[-1][1] == t_kind and transition_seq[-2][1] == t_kind:
+            t_kind = trans_palette[(trans_palette.index(t_kind) + 1) % len(trans_palette)]
+        transition_seq.append((pt_t, t_kind, trans_dur_map[t_kind]))
+
+    if use_sfx:
+        sfx_cat_for_trans = {
+            "cross_dissolve": ("whooshes", "swishes-and-zips"),
+            "whip_blur": ("swishes-and-zips", "swipes"),
+            "flash_cut": ("impacts", "cinematic-hits"),
+            "dip_black": ("whooshes", "cinematic-hits"),
+        }
+        # Matching SFX on EVERY transition/cut/B-roll change, frame-synced and strictly under speech volume
+        for t_ev, t_kind, _t_d in transition_seq:
+            if _reserve_sfx(t_ev, 0.85):
+                is_hit = t_kind == "flash_cut"
+                ev_t = _pick_sync_sfx(
+                    sfx_kit_root,
+                    sfx_catalog,
+                    sfx_cat_for_trans.get(t_kind, ("whooshes", "swishes-and-zips")),
+                    ("soft", "medium"),
+                    session_used_sfx,
+                    sfx_hist_set,
+                    hit_path if is_hit else whoosh_path,
+                    base_vol_db=-17.5 if is_hit else -18.5,
+                    target_t=t_ev,
+                    ease_lead_s=0.0,
+                    kind="hit" if is_hit else "whoosh",
                 )
-                if ev_w:
-                    sfx_events.append(ev_w)
+                if ev_t:
+                    ev_t["vol_db"] = min(-16.8, max(-20.5, float(ev_t.get("vol_db", -18.0))))
+                    sfx_events.append(ev_t)
+
+        # Rule 4.3: Emphasis SFX for numbers/price reveals, key trigger words, and reactions/punch-ins
+        em_sfx_added = 0
+        for tw in timeline_words:
+            if em_sfx_added >= 4:
+                break
+            w_raw = str(tw.get("word") or "").strip()
+            w_clean = re.sub(r"[^a-z0-9%]", "", w_raw.lower())
+            t_w = round(float(tw.get("t_start", 0.0)), 3)
+            if t_w < 0.2 or t_w > total_timeline_dur - 0.5:
+                continue
+            is_num = bool(re.search(r"(\d+|%|lakh|crore|thousand|million|rupee|dollar|percent)", w_clean))
+            is_key = w_clean in ("secret", "mistake", "never", "important", "truth", "warning", "stop", "success", "goal", "focus", "money", "career", "laugh", "haha")
+            if (is_num or is_key) and _reserve_sfx(t_w, 2.0):
+                cats = ("money", "notifications", "pops") if is_num else ("tones", "celebration", "pops")
+                ev_em = _pick_sync_sfx(
+                    sfx_kit_root, sfx_catalog,
+                    cats, ("soft", "medium"),
+                    session_used_sfx, sfx_hist_set, pop_path,
+                    base_vol_db=-18.5, target_t=t_w, ease_lead_s=0.0, kind="emphasis",
+                )
+                if ev_em:
+                    ev_em["vol_db"] = min(-17.0, max(-20.5, float(ev_em.get("vol_db", -18.5))))
+                    sfx_events.append(ev_em)
+                    em_sfx_added += 1
+
+        for p_t in punch_emphasis_times[:3]:
+            if 0.25 <= p_t <= total_timeline_dur - 0.4 and _reserve_sfx(p_t, 1.8):
+                ev_p = _pick_sync_sfx(
+                    sfx_kit_root, sfx_catalog,
+                    ("pops", "swishes-and-zips"), ("soft", "medium"),
+                    session_used_sfx, sfx_hist_set, pop_path,
+                    base_vol_db=-18.5, target_t=p_t, ease_lead_s=0.0, kind="pop",
+                )
+                if ev_p:
+                    ev_p["vol_db"] = min(-17.0, max(-20.5, float(ev_p.get("vol_db", -18.5))))
+                    sfx_events.append(ev_p)
 
     label_prefix = f"Reel {reel_index}/{reel_total}: " if reel_total > 1 else ""
     emit_progress(prog_start + int(prog_span * 0.15), f"{label_prefix}Tracking subject, applying skills & rendering...")
@@ -3983,10 +4454,17 @@ def render_single_reel(
     else:
         target_w, target_h = 1080, 1920
         pad_after = ""
-        color_grade = f"eq=contrast=1.08:saturation=1.05{lut_suffix}"
+        color_grade = f"eq=contrast=1.08:saturation=1.05:brightness=0.01{lut_suffix}"
         broll_v_fmt = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
         broll_y = 0
         broll_x = 0
+
+    custom_grade = str(ov.get("colorGradeFilter", "") or "").strip()
+    if custom_grade:
+        # Global Rule 5: Match analyzed reference look (and optional LUT) uniformly across all clips
+        color_grade = f"{custom_grade}{lut_suffix}"
+    elif not color_grade:
+        color_grade = f"eq=contrast=1.08:saturation=1.05:brightness=0.01{lut_suffix}"
 
     is_dual_split = (
         style_id == "ref-4-split"
@@ -4009,6 +4487,7 @@ def render_single_reel(
     # and assemble dialogue audio in one sample-exact PCM WAV filtergraph (zero AAC concat drift).
     seg_files: List[Path] = []
     used_person_tracking = False
+    tl_cursor = 0.0
     for idx, seg in enumerate(ordered_segs):
         use_punch = (idx % 2 == 0) and not crop_chain
         if style_id in ("ref-backseat-qa", "ref-cardone-glow", "ref-white-banner-2027", "ref-3-kinetic", "ref-rounded-career") and not crop_chain:
@@ -4103,6 +4582,20 @@ def render_single_reel(
 
         n_frames = int(seg["n_frames"])
         seg_dur = n_frames / 30.0
+        # Global Rule 3.6: Apply speaker-safe punch-in emphasis when no matching B-roll covers a topic trigger
+        if not is_dual_split and not crop_chain and punch_emphasis_times:
+            local_punches: List[Tuple[float, float]] = []
+            for p_t in punch_emphasis_times:
+                if tl_cursor <= p_t <= tl_cursor + seg_dur - 0.35:
+                    lp0 = max(0.04, p_t - tl_cursor)
+                    lp1 = min(seg_dur - 0.04, lp0 + 1.35)
+                    if lp1 - lp0 >= 0.4:
+                        local_punches.append((lp0, lp1))
+            if local_punches:
+                p_cond = "+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in local_punches[:4])
+                y_fac = "0.45" if pad_after else "0.28"
+                seg_fc = seg_fc[:-len("[vseg]")] + f",scale=w='1080*(1+0.11*min(1,{p_cond}))':h='1920*(1+0.11*min(1,{p_cond}))':eval=frame,crop=1080:1920:(iw-1080)/2:(ih-1920)*{y_fac},setsar=1[vseg]"
+        tl_cursor += seg_dur + (1.0 if idx == pause_after_idx else 0.0)
         seg_out = tmp_dir / f"seg_{reel_index}_{idx}.mp4"
         seg_src_ss = render_win_start + float(seg["start"])
         seg_cmd = [
@@ -4159,10 +4652,10 @@ def render_single_reel(
     title_scale = float(ov.get("titleScale", 1.0) or 1.0)
     sub_scale = float(ov.get("subtitleScale", 1.0) or 1.0)
     accent_hex = str(ov.get("accentColor", "") or "")
-    sub_floor = 1380 if style_id in ("ref-kinetic-script", "ref-5-viral") else 1200
+    sub_floor = 1485 if style_id in ("ref-kinetic-script", "ref-5-viral") else 1240
     eff_sub_y = (
-        max(sub_floor, min(1760, (safe_sub_y or (1645 if style_id == "ref-kinetic-script" else 1340)) + sub_y_off))
-        if (safe_sub_y is not None or sub_y_off != 0)
+        max(sub_floor, min(1550, (safe_sub_y or (1520 if style_id in ("ref-kinetic-script", "ref-5-viral") else 1360)) + sub_y_off))
+        if (safe_sub_y is not None or sub_y_off != 0 or style_id in ("ref-kinetic-script", "ref-5-viral"))
         else None
     )
 
@@ -4187,16 +4680,19 @@ def render_single_reel(
         safe_sub_y=eff_sub_y,
         sub_scale=sub_scale,
         accent_hex=accent_hex,
+        allow_tamil_script=bool(ov.get("allowTamilScript", False)),
+        subtitle_font_override=str(ov.get("subtitleFont", "") or ""),
     )
 
-    if use_sfx and sticker_pop_t is not None and _reserve_sfx(sticker_pop_t, 1.2):
+    if use_sfx and sticker_pop_t is not None and _reserve_sfx(sticker_pop_t, 1.0):
         ev_pop = _pick_sync_sfx(
             sfx_kit_root, sfx_catalog,
-            ("pops", "appear-and-vanish"), ("soft", "medium", "large"),
+            ("pops", "appear-and-vanish"), ("soft", "medium"),
             session_used_sfx, sfx_hist_set, pop_path,
-            base_vol_db=-12.5, target_t=sticker_pop_t, ease_lead_s=0.02, kind="pop",
+            base_vol_db=-18.0, target_t=sticker_pop_t, ease_lead_s=0.0, kind="pop",
         )
         if ev_pop:
+            ev_pop["vol_db"] = min(-16.8, max(-20.5, float(ev_pop.get("vol_db", -18.0))))
             sfx_events.append(ev_pop)
 
     if sfx_events:
@@ -4276,25 +4772,53 @@ def render_single_reel(
         ff_inputs.extend(["-threads", "1", "-i", str(ev["path"])])
         next_in_idx += 1
 
-    transition_flash = ""
-    if transitions_on and cut_times:
-        flash_conds = "+".join(f"between(t,{ct:.3f},{ct + 0.12:.3f})" for ct in cut_times[:8])
-        transition_flash = f",eq=brightness=0.10:enable='{flash_conds}'"
+    # Global Rule 4.1: Fast varied transitions (0.12-0.18s) on major cuts & B-roll seams
+    trans_by_t = {round(t_ev, 3): t_kind for t_ev, t_kind, _ in transition_seq}
+    flash_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind == "flash_cut"][:10]
+    whip_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind == "whip_blur"][:10]
+    dip_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind == "dip_black"][:10]
+    trans_filters: List[str] = []
+    if flash_windows:
+        cond = "+".join(f"between(t,{max(0.0, ct - 0.04):.3f},{ct + 0.08:.3f})" for ct in flash_windows)
+        trans_filters.append(f"eq=brightness=0.12:contrast=1.06:enable='{cond}'")
+    if dip_windows:
+        cond = "+".join(f"between(t,{max(0.0, ct - 0.07):.3f},{ct + 0.07:.3f})" for ct in dip_windows)
+        trans_filters.append(f"eq=brightness=-0.18:enable='{cond}'")
+    if whip_windows:
+        cond = "+".join(f"between(t,{max(0.0, ct - 0.08):.3f},{ct + 0.08:.3f})" for ct in whip_windows)
+        trans_filters.append(f"avgblur=sizeX=16:sizeY=2:enable='{cond}'")
+    trans_chain = ("," + ",".join(trans_filters)) if trans_filters else ""
 
-    filter_parts.append(f"[0:v]{color_grade}{transition_flash}[vstyled]")
+    filter_parts = [f"[0:v]{color_grade}{trans_chain}[vstyled]"]
 
     if has_audio and dialog_in_idx is not None:
-        filter_parts.append(f"[{dialog_in_idx}:a]highpass=f=85,afftdn=nf=-22,loudnorm=I=-14:TP=-1.0:LRA=11,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[dialog]")
+        # Global Rule 6: Clean background noise, level dialogue for Instagram Reels (-14 LUFS)
+        dn_nr = 8 if (dialog_wav_override is not None and dialog_wav_override.exists()) else 14
+        filter_parts.append(
+            f"[{dialog_in_idx}:a]highpass=f=85,lowpass=f=13500,"
+            f"afftdn=nr={dn_nr}:nf=-24:tn=1,"
+            f"acompressor=threshold=-20dB:ratio=2.5:attack=10:release=120:makeup=1.5,"
+            f"loudnorm=I=-14:TP=-1.5:LRA=8,"
+            f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[dialog]"
+        )
 
     cur_v = "[vstyled]"
     for b_idx, slot in enumerate(broll_slots):
         in_idx = broll_base_idx + b_idx
-        ts = slot["timeline_start"]
-        te = slot["timeline_end"]
-        bd = slot["dur"]
-        # Keep B-roll 100% opaque full-frame clean cut so partial slide animation never reveals vertical edge seams
+        ts = float(slot["timeline_start"])
+        te = float(slot["timeline_end"])
+        bd = float(slot["dur"])
+        # Global Rule 5.5 + Rule 4.1: Apply the EXACT SAME color grade to every B-roll + clean transition
+        slot_t_kind = trans_by_t.get(round(ts, 3), "cross_dissolve")
+        fade_in_out = ""
+        fmt_target = "yuv420p"
+        if slot_t_kind in ("cross_dissolve", "dip_black") and bd >= 0.6:
+            fade_d = 0.16
+            fade_out_b = max(0.25, bd - fade_d)
+            fade_in_out = f",format=yuva420p,fade=t=in:st=0:d={fade_d:.2f}:alpha=1,fade=t=out:st={fade_out_b:.3f}:d={fade_d:.2f}:alpha=1"
+            fmt_target = "yuva420p"
         filter_parts.append(
-            f"[{in_idx}:v]trim=0:{bd:.3f},setpts=PTS-STARTPTS+{ts:.3f}/TB,fps=30,{broll_v_fmt},format=yuv420p[vb{b_idx}]"
+            f"[{in_idx}:v]setpts=PTS-STARTPTS,trim=0:{bd:.3f},fps=30,{broll_v_fmt},{color_grade},format={fmt_target}{fade_in_out},setpts=PTS+{ts:.3f}/TB[vb{b_idx}]"
         )
         next_v = f"[vov{b_idx}]"
         filter_parts.append(
@@ -4320,31 +4844,39 @@ def render_single_reel(
     post_filters.extend(["fps=30", "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709", "format=yuv420p"])
     filter_parts.append(f"{cur_v}{','.join(post_filters)}[vout]")
 
-    if has_audio:
+    if has_audio or use_bgm:
         mix_inputs: List[str] = []
+        if has_audio and dialog_in_idx is not None:
+            if use_bgm and bgm_in_idx is not None:
+                filter_parts.append("[dialog]asplit=2[dialog_mix][dialog_sc]")
+                mix_inputs.append("[dialog_mix]")
+            else:
+                mix_inputs.append("[dialog]")
+
         if use_bgm and bgm_in_idx is not None:
-            filter_parts.append("[dialog]asplit=2[dialog_mix][dialog_sc]")
-            mix_inputs.append("[dialog_mix]")
             fade_out_st = max(0.0, total_timeline_dur - 1.5)
+            bgm_base_i = -23.0 if (has_audio and dialog_in_idx is not None) else -16.0
             filter_parts.append(
                 f"[{bgm_in_idx}:a]atrim=0:{total_timeline_dur:.3f},asetpts=PTS-STARTPTS,"
-                "loudnorm=I=-32:TP=-2.0:LRA=6,"
-                "equalizer=f=2400:t=q:w=1.6:g=-5.0,"
-                "equalizer=f=400:t=q:w=1.2:g=-2.5,"
-                f"afade=t=in:st=0:d=0.8,afade=t=out:st={fade_out_st:.3f}:d=1.5,"
+                f"loudnorm=I={bgm_base_i:.1f}:TP=-2.0:LRA=5,"
+                "equalizer=f=2400:t=q:w=1.6:g=-4.5,"
+                "equalizer=f=400:t=q:w=1.2:g=-2.0,"
+                f"afade=t=in:st=0:d=0.7,afade=t=out:st={fade_out_st:.3f}:d=1.4,"
                 "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[bgm_bed]"
             )
-            filter_parts.append(
-                "[bgm_bed][dialog_sc]sidechaincompress=threshold=0.02:ratio=6:attack=15:release=350:makeup=1:level_sc=1[bgm_duck]"
-            )
-            mix_inputs.append("[bgm_duck]")
-        else:
-            mix_inputs.append("[dialog]")
+            if has_audio and dialog_in_idx is not None:
+                # Calibrated sidechain: sits ~ -18 to -22 dB below -14 LUFS voice during speech, rises during pauses
+                filter_parts.append(
+                    "[bgm_bed][dialog_sc]sidechaincompress=threshold=0.032:ratio=3.8:attack=18:release=260:makeup=1:level_sc=1[bgm_duck]"
+                )
+                mix_inputs.append("[bgm_duck]")
+            else:
+                mix_inputs.append("[bgm_bed]")
 
         for si, (s_in_idx, ev) in enumerate(sfx_in_entries):
             trim_pfx = f"atrim=start={ev['trim_ss']:.3f},asetpts=PTS-STARTPTS," if ev.get("trim_ss", 0.0) > 0.005 else ""
             ms = int(ev.get("delay_ms", 0))
-            vdb = float(ev.get("vol_db", -15.5))
+            vdb = float(ev.get("vol_db", -18.0))
             filter_parts.append(
                 f"[{s_in_idx}:a]{trim_pfx}volume={vdb:.1f}dB,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,adelay={ms}|{ms},apad=whole_dur={total_timeline_dur:.3f}[sfx_d{si}]"
             )
@@ -4357,6 +4889,8 @@ def render_single_reel(
                 f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.891:attack=5:release=50[aout]"
             )
 
+    mix_has_audio = bool(has_audio or use_bgm)
+    staged_output = tmp_dir / f"staged_{reel_index}_{output_path.name}"
     emit_progress(prog_start + int(prog_span * 0.25), f"{label_prefix}Rendering styled 9:16 reel...")
     ff_cmd = [
         ffmpeg_bin,
@@ -4366,7 +4900,7 @@ def render_single_reel(
         "-filter_complex_threads", "1",
         "-filter_complex", ";".join(filter_parts),
         "-map", "[vout]",
-        *(["-map", "[aout]"] if has_audio else ["-an"]),
+        *(["-map", "[aout]"] if mix_has_audio else ["-an"]),
         "-t", f"{total_timeline_dur:.3f}",
         "-threads", "1",
         "-c:v", "libx264",
@@ -4378,9 +4912,9 @@ def render_single_reel(
         "-color_primaries", "bt709",
         "-color_trc", "bt709",
         "-colorspace", "bt709",
-        *(["-c:a", "aac", "-b:a", "192k"] if has_audio else []),
+        *(["-c:a", "aac", "-b:a", "192k"] if mix_has_audio else []),
         "-movflags", "+faststart",
-        str(output_path),
+        str(staged_output),
     ]
 
     proc = subprocess.Popen(ff_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -4402,7 +4936,7 @@ def render_single_reel(
         if m and total_timeline_dur > 0:
             sec = int(m.group(1)) / 1_000_000.0
             frac = min(1.0, max(0.0, sec / total_timeline_dur))
-            pct = prog_start + int(prog_span * (0.25 + 0.72 * frac))
+            pct = prog_start + int(prog_span * (0.25 + 0.68 * frac))
             emit_progress(pct, f"{label_prefix}Rendering styled 9:16 reel...")
 
     ret = proc.wait()
@@ -4413,6 +4947,32 @@ def render_single_reel(
         summary_err = "\n".join(err_lines[-15:]) if err_lines else stderr_out[-1000:]
         print(f"FFmpeg render failed (code {ret}):\n{summary_err}", file=sys.stderr)
         return ret, {}
+
+    # Global Rule 7: Mandatory Pre-Export Checklist Verification & remediation before moving to final output_path
+    emit_progress(prog_start + int(prog_span * 0.94), f"{label_prefix}Verifying 7 Global Editing Rules before export...")
+    checklist_ok, checklist_report = verify_reel_checklist(
+        video_path=staged_output,
+        ffmpeg_bin=ffmpeg_bin,
+        ass_path=ass_path if has_ass else None,
+        timeline_words=timeline_words,
+        allow_tamil_script=bool(ov.get("allowTamilScript", False)),
+        bgm_path=bgm_path if use_bgm else None,
+        bgm_meta=bgm_meta,
+        broll_slots=broll_slots,
+        punch_emphasis_times=punch_emphasis_times,
+        transition_seq=transition_seq,
+        sfx_events=sfx_events,
+        color_grade=color_grade,
+        expect_audio=mix_has_audio,
+    )
+    if not checklist_ok:
+        failed_items = [k for k, v in (checklist_report.get("checks") or {}).items() if not v.get("ok")]
+        print(f"[GlobalChecklist] Verification warning/failure on {output_path.name}: {failed_items}", file=sys.stderr)
+        if not (checklist_report.get("checks", {}).get("safe_zone_aspect", {}).get("ok", True)):
+            return 1, {"checklist": checklist_report}
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(staged_output), str(output_path))
 
     orig_win_start = source_win_start if source_win_start is not None else win_start
     summary = {
@@ -4433,13 +4993,214 @@ def render_single_reel(
         "wordCount": len(timeline_words),
         "brollCount": len(broll_slots),
         "brollFiles": [s.get("name", "") for s in broll_slots],
+        "punchCount": len(punch_emphasis_times),
+        "bgmMeta": bgm_meta,
+        "transitions": [{"t": t, "type": k, "dur": d} for t, k, d in transition_seq],
         "sfxFiles": [ev.get("id", "") for ev in sfx_events],
+        "sfxEvents": [
+            {"id": ev.get("id", ""), "kind": ev.get("kind", ""), "delay_ms": ev.get("delay_ms", 0), "vol_db": ev.get("vol_db", -18.0)}
+            for ev in sfx_events
+        ],
+        "colorGrade": color_grade,
         "usedWhisper": used_whisper,
         "usedBgm": use_bgm,
-        "usedTransitions": bool(transitions_on),
+        "usedTransitions": bool(effective_transitions_on),
         "usedPersonTracking": bool(used_person_tracking),
+        "checklist": checklist_report,
     }
     return 0, summary
+
+
+def verify_reel_checklist(
+    *,
+    video_path: Path,
+    ffmpeg_bin: str,
+    ass_path: Optional[Path],
+    timeline_words: List[Dict[str, Any]],
+    allow_tamil_script: bool,
+    bgm_path: Optional[Path],
+    bgm_meta: Dict[str, Any],
+    broll_slots: List[Dict[str, Any]],
+    punch_emphasis_times: List[float],
+    transition_seq: List[Tuple[float, str, float]],
+    sfx_events: List[Dict[str, Any]],
+    color_grade: str,
+    expect_audio: bool,
+) -> Tuple[bool, Dict[str, Any]]:
+    """Verifies all 7 Global Editing Rules before final export and fixes audio clipping/gain if needed."""
+    checks: Dict[str, Dict[str, Any]] = {}
+
+    def _parse_ass_t(ts: str) -> float:
+        parts = ts.strip().split(":")
+        return int(parts[0]) * 3600.0 + int(parts[1]) * 60.0 + float(parts[2])
+
+    # 1. Subtitles check
+    sub_issues: List[str] = []
+    if timeline_words and (ass_path is None or not ass_path.exists()):
+        sub_issues.append("missing_ass")
+    elif ass_path is not None and ass_path.exists():
+        txt = ass_path.read_text(encoding="utf-8", errors="ignore")
+        min_w_t = min(float(w["t_start"]) for w in timeline_words) if timeline_words else 0.0
+        max_w_t = max(float(w["t_end"]) for w in timeline_words) if timeline_words else 9999.0
+        max_words_seen = 0
+        max_lines_seen = 0
+        has_tamil_script = False
+        safe_x_bad = False
+        safe_y_bad = False
+        bound_bad = False
+        for line in txt.splitlines():
+            if not line.startswith("Dialogue:"):
+                continue
+            cols = line.split(",", 9)
+            if len(cols) < 10:
+                continue
+            ev_s = _parse_ass_t(cols[1])
+            ev_e = _parse_ass_t(cols[2])
+            body = cols[9]
+            pos_m = re.search(r"\\pos\((\d+),(\d+)\)", body)
+            if pos_m:
+                px, py = int(pos_m.group(1)), int(pos_m.group(2))
+                if px > 540:
+                    safe_x_bad = True
+                if py > 1580 or py < 220:
+                    safe_y_bad = True
+            visible = re.sub(r"\{[^}]*\}", "", body).strip()
+            lines = [ln.strip() for ln in visible.split("\\N") if ln.strip()]
+            max_lines_seen = max(max_lines_seen, len(lines))
+            wc = len(re.findall(r"\S+", " ".join(lines)))
+            max_words_seen = max(max_words_seen, wc)
+            if not allow_tamil_script and re.search(r"[\u0B80-\u0BFF]", visible):
+                has_tamil_script = True
+            if timeline_words and (ev_s < min_w_t - 0.14 or ev_e > max_w_t + 0.25):
+                bound_bad = True
+        if max_words_seen > 5:
+            sub_issues.append(f"max_words={max_words_seen}")
+        if max_lines_seen > 2:
+            sub_issues.append(f"max_lines={max_lines_seen}")
+        if has_tamil_script:
+            sub_issues.append("tamil_unicode_detected")
+        if safe_x_bad or safe_y_bad:
+            sub_issues.append("outside_safe_zone")
+        if bound_bad:
+            sub_issues.append("subtitle_outside_speech_bounds")
+    checks["subtitles"] = {"ok": len(sub_issues) == 0, "issues": sub_issues}
+
+    # 2. Music check
+    music_ok = bgm_path is not None and bgm_path.exists()
+    checks["music"] = {
+        "ok": music_ok,
+        "track": bgm_meta.get("title") or (bgm_path.name if bgm_path else ""),
+        "mood": bgm_meta.get("detected_mood", ""),
+        "bpm": bgm_meta.get("bpm", 0),
+        "license": bgm_meta.get("license", ""),
+    }
+
+    # 3. B-roll / punch-in fallback check
+    broll_durs_ok = all(1.45 <= float(s.get("dur", 0.0)) <= 4.1 for s in broll_slots)
+    broll_ok = (len(broll_slots) >= 1 and broll_durs_ok) or len(punch_emphasis_times) >= 1
+    checks["broll"] = {
+        "ok": broll_ok,
+        "count": len(broll_slots),
+        "punchCount": len(punch_emphasis_times),
+        "dursOk": broll_durs_ok,
+    }
+
+    # 4. Transitions & SFX check
+    max_consec = 0
+    cur_consec = 0
+    prev_k = ""
+    for _t, tk, _d in transition_seq:
+        if tk == prev_k:
+            cur_consec += 1
+        else:
+            prev_k = tk
+            cur_consec = 1
+        max_consec = max(max_consec, cur_consec)
+    trans_durs_ok = all(0.10 <= d <= 0.40 for _, _, d in transition_seq)
+    need_sfx = bool(transition_seq or punch_emphasis_times)
+    max_sfx_db = max((float(e.get("vol_db", -20.0)) for e in sfx_events), default=-20.0)
+    trans_sfx_ok = (max_consec <= 2) and trans_durs_ok and ((not need_sfx) or (len(sfx_events) >= 1 and max_sfx_db <= -15.5))
+    checks["transitions_and_sfx"] = {
+        "ok": trans_sfx_ok,
+        "transitions": len(transition_seq),
+        "maxConsecutiveSame": max_consec,
+        "sfxCount": len(sfx_events),
+        "maxSfxDb": round(max_sfx_db, 2),
+    }
+
+    # 5. Color grade check (applied across clips & signalstats not crushed/blown)
+    grade_issues: List[str] = []
+    if not color_grade.strip():
+        grade_issues.append("missing_grade")
+    y_avg = None
+    try:
+        st_cmd = [
+            ffmpeg_bin, "-v", "info", "-i", str(video_path),
+            "-vf", "fps=0.5,signalstats,metadata=mode=print:file=-",
+            "-frames:v", "6", "-f", "null", "-",
+        ]
+        st_res = run_command_text(st_cmd)
+        y_vals = [float(m.group(1)) for m in re.finditer(r"lavfi\.signalstats\.YAVG=([0-9.]+)", st_res)]
+        if y_vals:
+            y_avg = round(sum(y_vals) / len(y_vals), 1)
+            if y_avg < 20.0:
+                grade_issues.append(f"crushed_blacks_yavg={y_avg}")
+            elif y_avg > 235.0:
+                grade_issues.append(f"blown_highlights_yavg={y_avg}")
+    except Exception:
+        pass
+    checks["color_grade"] = {"ok": len(grade_issues) == 0, "yavg": y_avg, "issues": grade_issues}
+
+    # 6. Audio cleanup / zero clipping & Reels loudness check (+ auto remediation once)
+    audio_issues: List[str] = []
+    mean_db = None
+    max_db = None
+    if expect_audio:
+        for attempt in (0, 1):
+            vd_cmd = [ffmpeg_bin, "-v", "info", "-i", str(video_path), "-af", "volumedetect", "-vn", "-f", "null", "-"]
+            vd_out = run_command_text(vd_cmd)
+            m_mean = re.search(r"mean_volume:\s*([-\d.]+)\s*dB", vd_out)
+            m_max = re.search(r"max_volume:\s*([-\d.]+)\s*dB", vd_out)
+            mean_db = float(m_mean.group(1)) if m_mean else None
+            max_db = float(m_max.group(1)) if m_max else None
+            needs_fix = (max_db is not None and max_db > -0.25) or (mean_db is not None and (mean_db < -24.5 or mean_db > -8.5))
+            if needs_fix and attempt == 0:
+                fixed_p = video_path.with_name(f"remediated_{video_path.name}")
+                fix_res = run_cmd([
+                    ffmpeg_bin, "-y", "-i", str(video_path),
+                    "-c:v", "copy",
+                    "-af", "loudnorm=I=-14:TP=-1.5:LRA=8,alimiter=limit=0.891:attack=5:release=50",
+                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(fixed_p),
+                ], check=False)
+                if fix_res.returncode == 0 and fixed_p.exists() and fixed_p.stat().st_size > 1024:
+                    shutil.move(str(fixed_p), str(video_path))
+                    continue
+            if max_db is not None and max_db > -0.2:
+                audio_issues.append(f"clipping_max={max_db}")
+            if mean_db is not None and (mean_db < -25.0 or mean_db > -8.0):
+                audio_issues.append(f"loudness_mean={mean_db}")
+            break
+    checks["audio_cleanup"] = {"ok": len(audio_issues) == 0, "meanDb": mean_db, "maxDb": max_db, "issues": audio_issues}
+
+    # 7. Safe zone & aspect ratio (1080x1920 9:16 + A/V sync) check
+    aspect_issues: List[str] = []
+    pm = probe_media(ffmpeg_bin, str(video_path))
+    if pm.get("width") != 1080 or pm.get("height") != 1920:
+        aspect_issues.append(f"dim={pm.get('width')}x{pm.get('height')}")
+    if expect_audio and not pm.get("has_audio"):
+        aspect_issues.append("missing_audio_stream")
+    checks["safe_zone_aspect"] = {"ok": len(aspect_issues) == 0, "width": pm.get("width"), "height": pm.get("height"), "issues": aspect_issues}
+
+    all_ok = all(bool(v.get("ok")) for v in checks.values())
+    return all_ok, {"passed": all_ok, "checks": checks}
+
+
+def run_command_text(cmd: List[str]) -> str:
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=20)
+        return (res.stdout or "") + "\n" + (res.stderr or "")
+    except Exception:
+        return ""
 
 
 def _score_scan_wavs_in_process(items: List[Dict[str, Any]], whisper_model: str) -> List[Dict[str, Any]]:

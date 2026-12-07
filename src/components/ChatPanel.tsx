@@ -510,6 +510,9 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
           const effEnableBroll = action.enableBroll ?? opts.enableBroll;
           const effCutPacing = action.cutPacing ?? opts.cutPacing;
           const effAccentColor = action.accentColor !== undefined ? action.accentColor : opts.accentColor;
+          const effColorGradeFilter = action.colorGradeFilter !== undefined ? action.colorGradeFilter : opts.colorGradeFilter;
+          const effSubtitleFont = action.subtitleFont !== undefined ? action.subtitleFont : opts.subtitleFont;
+          const effAllowTamilScript = action.allowTamilScript ?? opts.allowTamilScript;
           const count = action.count ?? 1;
           const effTitle = action.title ?? (stateBefore.activeTitle || undefined);
 
@@ -528,6 +531,9 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
             enableBroll: effEnableBroll,
             cutPacing: effCutPacing,
             accentColor: effAccentColor,
+            colorGradeFilter: effColorGradeFilter,
+            subtitleFont: effSubtitleFont,
+            allowTamilScript: effAllowTamilScript,
           });
           useEditorStore.getState().setActiveRenderContext({
             styleId: action.styleId,
@@ -560,6 +566,9 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
               enableBroll: effEnableBroll,
               cutPacing: effCutPacing,
               accentColor: effAccentColor,
+              colorGradeFilter: effColorGradeFilter,
+              subtitleFont: effSubtitleFont,
+              allowTamilScript: effAllowTamilScript,
             });
             const firstOutput = res.reels?.[0]?.outputPath || res.outputPath;
             if (firstOutput) {

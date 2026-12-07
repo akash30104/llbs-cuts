@@ -66,6 +66,9 @@ export interface ReelGenerationOptions {
   enableBroll?: boolean;
   cutPacing?: 'fast' | 'medium' | 'slow';
   accentColor?: string;
+  colorGradeFilter?: string;
+  subtitleFont?: string;
+  allowTamilScript?: boolean;
 }
 
 export interface ActiveColorGrade {

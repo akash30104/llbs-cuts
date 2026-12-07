@@ -1,0 +1,283 @@
+{
+  "version": "2.0.0",
+  "updated_at": "2026-12-07",
+  "tracks": [
+    {
+      "id": "indian-meditations",
+      "title": "Indian Meditations (Flute & Tanpura)",
+      "file": "trending_music/indian-meditations.mp3",
+      "mood": "emotional",
+      "bpm": 153.8,
+      "beat_offset_s": 0.29,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "indian",
+        "flute",
+        "emotional",
+        "family",
+        "love",
+        "calm"
+      ],
+      "license": "Mixkit Stock Music Free License (Royalty-Free / Instagram-safe)",
+      "source_url": "https://assets.mixkit.co/music/21/21.mp3"
+    },
+    {
+      "id": "india-pulse",
+      "title": "India Beat (Percussion & Sitar)",
+      "file": "trending_music/india-pulse.mp3",
+      "mood": "motivational",
+      "bpm": 85.7,
+      "beat_offset_s": 0.09,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "indian",
+        "perk",
+        "inspiring",
+        "culture",
+        "journey",
+        "stage"
+      ],
+      "license": "Mixkit Stock Music Free License (Royalty-Free / Instagram-safe)",
+      "source_url": "https://assets.mixkit.co/music/205/205.mp3"
+    },
+    {
+      "id": "driving-ambition",
+      "title": "Driving Ambition",
+      "file": "trending_music/driving-ambition.mp3",
+      "mood": "motivational",
+      "bpm": 100.0,
+      "beat_offset_s": 0.49,
+      "tamil_vibe": true,
+      "tags": [
+        "motivational",
+        "business",
+        "startup",
+        "goal",
+        "hustle",
+        "reels"
+      ],
+      "license": "Mixkit Stock Music Free License (Royalty-Free / Instagram-safe)",
+      "source_url": "https://assets.mixkit.co/music/32/32.mp3"
+    },
+    {
+      "id": "sports-highlights",
+      "title": "Sports Highlights Beat",
+      "file": "trending_music/sports-highlights.mp3",
+      "mood": "energetic",
+      "bpm": 125.0,
+      "beat_offset_s": 0.11,
+      "tamil_vibe": false,
+      "tags": [
+        "energetic",
+        "fast",
+        "action",
+        "viral",
+        "hype"
+      ],
+      "license": "Mixkit Stock Music Free License (Royalty-Free / Instagram-safe)",
+      "source_url": "https://assets.mixkit.co/music/51/51.mp3"
+    },
+    {
+      "id": "trap-electro-vibes",
+      "title": "Trap Electro Vibes",
+      "file": "trending_music/trap-electro-vibes.mp3",
+      "mood": "energetic",
+      "bpm": 111.1,
+      "beat_offset_s": 0.14,
+      "tamil_vibe": true,
+      "tags": [
+        "energetic",
+        "trap",
+        "bass",
+        "mass",
+        "reels",
+        "youth"
+      ],
+      "license": "Mixkit Stock Music Free License (Royalty-Free / Instagram-safe)",
+      "source_url": "https://assets.mixkit.co/music/126/126.mp3"
+    },
+    {
+      "id": "hip-hop-02",
+      "title": "Urban Flow Beat",
+      "file": "trending_music/hip-hop-02.mp3",
+      "mood": "motivational",
+      "bpm": 96.8,
+      "beat_offset_s": 0.61,
+      "tamil_vibe": true,
+      "tags": [
+        "motivational",
+        "hiphop",
+        "groove",
+        "story",
+        "modern"
+      ],
+      "license": "Mixkit Stock Music Free License (Royalty-Free / Instagram-safe)",
+      "source_url": "https://assets.mixkit.co/music/738/738.mp3"
+    },
+    {
+      "id": "piano-reflections",
+      "title": "Piano Reflections",
+      "file": "trending_music/piano-reflections.mp3",
+      "mood": "emotional",
+      "bpm": 81.1,
+      "beat_offset_s": 0.42,
+      "tamil_vibe": false,
+      "tags": [
+        "emotional",
+        "sad",
+        "piano",
+        "heart",
+        "memory"
+      ],
+      "license": "Mixkit Stock Music Free License (Royalty-Free / Instagram-safe)",
+      "source_url": "https://assets.mixkit.co/music/22/22.mp3"
+    },
+    {
+      "id": "feeling-happy",
+      "title": "Feeling Happy",
+      "file": "trending_music/feeling-happy.mp3",
+      "mood": "comedy",
+      "bpm": 80.0,
+      "beat_offset_s": 0.55,
+      "tamil_vibe": false,
+      "tags": [
+        "comedy",
+        "happy",
+        "fun",
+        "upbeat",
+        "friends",
+        "jolly"
+      ],
+      "license": "Mixkit Stock Music Free License (Royalty-Free / Instagram-safe)",
+      "source_url": "https://assets.mixkit.co/music/5/5.mp3"
+    },
+    {
+      "id": "smile-upbeat",
+      "title": "Smile Pluck Groove",
+      "file": "trending_music/smile-upbeat.mp3",
+      "mood": "comedy",
+      "bpm": 150.0,
+      "beat_offset_s": 0.09,
+      "tamil_vibe": true,
+      "tags": [
+        "comedy",
+        "fun",
+        "light",
+        "roast",
+        "college",
+        "friends"
+      ],
+      "license": "Mixkit Stock Music Free License (Royalty-Free / Instagram-safe)",
+      "source_url": "https://assets.mixkit.co/music/1076/1076.mp3"
+    },
+    {
+      "id": "ramayan_flute_bgm",
+      "title": "Tamil Classic Flute Bed",
+      "file": "ramayan_flute_bgm.mp3",
+      "mood": "emotional",
+      "bpm": 157.9,
+      "beat_offset_s": 0.04,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "flute",
+        "emotional",
+        "calm",
+        "mother",
+        "love"
+      ],
+      "license": "Bundled Royalty-Free / Instagram-safe",
+      "source_url": "local"
+    },
+    {
+      "id": "ramayan_epic_bgm",
+      "title": "Tamil Epic Rise",
+      "file": "ramayan_epic_bgm.mp3",
+      "mood": "motivational",
+      "bpm": 93.8,
+      "beat_offset_s": 0.12,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "epic",
+        "motivational",
+        "stage",
+        "inspiring"
+      ],
+      "license": "Bundled Royalty-Free / Instagram-safe",
+      "source_url": "local"
+    },
+    {
+      "id": "ref5_bgm",
+      "title": "Trending Viral Phonk/Groove",
+      "file": "ref5_bgm.mp3",
+      "mood": "motivational",
+      "bpm": 98.4,
+      "beat_offset_s": 0.08,
+      "tamil_vibe": true,
+      "tags": [
+        "motivational",
+        "viral",
+        "entrepreneur",
+        "business",
+        "hustle"
+      ],
+      "license": "Bundled Royalty-Free / Instagram-safe",
+      "source_url": "local"
+    },
+    {
+      "id": "podcast_ambient_bgm",
+      "title": "Podcast Focus Ambient",
+      "file": "podcast_ambient_bgm.mp3",
+      "mood": "motivational",
+      "bpm": 90.9,
+      "beat_offset_s": 0.06,
+      "tamil_vibe": false,
+      "tags": [
+        "podcast",
+        "clean",
+        "focus",
+        "clarity"
+      ],
+      "license": "Bundled Royalty-Free / Instagram-safe",
+      "source_url": "local"
+    },
+    {
+      "id": "bgm_chill_groove_1",
+      "title": "Chill Reels Groove",
+      "file": "bgm_pool/bgm_chill_groove_1.mp3",
+      "mood": "comedy",
+      "bpm": 157.9,
+      "beat_offset_s": 0.22,
+      "tamil_vibe": true,
+      "tags": [
+        "comedy",
+        "groove",
+        "chill",
+        "upbeat",
+        "fun"
+      ],
+      "license": "Bundled Royalty-Free / Instagram-safe",
+      "source_url": "local"
+    },
+    {
+      "id": "bgm_corporate_pulse_1",
+      "title": "Corporate Drive Pulse",
+      "file": "bgm_pool/bgm_corporate_pulse_1.mp3",
+      "mood": "energetic",
+      "bpm": 125.0,
+      "beat_offset_s": 0.16,
+      "tamil_vibe": false,
+      "tags": [
+        "energetic",
+        "startup",
+        "corporate",
+        "work"
+      ],
+      "license": "Bundled Royalty-Free / Instagram-safe",
+      "source_url": "local"
+    }
+  ]
+}

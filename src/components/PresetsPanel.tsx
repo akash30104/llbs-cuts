@@ -170,6 +170,9 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         enableBroll: options.enableBroll,
         cutPacing: options.cutPacing,
         accentColor: options.accentColor,
+        colorGradeFilter: options.colorGradeFilter,
+        subtitleFont: options.subtitleFont,
+        allowTamilScript: options.allowTamilScript,
       });
       await window.videoEditorAPI.touchPresetLastUsed(styleId);
       await refreshPresets();
@@ -884,6 +887,9 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
                 if (!autoStyle) return;
                 setReelOptions({
                   colorLut: selectedPreset.styleProfile?.colorGrade?.cubeLutPath || 'none',
+                  colorGradeFilter: selectedPreset.styleProfile?.colorGrade?.ffmpegFilter,
+                  ...(selectedPreset.styleProfile?.accentColor ? { accentColor: selectedPreset.styleProfile.accentColor } : {}),
+                  ...(selectedPreset.styleProfile?.cutPacing ? { cutPacing: selectedPreset.styleProfile.cutPacing } : {}),
                 });
                 requestGenerateReels(autoStyle);
               }}
