@@ -175,7 +175,8 @@ export function GenerateReelsModal({
                 ...initialOptions,
                 includeBgm: true,
                 musicMode: initialOptions.musicMode ?? 'auto',
-                includeTransitions: true,
+                includeTransitions:
+                  style.id !== 'ref-backseat-qa' && (initialOptions.includeTransitions ?? true),
                 personFocus: initialOptions.personFocus ?? 'auto',
                 colorLut,
                 cleanVocals: initialOptions.cleanVocals ?? false,

@@ -10,6 +10,13 @@ import type { AutosaveData } from './autosave';
 import type { ExtraAudioTrackExport } from './ffmpeg';
 import type { Preset, PresetLoadResult } from './presetSchema';
 import type { AppSettings } from './settingsSchema';
+import type {
+  SwarmLogEvent,
+  SwarmProgressEvent,
+  SwarmRebuildRequest,
+  SwarmRebuildResult,
+  SwarmStatus,
+} from './swarmRebuild';
 
 export interface VideoMetadata {
   sourcePath: string;
@@ -300,6 +307,27 @@ const api = {
     const listener = (_event: Electron.IpcRendererEvent, data: { cancelled: boolean }) => cb(data);
     ipcRenderer.on('audio-extract:queue-done', listener);
     return () => ipcRenderer.removeListener('audio-extract:queue-done', listener);
+  },
+  getSwarmStatus: (repoOverride?: string): Promise<SwarmStatus> =>
+    ipcRenderer.invoke('swarm:get-status', repoOverride),
+  chooseSwarmRepo: (): Promise<string | null> => ipcRenderer.invoke('swarm:choose-repo'),
+  runSwarmRebuild: (req: SwarmRebuildRequest): Promise<SwarmRebuildResult> =>
+    ipcRenderer.invoke('swarm:run', req),
+  cancelSwarmRebuild: (): Promise<void> => ipcRenderer.invoke('swarm:cancel'),
+  rollbackSwarmRebuild: (): Promise<{ restoredFiles: string[]; summary: string }> =>
+    ipcRenderer.invoke('swarm:rollback'),
+  commitAndPushSwarm: (commitMessage?: string): Promise<{ pushed: boolean; commitHash?: string }> =>
+    ipcRenderer.invoke('swarm:commit-push', commitMessage),
+  relaunchSwarmApp: (): Promise<void> => ipcRenderer.invoke('swarm:relaunch'),
+  onSwarmProgress: (cb: (ev: SwarmProgressEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: SwarmProgressEvent) => cb(data);
+    ipcRenderer.on('swarm:progress', listener);
+    return () => ipcRenderer.removeListener('swarm:progress', listener);
+  },
+  onSwarmLog: (cb: (ev: SwarmLogEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: SwarmLogEvent) => cb(data);
+    ipcRenderer.on('swarm:log', listener);
+    return () => ipcRenderer.removeListener('swarm:log', listener);
   },
 };
 

@@ -150,7 +150,8 @@
       "id": "tamil-dheema-violin-flute",
       "title": "Dheema Violin & Flute (Trending)",
       "file": "trending_music/tamil-dheema-violin-flute.mp3",
-      "mood": "emotional",
+      "mood": "romantic",
+      "romantic": true,
       "bpm": 133.3,
       "beat_offset_s": 0.1,
       "tamil_vibe": true,
@@ -161,8 +162,8 @@
         "violin",
         "flute",
         "love",
-        "emotional",
-        "family"
+        "romantic",
+        "couple"
       ],
       "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
       "source_url": "https://www.youtube.com/watch?v=bOvxHDPoILs"
@@ -171,7 +172,8 @@
       "id": "tamil-radhimaa-cinematic",
       "title": "Radhimaa Cinematic Instrumental",
       "file": "trending_music/tamil-radhimaa-cinematic.mp3",
-      "mood": "emotional",
+      "mood": "romantic",
+      "romantic": true,
       "bpm": 133.3,
       "beat_offset_s": 0.1,
       "tamil_vibe": true,
@@ -180,9 +182,9 @@
         "instagram",
         "trending",
         "sai",
-        "emotional",
-        "cinematic",
-        "story"
+        "love",
+        "romantic",
+        "cinematic"
       ],
       "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
       "source_url": "https://www.youtube.com/watch?v=WnsolUQ_peo"
@@ -212,7 +214,8 @@
       "id": "tamil-katchi-sera-groove",
       "title": "Katchi Sera Trending Groove",
       "file": "trending_music/tamil-katchi-sera-groove.mp3",
-      "mood": "comedy",
+      "mood": "romantic",
+      "romantic": true,
       "bpm": 127.7,
       "beat_offset_s": 0.23,
       "tamil_vibe": true,
@@ -221,10 +224,9 @@
         "instagram",
         "trending",
         "katchisera",
-        "fun",
-        "upbeat",
-        "friends",
-        "comedy"
+        "love",
+        "romantic",
+        "couple"
       ],
       "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
       "source_url": "https://www.youtube.com/watch?v=hK2H49_gyGs"
@@ -233,7 +235,8 @@
       "id": "tamil-aasa-kooda-beat",
       "title": "Aasa Kooda Viral Beat",
       "file": "trending_music/tamil-aasa-kooda-beat.mp3",
-      "mood": "comedy",
+      "mood": "romantic",
+      "romantic": true,
       "bpm": 120.0,
       "beat_offset_s": 0.28,
       "tamil_vibe": true,
@@ -242,10 +245,9 @@
         "instagram",
         "trending",
         "aasakooda",
-        "fun",
-        "happy",
-        "vibe",
-        "comedy"
+        "love",
+        "romantic",
+        "couple"
       ],
       "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
       "source_url": "https://www.youtube.com/watch?v=R8_4j-r9OMI"

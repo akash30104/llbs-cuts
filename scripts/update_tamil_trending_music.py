@@ -79,17 +79,19 @@ CURATED_TAMIL_REELS_TRACKS: List[Dict[str, Any]] = [
         "id": "tamil-dheema-violin-flute",
         "title": "Dheema Violin & Flute (Trending)",
         "yt_id": "bOvxHDPoILs",
-        "mood": "emotional",
+        "mood": "romantic",
+        "romantic": True,
         "tamil_vibe": True,
-        "tags": ["tamil", "instagram", "trending", "violin", "flute", "love", "emotional", "family"],
+        "tags": ["tamil", "instagram", "trending", "violin", "flute", "love", "romantic", "couple"],
     },
     {
         "id": "tamil-radhimaa-cinematic",
         "title": "Radhimaa Cinematic Instrumental",
         "yt_id": "WnsolUQ_peo",
-        "mood": "emotional",
+        "mood": "romantic",
+        "romantic": True,
         "tamil_vibe": True,
-        "tags": ["tamil", "instagram", "trending", "sai", "emotional", "cinematic", "story"],
+        "tags": ["tamil", "instagram", "trending", "sai", "love", "romantic", "cinematic"],
     },
     {
         "id": "tamil-amma-vip-flute",
@@ -103,17 +105,19 @@ CURATED_TAMIL_REELS_TRACKS: List[Dict[str, Any]] = [
         "id": "tamil-katchi-sera-groove",
         "title": "Katchi Sera Trending Groove",
         "yt_id": "hK2H49_gyGs",
-        "mood": "comedy",
+        "mood": "romantic",
+        "romantic": True,
         "tamil_vibe": True,
-        "tags": ["tamil", "instagram", "trending", "katchisera", "fun", "upbeat", "friends", "comedy"],
+        "tags": ["tamil", "instagram", "trending", "katchisera", "love", "romantic", "couple"],
     },
     {
         "id": "tamil-aasa-kooda-beat",
         "title": "Aasa Kooda Viral Beat",
         "yt_id": "R8_4j-r9OMI",
-        "mood": "comedy",
+        "mood": "romantic",
+        "romantic": True,
         "tamil_vibe": True,
-        "tags": ["tamil", "instagram", "trending", "aasakooda", "fun", "happy", "vibe", "comedy"],
+        "tags": ["tamil", "instagram", "trending", "aasakooda", "love", "romantic", "couple"],
     },
 ]
 
@@ -249,9 +253,11 @@ def _discover_fresh_tamil_tracks(limit: int = 3) -> List[Dict[str, Any]]:
             if not vid or dur < 15 or dur > 260:
                 continue
             low = title.lower()
-            mood = "emotional" if any(k in low for k in ("flute", "violin", "sad", "love")) else (
-                "comedy" if any(k in low for k in ("fun", "vibe", "comedy", "upbeat")) else (
-                    "energetic" if any(k in low for k in ("mass", "anirudh", "jailer", "bass")) else "motivational"
+            mood = "romantic" if any(k in low for k in ("love", "romantic", "kadhal", "dheema", "katchi", "aasa")) else (
+                "emotional" if any(k in low for k in ("flute", "violin", "sad", "amma")) else (
+                    "comedy" if any(k in low for k in ("fun", "comedy", "upbeat")) else (
+                        "energetic" if any(k in low for k in ("mass", "anirudh", "jailer", "bass")) else "motivational"
+                    )
                 )
             )
             discovered.append({

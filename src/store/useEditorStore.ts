@@ -13,12 +13,15 @@ import type {
   ProjectState,
   ReelStyleInfo,
   SkillInfo,
+  SwarmLogEvent,
+  SwarmProgressEvent,
+  SwarmRebuildResult,
   VendorRepoInfo,
 } from '../vite-env';
 
 export type AspectRatioOption = 'free' | '9:16' | '1:1' | '4:5' | '16:9';
 export type CursorSpeed = 'slow' | 'normal' | 'fast' | 'instant';
-export type InspectorTab = 'edit' | 'presets' | 'audio' | 'chat';
+export type InspectorTab = 'edit' | 'presets' | 'audio' | 'chat' | 'swarm';
 
 export interface EditorAudioTrack {
   id: string;
@@ -191,6 +194,11 @@ export interface EditorStoreState {
   feedbackOpen: boolean;
   feedbackInitialMessage: string;
   chatMessages: ChatMessage[];
+  swarmBusy: boolean;
+  swarmProgress: SwarmProgressEvent | null;
+  swarmLogs: SwarmLogEvent[];
+  swarmLastResult: SwarmRebuildResult | null;
+  swarmPendingPrompt: string;
 
   setPlayhead: (time: number) => void;
   setIsPlaying: (playing: boolean) => void;
@@ -229,6 +237,12 @@ export interface EditorStoreState {
   applyTranscriptAsCaptions: (segments: AudioTranscriptionResult['segments'], useTanglish: boolean) => void;
   addChatMessage: (msg: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
   clearChatMessages: () => void;
+  setSwarmBusy: (busy: boolean) => void;
+  setSwarmProgress: (ev: SwarmProgressEvent | null) => void;
+  appendSwarmLog: (ev: SwarmLogEvent) => void;
+  clearSwarmLogs: () => void;
+  setSwarmLastResult: (res: SwarmRebuildResult | null) => void;
+  setSwarmPendingPrompt: (prompt: string) => void;
 }
 
 export const useEditorStore = create<EditorStoreState>((set) => ({
@@ -298,6 +312,11 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   shortcutsOpen: false,
   aboutOpen: false,
   settingsOpen: false,
+  swarmBusy: false,
+  swarmProgress: null,
+  swarmLogs: [],
+  swarmLastResult: null,
+  swarmPendingPrompt: '',
   feedbackOpen: false,
   feedbackInitialMessage: '',
 
@@ -469,4 +488,13 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
     set((state) => ({
       chatMessages: state.chatMessages.slice(0, 1),
     })),
+  setSwarmBusy: (swarmBusy) => set({ swarmBusy }),
+  setSwarmProgress: (swarmProgress) => set({ swarmProgress }),
+  appendSwarmLog: (ev) =>
+    set((state) => ({
+      swarmLogs: [...state.swarmLogs, ev].slice(-250),
+    })),
+  clearSwarmLogs: () => set({ swarmLogs: [], swarmProgress: null }),
+  setSwarmLastResult: (swarmLastResult) => set({ swarmLastResult }),
+  setSwarmPendingPrompt: (swarmPendingPrompt) => set({ swarmPendingPrompt }),
 }));

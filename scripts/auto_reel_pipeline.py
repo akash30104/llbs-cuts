@@ -147,7 +147,7 @@ _TAMIL_LOANWORD_MAP = {
     "சார்": "sir", "ஜாப்": "job", "ஸ்டார்ட்": "start",
     "கொஸ்டின்": "question", "கோஸ்டின்": "question", "லொகேஷன்": "location",
     "பேசிக்": "basic", "சூப்பர்": "super", "ரீச்": "reach",
-    "டிரைவ்": "drive", "டிவோர்ஸ்": "divorce", "வீடியோ": "video",
+    "டிரைவ்": "drive", "டிரைவர்": "driver", "டிவோர்ஸ்": "divorce", "வீடியோ": "video",
     "ஸ்டூடண்ட்": "student", "டீச்சர்": "teacher", "மார்க்கெட்": "market", "மார்க்கெட்டிங்": "marketing",
     "ஃபோக்கஸ்": "focus", "கோல்": "goal", "டார்கெட்": "target",
     "ஸ்கோப்": "scope", "கரெக்டா": "correct-aa", "கரெக்ட்": "correct",
@@ -161,17 +161,25 @@ _TAMIL_LOANWORD_MAP = {
     "டெக்னாலஜி": "technology", "சாப்ட்வேர்": "software", "புராஜெக்ட்": "project",
     "சேல்ஸ்": "sales", "கிளையண்ட்": "client", "பட்ஜெட்": "budget", "புரோகிராம்": "program",
     "பிளேஸ்மென்ட்": "placement", "பிலேஸ்மென்ட்": "placement", "பைல்ஸ்மென்ட்": "placement",
+    "டெபினிஷன்": "definition", "பெட்ரோல்": "petrol", "சார்ஜ்": "charge",
+    "புக்": "book", "பேட்டரி": "battery", "பர்பஸ்": "purpose", "மார்னிங்": "morning",
+    "ஸ்லீப்": "sleep", "ஹேஸ்": "has",
     "பட்": "but", "காச்சு": "kaasu",
     "எங்க": "enga", "எங்கு": "enga", "எங்குப்": "enga", "போகணும்": "pogunum",
     "அவனுக்கு": "avanukku", "இப்போ": "ippo", "அப்போ": "appo", "என்ன": "enna",
     "இல்லனா": "illana", "இல்லைன்னா": "illana", "இல்லை": "illa",
     "பண்றதுக்கு": "panradhukku", "பண்றதுல": "panradhula", "பண்ற": "panra",
-    "பண்ணுங்க": "pannunga", "உண்மை": "unmai", "வாழ்க்கை": "vaazhkai",
+    "பண்ணுங்க": "pannunga", "பண்ணவே": "pannavae", "உண்மை": "unmai", "வாழ்க்கை": "vaazhkai",
     "வாழ்க்கையில்": "vaazhkaiyil", "பிரயோஜனமும்": "prayojanamum",
     "காலேஜ்": "college", "காலேஜ்ல": "college-la", "கல்லூரி": "college",
     "கொடுத்து": "koduthu", "கொடுக்கும்": "kodukkum", "கொடுத்த": "kodutha",
-    "மாதிரி": "maadhiri", "கேள்வியே": "kelviye", "கேள்வி": "kelvi",
+    "மாதிரி": "maadhiri", "கேள்வியே": "kelviye", "கேள்வி": "kelvi", "பதில்": "badhil",
     "யோசிச்சு": "yosichu", "யோசித்து": "yosichu", "யோசிப்": "yosichu",
+    "முடிச்சுட்டு": "mudichittu", "கிளம்புங்க": "kilambunga", "போறீங்க": "poreenga",
+    "போற": "pora", "போறது": "poradhu", "போக": "poga", "போட்டால்": "pottaal", "போட்டா": "pottaa",
+    "போன": "pona", "ஓடு": "odu", "ஓடும்": "odum", "போதும்": "podhum",
+    "எங்கப்பா": "engappaa", "அவன்": "avan", "தானே": "dhaane", "என்ற": "endra", "என்னன்ற": "ennandra",
+    "கேப்பாரு": "keppaaru", "கேட்பாரு": "keppaaru", "கேட்கல": "kekkala", "ஓடல": "odala",
     "பாருங்கள்": "paarunga", "பாருங்க": "paarunga", "நன்றாக": "nalla", "நல்லா": "nalla",
     "இந்த": "indha", "அந்த": "andha", "போது": "podhu", "எல்லாம்": "ellaam",
     "இருக்கு": "irukku", "இருந்துச்சு": "irundhuchu", "இருந்தா": "irundhaa",
@@ -479,11 +487,13 @@ class PersonTracker:
         self.last_side: str = "center"
         self.reel_speaker_mode: str = "auto"  # "locked_primary" | "dialogue" | "auto"
         self.primary_anchor: Optional[Tuple[float, float]] = None
+        self.primary_face_h: float = 0.0
         self.speaker_anchors: List[Tuple[float, float]] = []
         self.cache: Dict[Tuple[Any, ...], List[Tuple[float, float, float, float, float]]] = {}
         self.two_speakers: List[Tuple[float, float]] = []
         self._cv2 = None
         self._NSURL = None
+        self._yunet = None
         self._cascades: List[Tuple[Any, bool, bool]] = []
         self._upperbody_clf = None
 
@@ -496,6 +506,19 @@ class PersonTracker:
                 self.cap = cap
                 self.available = True
                 self.use_cv2 = True
+                if hasattr(cv2, "FaceDetectorYN"):
+                    for yunet_cand in (
+                        Path(__file__).resolve().parent.parent / "reel-engine" / "assets" / "models" / "face_detection_yunet_2023mar.onnx",
+                        Path(r"D:\hf-cache\face_detection_yunet_2023mar.onnx"),
+                    ):
+                        if yunet_cand.exists():
+                            try:
+                                ydet = cv2.FaceDetectorYN.create(str(yunet_cand), "", (640, 360), 0.50, 0.30, 20)
+                                if ydet is not None:
+                                    self._yunet = ydet
+                                    break
+                            except Exception:
+                                pass
                 data_dir = Path(getattr(cv2.data, "haarcascades", ""))
                 for fname, flipped in (
                     ("haarcascade_frontalface_alt2.xml", False),
@@ -679,102 +702,195 @@ class PersonTracker:
             if ok2 and frame2 is not None and frame2.shape == f1.shape:
                 f2 = frame2
 
-        # Run detection at 1024px width (balances tiny stage-speaker detection with low Haar pyramid RAM)
+        # Run detection up to 1024px width (balances distant stage-speaker detection with fast inference)
         scale_w = 1024.0
         scale = min(1.0, scale_w / float(f1.shape[1]))
         small1 = cv2.resize(f1, (int(f1.shape[1] * scale), int(f1.shape[0] * scale))) if scale < 1.0 else f1
         sh, sw = small1.shape[:2]
-        gray1 = cv2.cvtColor(small1, cv2.COLOR_BGR2GRAY)
-        gray1 = cv2.equalizeHist(gray1)
-
-        # Skin-chroma mask inside small1 (BGR) to validate real faces vs monitors/chairs/hair backs
-        b_ch = small1[..., 0].astype(np.float32)
-        g_ch = small1[..., 1].astype(np.float32)
-        r_ch = small1[..., 2].astype(np.float32)
-        cb_m = 128.0 - 0.168736 * r_ch - 0.331264 * g_ch + 0.5 * b_ch
-        cr_m = 128.0 + 0.5 * r_ch - 0.418688 * g_ch - 0.081312 * b_ch
-        skin_bin = (
-            (r_ch > 48.0) & (g_ch > 24.0) & (b_ch > 12.0)
-            & ((r_ch - g_ch) > 4.0)
-            & (cb_m >= 70.0) & (cb_m <= 136.0) & (cr_m >= 129.0) & (cr_m <= 180.0)
-        ).astype(np.float32)
+        gray1_raw = cv2.cvtColor(small1, cv2.COLOR_BGR2GRAY)
+        gray1 = cv2.equalizeHist(gray1_raw)
 
         motion_map = None
+        gray2_raw = None
         bg_med = 0.0
         if f2 is not None:
             small2 = cv2.resize(f2, (sw, sh)) if scale < 1.0 else f2
+            gray2_raw = cv2.cvtColor(small2, cv2.COLOR_BGR2GRAY)
             motion_map = np.abs(small2.astype(np.float32) - small1.astype(np.float32)).mean(axis=2)
             bg_med = float(np.median(motion_map))
 
-        raw_boxes: List[Tuple[int, int, int, int, float]] = []
-        min_face = max(15, int(round(sh * 0.024)))
-        anchor_x_small = (self.primary_anchor[0] / float(self.width)) * sw if self.primary_anchor is not None else None
-        for idx_c, (clf, is_prof, flipped) in enumerate(self._cascades):
-            img_in = cv2.flip(gray1, 1) if flipped else gray1
-            try:
-                dets = clf.detectMultiScale(
-                    img_in,
-                    scaleFactor=1.10,
-                    minNeighbors=3 if (not is_prof and idx_c == 0) else 4,
-                    minSize=(min_face, min_face),
-                )
-            except Exception:
-                dets = ()
-            if dets is not None and len(dets) > 0:
-                for (bx, by, bw, bh) in dets:
-                    rx = (sw - (int(bx) + int(bw))) if flipped else int(bx)
-                    sx0 = max(0, rx + int(bw * 0.15))
-                    sx1 = min(sw, rx + int(bw * 0.85))
-                    sy0 = max(0, int(by) + int(bh * 0.15))
-                    sy1 = min(sh, int(by) + int(bh * 0.88))
-                    if sx1 > sx0 and sy1 > sy0:
-                        skin_frac = float(skin_bin[sy0:sy1, sx0:sx1].mean())
-                        if skin_frac < 0.08:
-                            continue
-                    qual_val = (0.95 if idx_c == 0 else 0.78) if not is_prof else 0.42
-                    raw_boxes.append((rx, int(by), int(bw), int(bh), qual_val))
-            # Check profile cascades too if anchor wasn't found yet (handles lecturing while looking sideways)
-            if raw_boxes and not is_prof:
-                if anchor_x_small is None or any(abs((rx + bw * 0.5) - anchor_x_small) <= sw * 0.16 for rx, _, bw, _, _ in raw_boxes):
-                    if len(raw_boxes) >= 2 or anchor_x_small is not None:
-                        break
-
-        # Non-max deduplication by center distance
-        merged_boxes: List[Tuple[int, int, int, int, float]] = []
-        for bx, by, bw, bh, qual in sorted(raw_boxes, key=lambda b: -(b[4] * 100.0 + b[2] * b[3])):
-            bcx, bcy = bx + bw * 0.5, by + bh * 0.5
-            if any(abs(bcx - (mx + mw * 0.5)) < max(bw, mw) * 0.65 and abs(bcy - (my + mh * 0.5)) < max(bh, mh) * 0.65 for mx, my, mw, mh, _ in merged_boxes):
-                continue
-            merged_boxes.append((bx, by, bw, bh, qual))
-
         faces: List[Tuple[float, float, float, float, float]] = []
-        for bx, by, bw, bh, qual in merged_boxes:
-            cx = ((bx + bw * 0.5) / float(sw)) * self.width
-            cy = ((by + bh * 0.5) / float(sh)) * self.height
-            fw = (bw / float(sw)) * self.width
-            fh = (bh / float(sh)) * self.height
-            speech_mot = 0.0
-            if motion_map is not None:
-                fx0, fx1 = max(0, int(bx + bw * 0.15)), min(sw, int(bx + bw * 0.85))
-                hy0, hy1 = max(0, int(by)), min(sh, int(by + bh * 0.36))
-                jy0, jy1 = max(0, int(by + bh * 0.48)), min(sh, int(by + bh * 1.05))
-                head_m = float(motion_map[hy0:hy1, fx0:fx1].mean()) if (fx1 > fx0 and hy1 > hy0) else bg_med
-                jaw_m = float(motion_map[jy0:jy1, fx0:fx1].mean()) if (fx1 > fx0 and jy1 > jy0) else bg_med
-                # True speech oscillates jaw faster than forehead; full-head rapid translation (walking past) gets penalized!
-                jaw_ratio = jaw_m / max(1.2, head_m)
-                raw_jaw_diff = max(0.0, jaw_m - max(bg_med * 1.08, head_m * 0.88))
-                walk_penalty = max(0.0, head_m - max(5.5, bg_med * 2.5)) * 0.45
-                jaw_speak = min(4.5, raw_jaw_diff * (1.25 if jaw_ratio >= 1.12 else 0.55))
 
-                tx0, tx1 = max(0, int(bx - bw * 0.65)), min(sw, int(bx + bw * 1.65))
-                ty0, ty1 = max(0, int(by + bh * 1.0)), min(sh, int(by + bh * 2.5))
-                torso_m = max(0.0, float(motion_map[ty0:ty1, tx0:tx1].mean()) - max(bg_med * 1.15, head_m * 0.65)) if (tx1 > tx0 and ty1 > ty0) else 0.0
+        # Primary AI Detector: YuNet CNN (5 facial landmarks) + head-translation-compensated lip motion
+        if self._yunet is not None:
+            try:
+                self._yunet.setInputSize((sw, sh))
+                _, yn_rows = self._yunet.detect(small1)
+                if yn_rows is not None and len(yn_rows) > 0:
+                    for row in yn_rows:
+                        fx, fy, fw_px, fh_px = float(row[0]), float(row[1]), float(row[2]), float(row[3])
+                        rx, ry, lx, ly = float(row[4]), float(row[5]), float(row[6]), float(row[7])
+                        mrx, mry, mlx, mly = float(row[10]), float(row[11]), float(row[12]), float(row[13])
+                        conf = float(row[14])
+                        if conf < 0.62 or fw_px < 12 or fh_px < 12:
+                            continue
+                        if max(ry, ly) >= min(mry, mly) or max(fx, fy) < -10:
+                            continue
+                        cx = ((fx + fw_px * 0.5) / float(sw)) * self.width
+                        cy = ((fy + fh_px * 0.5) / float(sh)) * self.height
+                        if cy > self.height * 0.72:
+                            continue
+                        fw = (fw_px / float(sw)) * self.width
+                        fh = (fh_px / float(sh)) * self.height
 
-                speech_mot = max(0.0, jaw_speak * 2.0 + min(3.2, torso_m * 0.9) - walk_penalty)
+                        speech_mot = 0.0
+                        if gray2_raw is not None:
+                            dx_h, dy_h = 0, 0
+                            tx0 = max(0, int(fx + fw_px * 0.12))
+                            tx1 = min(sw, int(fx + fw_px * 0.88))
+                            ty0 = max(0, int(fy + fh_px * 0.08))
+                            ty1 = min(sh, int(fy + fh_px * 0.56))
+                            if tx1 - tx0 >= 8 and ty1 - ty0 >= 8:
+                                tmpl = gray1_raw[ty0:ty1, tx0:tx1]
+                                pad_x = max(14, int(fw_px * 0.95))
+                                pad_y = max(10, int(fh_px * 0.55))
+                                sx_a = max(0, tx0 - pad_x)
+                                sy_a = max(0, ty0 - pad_y)
+                                sx_b = min(sw, tx1 + pad_x)
+                                sy_b = min(sh, ty1 + pad_y)
+                                if sx_b - sx_a > (tx1 - tx0) + 2 and sy_b - sy_a > (ty1 - ty0) + 2:
+                                    res_mt = cv2.matchTemplate(gray2_raw[sy_a:sy_b, sx_a:sx_b], tmpl, cv2.TM_CCOEFF_NORMED)
+                                    _, max_c, _, max_loc = cv2.minMaxLoc(res_mt)
+                                    if max_c >= 0.45:
+                                        dx_h = (sx_a + int(max_loc[0])) - tx0
+                                        dy_h = (sy_a + int(max_loc[1])) - ty0
 
-            size_bonus = min(0.45, (fh / max(1.0, self.height)) * 2.2)
-            score = speech_mot + qual * 1.65 + size_bonus
-            faces.append((cx, cy, fw, fh, score))
+                            mx_c = (mrx + mlx) * 0.5
+                            my_c = (mry + mly) * 0.5
+                            m_half_w = max(5, int(max(math.hypot(mlx - mrx, mly - mry), fw_px * 0.34) * 0.72))
+                            m_half_h = max(4, int(fh_px * 0.16))
+                            mx0 = max(0, min(sw - 2, int(mx_c - m_half_w)))
+                            mx1 = min(sw, max(mx0 + 2, int(mx_c + m_half_w)))
+                            my0 = max(0, min(sh - 2, int(my_c - m_half_h)))
+                            my1 = min(sh, max(my0 + 2, int(my_c + m_half_h)))
+
+                            mx0_2 = max(0, min(sw - (mx1 - mx0), mx0 + dx_h))
+                            my0_2 = max(0, min(sh - (my1 - my0), my0 + dy_h))
+                            m_diff = 0.0
+                            if mx1 > mx0 and my1 > my0:
+                                p1 = gray1_raw[my0:my1, mx0:mx1].astype(np.float32)
+                                p2 = gray2_raw[my0_2:my0_2 + (my1 - my0), mx0_2:mx0_2 + (mx1 - mx0)].astype(np.float32)
+                                p1_z = p1 - float(p1.mean())
+                                p2_z = p2 - float(p2.mean())
+                                m_diff = float(np.abs(p2_z - p1_z).mean())
+
+                            # Compare aligned mouth oscillation against stabilized forehead baseline
+                            fx_a = max(0, int(fx + fw_px * 0.22))
+                            fx_b = min(sw, max(fx_a + 4, int(fx + fw_px * 0.78)))
+                            fy_a = max(0, int(fy + fh_px * 0.10))
+                            fy_b = min(sh, max(fy_a + 4, int(fy + fh_px * 0.34)))
+                            fx_a2 = max(0, min(sw - (fx_b - fx_a), fx_a + dx_h))
+                            fy_a2 = max(0, min(sh - (fy_b - fy_a), fy_a + dy_h))
+                            f_diff = 0.0
+                            if fx_b > fx_a and fy_b > fy_a:
+                                fp1 = gray1_raw[fy_a:fy_b, fx_a:fx_b].astype(np.float32)
+                                fp2 = gray2_raw[fy_a2:fy_a2 + (fy_b - fy_a), fx_a2:fx_a2 + (fx_b - fx_a)].astype(np.float32)
+                                f_diff = float(np.abs((fp2 - float(fp2.mean())) - (fp1 - float(fp1.mean()))).mean())
+
+                            lip_speak = min(5.5, max(0.0, m_diff - max(1.8, f_diff * 0.80)))
+                            bx_t0 = max(0, int(fx - fw_px * 0.6))
+                            bx_t1 = min(sw, int(fx + fw_px * 1.6))
+                            by_t0 = max(0, int(fy + fh_px * 1.0))
+                            by_t1 = min(sh, int(fy + fh_px * 2.4))
+                            torso_m = (
+                                max(0.0, float(motion_map[by_t0:by_t1, bx_t0:bx_t1].mean()) - max(bg_med * 1.15, f_diff * 0.65))
+                                if (motion_map is not None and bx_t1 > bx_t0 and by_t1 > by_t0)
+                                else 0.0
+                            )
+                            speech_mot = lip_speak * 2.2 + min(2.6, torso_m * 0.8)
+
+                        size_bonus = min(0.65, (fh / max(1.0, self.height)) * 2.2)
+                        score = speech_mot + conf * 2.5 + size_bonus
+                        faces.append((cx, cy, fw, fh, score))
+            except Exception:
+                faces = []
+
+        if not faces:
+            # Fallback to Haar/Profile cascades only if YuNet missed (e.g. partial back/extreme profile)
+            b_ch = small1[..., 0].astype(np.float32)
+            g_ch = small1[..., 1].astype(np.float32)
+            r_ch = small1[..., 2].astype(np.float32)
+            cb_m = 128.0 - 0.168736 * r_ch - 0.331264 * g_ch + 0.5 * b_ch
+            cr_m = 128.0 + 0.5 * r_ch - 0.418688 * g_ch - 0.081312 * b_ch
+            skin_bin = (
+                (r_ch > 48.0) & (g_ch > 24.0) & (b_ch > 12.0)
+                & ((r_ch - g_ch) > 4.0)
+                & (cb_m >= 70.0) & (cb_m <= 136.0) & (cr_m >= 129.0) & (cr_m <= 180.0)
+            ).astype(np.float32)
+
+            raw_boxes: List[Tuple[int, int, int, int, float]] = []
+            min_face = max(15, int(round(sh * 0.024)))
+            anchor_x_small = (self.primary_anchor[0] / float(self.width)) * sw if self.primary_anchor is not None else None
+            for idx_c, (clf, is_prof, flipped) in enumerate(self._cascades):
+                img_in = cv2.flip(gray1, 1) if flipped else gray1
+                try:
+                    dets = clf.detectMultiScale(
+                        img_in,
+                        scaleFactor=1.12,
+                        minNeighbors=5 if not is_prof else 4,
+                        minSize=(min_face, min_face),
+                    )
+                except Exception:
+                    dets = ()
+                if dets is not None and len(dets) > 0:
+                    for (bx, by, bw, bh) in dets:
+                        rx = (sw - (int(bx) + int(bw))) if flipped else int(bx)
+                        sx0 = max(0, rx + int(bw * 0.15))
+                        sx1 = min(sw, rx + int(bw * 0.85))
+                        sy0 = max(0, int(by) + int(bh * 0.15))
+                        sy1 = min(sh, int(by) + int(bh * 0.88))
+                        if sx1 > sx0 and sy1 > sy0:
+                            skin_frac = float(skin_bin[sy0:sy1, sx0:sx1].mean())
+                            if skin_frac < 0.08:
+                                continue
+                        qual_val = (0.95 if idx_c == 0 else 0.78) if not is_prof else 0.42
+                        raw_boxes.append((rx, int(by), int(bw), int(bh), qual_val))
+                if raw_boxes and not is_prof:
+                    if anchor_x_small is None or any(abs((rx + bw * 0.5) - anchor_x_small) <= sw * 0.25 for rx, _, bw, _, _ in raw_boxes):
+                        if len(raw_boxes) >= 2 or anchor_x_small is not None:
+                            break
+
+            merged_boxes: List[Tuple[int, int, int, int, float]] = []
+            for bx, by, bw, bh, qual in sorted(raw_boxes, key=lambda b: -(b[4] * 100.0 + b[2] * b[3])):
+                bcx, bcy = bx + bw * 0.5, by + bh * 0.5
+                if any(abs(bcx - (mx + mw * 0.5)) < max(bw, mw) * 0.65 and abs(bcy - (my + mh * 0.5)) < max(bh, mh) * 0.65 for mx, my, mw, mh, _ in merged_boxes):
+                    continue
+                merged_boxes.append((bx, by, bw, bh, qual))
+
+            for bx, by, bw, bh, qual in merged_boxes:
+                cx = ((bx + bw * 0.5) / float(sw)) * self.width
+                cy = ((by + bh * 0.5) / float(sh)) * self.height
+                fw = (bw / float(sw)) * self.width
+                fh = (bh / float(sh)) * self.height
+                speech_mot = 0.0
+                if motion_map is not None:
+                    fx0, fx1 = max(0, int(bx + bw * 0.15)), min(sw, int(bx + bw * 0.85))
+                    hy0, hy1 = max(0, int(by)), min(sh, int(by + bh * 0.36))
+                    jy0, jy1 = max(0, int(by + bh * 0.48)), min(sh, int(by + bh * 1.05))
+                    head_m = float(motion_map[hy0:hy1, fx0:fx1].mean()) if (fx1 > fx0 and hy1 > hy0) else bg_med
+                    jaw_m = float(motion_map[jy0:jy1, fx0:fx1].mean()) if (fx1 > fx0 and jy1 > jy0) else bg_med
+                    jaw_ratio = jaw_m / max(1.2, head_m)
+                    raw_jaw_diff = max(0.0, jaw_m - max(bg_med * 1.08, head_m * 0.88))
+                    walk_penalty = max(0.0, head_m - max(6.5, bg_med * 2.8)) * 0.14
+                    jaw_speak = min(4.5, raw_jaw_diff * (1.25 if jaw_ratio >= 1.12 else 0.55))
+                    tx0, tx1 = max(0, int(bx - bw * 0.65)), min(sw, int(bx + bw * 1.65))
+                    ty0, ty1 = max(0, int(by + bh * 1.0)), min(sh, int(by + bh * 2.5))
+                    torso_m = max(0.0, float(motion_map[ty0:ty1, tx0:tx1].mean()) - max(bg_med * 1.15, head_m * 0.65)) if (tx1 > tx0 and ty1 > ty0) else 0.0
+                    speech_mot = max(0.0, jaw_speak * 2.0 + min(3.2, torso_m * 0.9) - walk_penalty)
+
+                size_bonus = min(0.45, (fh / max(1.0, self.height)) * 2.2)
+                score = speech_mot + qual * 1.65 + size_bonus
+                faces.append((cx, cy, fw, fh, score))
 
         if not faces and self._upperbody_clf is not None:
             try:
@@ -792,7 +908,6 @@ class PersonTracker:
                     cy = ((uy + uh * 0.28) / float(sh)) * self.height
                     fw = (uw * 0.35 / float(sw)) * self.width
                     fh = (uh * 0.30 / float(sh)) * self.height
-                    # Reject huge seated foreground edges (`cy > 0.46*H` & wide lower corner)
                     if cy > self.height * 0.46 and (uh / float(sh)) > 0.26:
                         continue
                     ub_mot = 0.0
@@ -801,7 +916,7 @@ class PersonTracker:
                     if ub_mot > 0.25 or len(ub_dets) == 1:
                         faces.append((cx, cy, fw, fh, 0.75 + ub_mot))
 
-        # Fallback to full-frame motion+skin right on downscaled RGB frames if Haar cascades missed
+        # Full-frame skin+motion fallback ONLY if no locked presenter elevation OR restricted to presenter band
         if not faces:
             pw_fb = min(224, sw)
             ph_fb = max(2, int(round(sh * (pw_fb / float(max(1, sw))))) & ~1)
@@ -813,7 +928,10 @@ class PersonTracker:
                 stack = np.stack([rgb1, rgb2], axis=0)
             else:
                 stack = rgb1[None, ...]
-            faces = self._detect_fullframe_numpy(stack, pw_fb, ph_fb)
+            cand_fb = self._detect_fullframe_numpy(stack, pw_fb, ph_fb)
+            if self.primary_anchor is not None:
+                cand_fb = [f for f in cand_fb if abs(f[1] - self.primary_anchor[1]) <= self.height * 0.16]
+            faces = [(f[0], f[1], f[2], f[3], min(0.85, max(0.10, f[4] * 0.12))) for f in cand_fb]
 
         self.cache[bucket] = faces
         return faces
@@ -936,6 +1054,7 @@ class PersonTracker:
         """
         self.reel_speaker_mode = "auto"
         self.primary_anchor = None
+        self.primary_face_h = 0.0
         self.speaker_anchors = []
         self.last_cx = self.width / 2.0
         self.last_cy = self.height * 0.38
@@ -943,17 +1062,16 @@ class PersonTracker:
             return
 
         span = max(0.5, win_end - win_start)
-        n_samples = max(6, min(14, int(round(span / 2.6))))
+        n_samples = max(6, min(16, int(round(span / 2.2))))
         clusters: List[Dict[str, Any]] = []
-        # Tight spatial tolerance so passing students never merge into the presenter cluster
-        x_tol = self.width * 0.11
-        y_tol = self.height * 0.09
+        # Wide horizontal tolerance at matching speaker vertical elevation so walking presenters stay unified in 1 cluster
+        x_tol = self.width * 0.26
+        y_tol = self.height * 0.12
 
         for i in range(n_samples):
             t_p = win_start + (span * (i + 0.35)) / float(n_samples + 0.2)
             t_p = min(max(win_start, t_p), max(win_start, win_end - 0.3))
             faces = self._detect_faces_at_with_motion(t_p, min(win_end, t_p + 0.24))
-            # Pick highest candidate per cluster at this timestamp
             seen_clusters_this_t: set = set()
             for cx, cy, fw, fh, sc in sorted(faces, key=lambda f: -f[4]):
                 best_ci: Optional[int] = None
@@ -963,15 +1081,16 @@ class PersonTracker:
                         continue
                     dx = abs(cx - cl["cx"])
                     dy = abs(cy - cl["cy"])
-                    if dx <= x_tol and dy <= y_tol and dx + dy < best_dist:
+                    if dx <= x_tol and dy <= y_tol and dx + dy * 1.4 < best_dist:
                         best_ci = ci
-                        best_dist = dx + dy
+                        best_dist = dx + dy * 1.4
                 if best_ci is not None:
                     cl = clusters[best_ci]
                     cl["hits"] += 1
                     cl["score_sum"] += sc
                     cl["xs"].append(cx)
                     cl["ys"].append(cy)
+                    cl["fhs"].append(fh)
                     cl["cx"] = sorted(cl["xs"])[len(cl["xs"]) // 2]
                     cl["cy"] = sorted(cl["ys"])[len(cl["ys"]) // 2]
                     seen_clusters_this_t.add(best_ci)
@@ -983,25 +1102,43 @@ class PersonTracker:
                         "score_sum": sc,
                         "xs": [cx],
                         "ys": [cy],
+                        "fhs": [fh],
                     })
                     seen_clusters_this_t.add(len(clusters) - 1)
 
         if not clusters:
             return
 
+        real_face_clusters = [
+            cl for cl in clusters
+            if (sorted(cl.get("fhs") or [0.0])[len(cl.get("fhs") or [0.0]) // 2] / float(max(1, self.height))) < 0.24
+            and cl["cy"] <= self.height * 0.68
+        ]
+        standing_cands = [cl["cy"] for cl in real_face_clusters if cl["hits"] >= 2 and cl["cy"] <= self.height * 0.42]
+        upright_min_cy = min(standing_cands) if standing_cands else None
         for cl in clusters:
-            cl["total_score"] = cl["hits"] * 2.4 + cl["score_sum"] * 0.9
+            med_fh_n = sorted(cl.get("fhs") or [0.0])[len(cl.get("fhs") or [0.0]) // 2] / float(max(1, self.height))
+            base_sc = cl["hits"] * 2.4 + cl["score_sum"] * 1.15
+            # Real CNN face clusters cleanly outrank coarse full-frame dress/motion blobs
+            if real_face_clusters and (med_fh_n >= 0.24 or cl["cy"] > self.height * 0.68):
+                base_sc *= 0.15
+            # Standing presenter holds higher head band; lower seated students & foreground walkers get suppressed cleanly
+            if upright_min_cy is not None and cl["cy"] >= upright_min_cy + self.height * 0.12:
+                base_sc *= 0.25
+            cl["total_score"] = base_sc
         clusters.sort(key=lambda c: -c["total_score"])
 
         c0 = clusters[0]
         self.primary_anchor = (float(c0["cx"]), float(c0["cy"]))
+        fhs_sorted = sorted(c0.get("fhs") or [0.0])
+        self.primary_face_h = float(fhs_sorted[len(fhs_sorted) // 2]) / float(max(1, self.height))
         self.last_cx, self.last_cy = self.primary_anchor
 
         # Check whether a genuine second distinct speaker at comparable horizon regularly holds the floor (podcast/interview)
         second_speaker: Optional[Dict[str, Any]] = None
         for cl in clusters[1:]:
             if (
-                abs(cl["cx"] - c0["cx"]) >= self.width * 0.20
+                abs(cl["cx"] - c0["cx"]) >= self.width * 0.22
                 and abs(cl["cy"] - c0["cy"]) <= self.height * 0.12
                 and cl["hits"] >= max(4, int(round(c0["hits"] * 0.60)))
                 and cl["total_score"] >= c0["total_score"] * 0.65
@@ -1024,14 +1161,14 @@ class PersonTracker:
     ) -> List[Tuple[float, float, float]]:
         """
         Tracks ONLY the active speaking person across [abs_start .. abs_end], anchoring tightly
-        onto the reel's speaker cluster(s) so walk-by passersby and silent listeners never hijack framing.
+        onto the reel's speaker elevation/cluster so walk-by passersby and seated listeners never hijack framing.
         """
         seg_dur = max(0.2, abs_end - abs_start)
         if focus_mode == "center" or not self.available:
             return [(0.0, self.width / 2.0, self.height * 0.40)]
 
-        step_s = 0.75 if self.reel_speaker_mode == "locked_primary" else 0.65
-        n_pts = max(2, min(14, int(round(seg_dur / step_s)) + 1))
+        step_s = 0.55 if self.reel_speaker_mode == "locked_primary" else 0.55
+        n_pts = max(2, min(18, int(round(seg_dur / step_s)) + 1))
         anchor_cx, anchor_cy = self.primary_anchor if self.primary_anchor else (self.last_cx, self.last_cy)
         run_cx, run_cy = (
             self.last_cx if self.last_cx != self.width / 2.0 else anchor_cx,
@@ -1056,25 +1193,26 @@ class PersonTracker:
                 elif focus_mode == "right":
                     chosen = max(faces, key=lambda f: f[0])
                 elif self.reel_speaker_mode == "locked_primary" and self.primary_anchor is not None:
-                    # Strictly track ONLY detections anchored near the speaking presenter — never chain-drift after passersby
+                    # Strictly track detections in the speaking presenter's vertical elevation band while following horizontal walking smoothly
                     in_speaker_corridor = [
                         f for f in faces
-                        if abs(f[0] - anchor_cx) <= self.width * 0.16 and abs(f[1] - anchor_cy) <= self.height * 0.14
+                        if abs(f[1] - anchor_cy) <= self.height * 0.14
+                        and abs(f[0] - run_cx) <= self.width * 0.36
                     ]
                     if in_speaker_corridor:
                         chosen = max(
                             in_speaker_corridor,
-                            key=lambda f: f[4] - (abs(f[0] - run_cx) / max(1.0, self.width)) * 2.5,
+                            key=lambda f: f[4] - (abs(f[0] - run_cx) / max(1.0, self.width)) * 2.2,
                         )
                 elif self.reel_speaker_mode == "dialogue" and len(self.speaker_anchors) >= 2:
-                    # Hysteresis across 2 speakers: require 2 consecutive probes (~1.3s) decisively beating current speaker
-                    cur_matches = [f for f in faces if abs(f[0] - run_cx) <= self.width * 0.18]
+                    # Hysteresis across 2 speakers: require 2 consecutive probes (~1.1s) decisively beating current speaker
+                    cur_matches = [f for f in faces if abs(f[0] - run_cx) <= self.width * 0.18 and abs(f[1] - run_cy) <= self.height * 0.14]
                     cur_best = max(cur_matches, key=lambda f: f[4]) if cur_matches else None
                     other_best = max(
                         faces,
-                        key=lambda f: f[4] if any(abs(f[0] - ax) <= self.width * 0.18 for ax, _ in self.speaker_anchors) else f[4] - 3.0,
+                        key=lambda f: f[4] if any(abs(f[0] - ax) <= self.width * 0.18 and abs(f[1] - ay) <= self.height * 0.14 for ax, ay in self.speaker_anchors) else f[4] - 3.5,
                     )
-                    if cur_best is None or (abs(other_best[0] - run_cx) > self.width * 0.20 and other_best[4] >= cur_best[4] * 1.38):
+                    if cur_best is None or (abs(other_best[0] - run_cx) > self.width * 0.20 and other_best[4] >= cur_best[4] * 1.32):
                         target_idx = min(
                             range(len(self.speaker_anchors)),
                             key=lambda ai: abs(self.speaker_anchors[ai][0] - other_best[0]),
@@ -1114,7 +1252,7 @@ class PersonTracker:
         if len(raw_pts) == 1:
             return raw_pts
 
-        # 3-tap median + damped smoothing — NEVER mid-shot snap unless true sustained dialogue switch!
+        # 3-tap median + damped smoothing — steady tracking through walking & brief head-turns
         med_pts: List[Tuple[float, float, float]] = []
         for i in range(len(raw_pts)):
             lo = max(0, i - 1)
@@ -1131,11 +1269,11 @@ class PersonTracker:
             if self.reel_speaker_mode == "dialogue" and abs(dx) > self.width * 0.35:
                 nx, ny = mx, my
             else:
-                # Clamp single-step pan to steady human walking speed
-                max_step_x = self.width * 0.14 * max(0.3, rt - sm_pts[-1][0])
+                # Track steady walking pace cleanly without snap jumps
+                max_step_x = self.width * 0.20 * max(0.3, rt - sm_pts[-1][0])
                 clamped_dx = max(-max_step_x, min(max_step_x, dx))
-                nx = px + clamped_dx * 0.60
-                ny = py + (my - py) * 0.35
+                nx = px + clamped_dx * 0.68
+                ny = py + (my - py) * 0.38
             sm_pts.append((rt, nx, ny))
         return sm_pts
 
@@ -1220,6 +1358,254 @@ def detect_silences(ffmpeg_bin: str, video_path: str, duration: float) -> List[T
     if cur_start is not None:
         silences.append((cur_start, duration))
     return silences
+
+
+_SPELL_TOOLS_CACHE: Optional[Tuple[Any, Any]] = None
+
+
+def _ensure_pylibs_path() -> Optional[Path]:
+    """Adds available local Python AI library directory (.venv / pylibs / D:\\llbs-pylibs) to sys.path."""
+    app_root = Path(__file__).resolve().parent.parent
+    cands = [
+        app_root / ".venv" / "Lib" / "site-packages",
+        *sorted((app_root / ".venv" / "lib").glob("python*/site-packages")),
+        app_root / "pylibs",
+        Path(r"D:\llbs-pylibs"),
+    ]
+    found = None
+    for c in cands:
+        if c.exists():
+            if str(c) not in sys.path:
+                sys.path.insert(0, str(c))
+            if found is None:
+                found = c
+    return found
+
+
+def _resolve_hf_cache_dir() -> Path:
+    """Returns cross-platform writable cache directory for Whisper/YuNet models."""
+    env_hf = os.environ.get("HF_HOME", "").strip()
+    if env_hf:
+        p = Path(env_hf)
+        if p.exists() or p.parent.exists():
+            return p
+    d_cache = Path(r"D:\hf-cache")
+    if d_cache.exists() or Path("D:\\").exists():
+        d_cache.mkdir(parents=True, exist_ok=True)
+        return d_cache
+    home_cache = Path.home() / ".llbs-cuts" / "hf-cache"
+    home_cache.mkdir(parents=True, exist_ok=True)
+    return home_cache
+
+
+def _resolve_reference_video(style_id: str, reel_dir: Path, overrides: Dict[str, Any]) -> Optional[Path]:
+    """Locates the style's reference MP4 video cleanly from overrides, bundled reel-engine/references, or D:\\LLBS\\referance."""
+    ov_ref = str(overrides.get("referenceVideoPath", "") or "").strip()
+    if ov_ref and Path(ov_ref).exists():
+        return Path(ov_ref)
+    ref_dirs = [
+        reel_dir / "references",
+        Path(__file__).resolve().parent.parent / "reel-engine" / "references",
+        Path(r"D:\LLBS\referance"),
+    ]
+    keyword_map = {
+        "ref-backseat-qa": ("backseat",),
+        "ref-cardone-glow": ("real asset", "cardone"),
+        "ref-white-banner-2027": ("2027", "entrepreneur-creator"),
+        "ref-3-kinetic": ("reference_3",),
+        "ref-5-viral": ("ref5",),
+    }
+    hints = keyword_map.get(style_id, ())
+    for rd in ref_dirs:
+        if not rd.exists():
+            continue
+        mp4s = sorted(rd.glob("*.mp4"))
+        if hints:
+            for m in mp4s:
+                low = m.name.lower()
+                if any(h in low for h in hints):
+                    return m
+    return None
+
+
+def _get_spell_tools() -> Tuple[Any, Any]:
+    """Lazily loads SymSpell + PySpellChecker English dictionaries."""
+    global _SPELL_TOOLS_CACHE
+    if _SPELL_TOOLS_CACHE is not None:
+        return _SPELL_TOOLS_CACHE
+    sp_obj, sym_obj = None, None
+    try:
+        _ensure_pylibs_path()
+        from spellchecker import SpellChecker  # type: ignore
+        sp_obj = SpellChecker()
+        try:
+            import symspellpy  # type: ignore
+            from symspellpy import SymSpell  # type: ignore
+            sym = SymSpell(max_dictionary_edit_distance=2, prefix_length=7)
+            dict_p = Path(symspellpy.__file__).resolve().parent / "frequency_dictionary_en_82_765.txt"
+            if dict_p.exists():
+                sym.load_dictionary(str(dict_p), term_index=0, count_index=1)
+                sym_obj = sym
+        except Exception:
+            sym_obj = None
+    except Exception:
+        sp_obj, sym_obj = None, None
+    _SPELL_TOOLS_CACHE = (sp_obj, sym_obj)
+    return _SPELL_TOOLS_CACHE
+
+
+_TANGLISH_PROTECT_SUFFIX_RE = re.compile(r"(?:aa|aana|la|oda|kku|dhukku|nu|dhaan|illa|irukku|panna|poraan|poren|poreenga|mudich|kelvi|unmai|enna|appo|ippo|vae|ve|ppaa|paa|nga|um|ttum|dhu|thu|chu|vaan|vaanga|irukken|irundha|pochu)$")
+
+
+def _detect_lang_subprocess(wav_path: str, hf_cache: Path) -> Tuple[str, float]:
+    """Probes dominant spoken language via faster-whisper tiny.detect_language in ~2s inside an isolated process."""
+    tiny_local = (hf_cache / "models--Systran--faster-whisper-tiny").exists()
+    py_lib = _ensure_pylibs_path()
+    py_lib_str = str(py_lib) if py_lib else ""
+    code = (
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "pl = sys.argv[3]\n"
+        "if pl and pl not in sys.path: sys.path.insert(0, pl)\n"
+        "from faster_whisper import WhisperModel, decode_audio\n"
+        "hf = Path(sys.argv[4])\n"
+        "m = WhisperModel('tiny', device='cpu', compute_type='int8', cpu_threads=4, "
+        "download_root=str(hf) if hf.exists() else None, local_files_only=bool(sys.argv[2] == '1'))\n"
+        "aud = decode_audio(sys.argv[1], sampling_rate=16000)\n"
+        "lang, prob, _ = m.detect_language(aud)\n"
+        "print(json.dumps({'language': str(lang or 'en'), 'probability': float(prob or 0.0)}))\n"
+    )
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-c", code, wav_path, "1" if tiny_local else "0", py_lib_str, str(hf_cache)],
+            capture_output=True,
+            text=True,
+            timeout=25,
+            check=False,
+        )
+        for line in reversed((proc.stdout or "").splitlines()):
+            line = line.strip()
+            if line.startswith("{") and line.endswith("}"):
+                data = json.loads(line)
+                return str(data.get("language", "en")), float(data.get("probability", 0.0) or 0.0)
+    except Exception:
+        pass
+    return "en", 0.0
+
+
+def _ct2_batch_subprocess(ct2_snap: str, chunk_paths: List[str]) -> List[str]:
+    """Runs offline ukta-app/whisper-tamil-ct2 over chunk wav files inside one isolated subprocess (no CTranslate2 lock)."""
+    if not chunk_paths:
+        return []
+    py_lib = _ensure_pylibs_path()
+    py_lib_str = str(py_lib) if py_lib else ""
+    code = (
+        "import json, sys\n"
+        "pl = sys.argv[3]\n"
+        "if pl and pl not in sys.path: sys.path.insert(0, pl)\n"
+        "from faster_whisper import WhisperModel\n"
+        "snap = sys.argv[1]\n"
+        "paths = json.loads(sys.argv[2])\n"
+        "m = WhisperModel(snap, device='cpu', compute_type='int8', cpu_threads=4)\n"
+        "out = []\n"
+        "for p in paths:\n"
+        "    try:\n"
+        "        segs, _ = m.transcribe(p, task='transcribe', language='ta', word_timestamps=False, "
+        "beam_size=1, vad_filter=False, condition_on_previous_text=False, no_repeat_ngram_size=3)\n"
+        "        out.append(' '.join(str(getattr(cs, 'text', '') or '').strip() for cs in segs).strip())\n"
+        "    except Exception:\n"
+        "        out.append('')\n"
+        "print(json.dumps(out, ensure_ascii=False))\n"
+    )
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-c", code, ct2_snap, json.dumps(chunk_paths), py_lib_str],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=90,
+            check=False,
+        )
+        for line in reversed((proc.stdout or "").splitlines()):
+            line = line.strip()
+            if line.startswith("[") and line.endswith("]"):
+                res = json.loads(line)
+                if isinstance(res, list):
+                    return [str(x or "") for x in res]
+    except Exception:
+        pass
+    return [""] * len(chunk_paths)
+
+
+def _autocorrect_english_token(tok: str, strict_english: bool = False) -> str:
+    """Auto-corrects misspelled English words via SymSpell / PySpellChecker while protecting Tanglish & acronyms."""
+    raw = str(tok or "").strip()
+    if not raw or re.search(r"[\u0B80-\u0BFF0-9$@%]", raw):
+        return raw
+    m = re.match(r"^([^A-Za-z]*)([A-Za-z]+)([^A-Za-z]*)$", raw)
+    if not m:
+        return raw
+    pre, core, post = m.groups()
+    if len(core) < 4 or core.isupper():
+        return raw
+    low = core.lower()
+    if not strict_english and _TANGLISH_PROTECT_SUFFIX_RE.search(low):
+        return raw
+    sp_obj, sym_obj = _get_spell_tools()
+    if sp_obj is None and sym_obj is None:
+        return raw
+    if sp_obj is not None and low in sp_obj:
+        return raw
+    # Never alter known Tanglish roots unless SymSpell has high-confidence edit-1 correction on English speech
+    max_dist = 2 if strict_english else 1
+    fixed = None
+    if sym_obj is not None:
+        try:
+            from symspellpy import Verbosity  # type: ignore
+            cands = sym_obj.lookup(low, Verbosity.TOP, max_edit_distance=max_dist)
+            if cands and cands[0].term and cands[0].distance <= max_dist and cands[0].count >= (2000 if strict_english else 80000):
+                fixed = str(cands[0].term)
+        except Exception:
+            fixed = None
+    if not fixed and strict_english and sp_obj is not None:
+        cand = sp_obj.correction(low)
+        if cand and cand != low and cand in sp_obj:
+            fixed = str(cand)
+    if not fixed or fixed == low:
+        return raw
+    if core.istitle():
+        fixed = fixed.capitalize()
+    elif core.isupper():
+        fixed = fixed.upper()
+    return f"{pre}{fixed}{post}"
+
+
+def _recover_tamil_loanword_with_en(tok: str, en_ref_words: List[str]) -> str:
+    """Recovers phonetic Tamil-transliterated English words (e.g. 'tiraivar' -> 'driver') using rapidfuzz + en-IN hints."""
+    if not tok or not en_ref_words:
+        return tok
+    low = re.sub(r"[^a-z]", "", tok.lower())
+    if len(low) < 4 or _TANGLISH_PROTECT_SUFFIX_RE.search(low):
+        return tok
+    sp_obj, _ = _get_spell_tools()
+    if sp_obj is not None and low in sp_obj:
+        return tok
+    try:
+        from rapidfuzz import fuzz  # type: ignore
+        skel_ta = re.sub(r"[aeiouyh]", "", low).replace("t", "d").replace("p", "b")
+        for ew in en_ref_words:
+            elow = re.sub(r"[^a-z]", "", ew.lower())
+            if len(elow) < 4:
+                continue
+            if sp_obj is not None and elow not in sp_obj:
+                continue
+            skel_en = re.sub(r"[aeiouyh]", "", elow).replace("t", "d").replace("p", "b")
+            if len(skel_en) >= 3 and fuzz.ratio(skel_ta, skel_en) >= 78 and fuzz.ratio(low, elow) >= 62:
+                return ew
+    except Exception:
+        pass
+    return tok
 
 
 def _clean_whisper_token(tok: str) -> str:
@@ -1347,8 +1733,6 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
     """Rebuilds non-English / Tamil-English segments strictly along real acoustic speech islands
     using Google ta-IN/en-IN SR (or cached fine-tuned ukta-app/whisper-tamil-ct2 offline fallback)
     and aligns word timestamps to active vocal RMS bursts & syllable valleys."""
-    if not segs:
-        return
     try:
         import glob
         import wave
@@ -1490,10 +1874,12 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
         rec = sr.Recognizer()
         rec.operation_timeout = 4.5
         consec_net_failures = 0
-        tamil_ct2_snaps = glob.glob(r"D:\hf-cache\models--ukta-app--whisper-tamil-ct2\snapshots\*")
-        tamil_ct2_model = None
+        sp_obj, _ = _get_spell_tools()
+        tamil_ct2_snaps = glob.glob(
+            str(_resolve_hf_cache_dir() / "models--ukta-app--whisper-tamil-ct2" / "snapshots" / "*")
+        )
 
-        upgraded_segs: List[Dict[str, Any]] = []
+        utt_results: List[Dict[str, Any]] = []
         for u0, u1 in utterances:
             wh_words_in_u = [
                 w for s in segs for w in (s.get("words") or [])
@@ -1504,20 +1890,24 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
                 w for w in wh_words_in_u
                 if re.fullmatch(r"[A-Za-z0-9'\-.,?!]+", str(w.get("word", "")).strip())
             ]
+            en_wh_clean = [re.sub(r"[^a-z']", "", str(w.get("word", "")).lower()) for w in ascii_words]
+            en_wh_dict = (
+                sum(1 for ew in en_wh_clean if sp_obj is None or ew in sp_obj) / float(len(en_wh_clean))
+                if en_wh_clean else 0.0
+            )
             is_fluent_en = (
-                len(wh_words_in_u) >= 2
-                and len(ascii_words) / float(len(wh_words_in_u)) >= 0.85
+                len(wh_words_in_u) >= 3
+                and len(ascii_words) / float(len(wh_words_in_u)) >= 0.90
+                and en_wh_dict >= 0.85
                 and not any(re.search(r"[\u0B80-\u0BFF]", str(w.get("word", ""))) for w in wh_words_in_u)
             )
             if is_fluent_en:
-                tx_en = " ".join(str(w.get("word", "")).strip() for w in wh_words_in_u)
-                upgraded_segs.append({
-                    "start": round(float(wh_words_in_u[0]["start"]), 3),
-                    "end": round(float(wh_words_in_u[-1]["end"]), 3),
-                    "text": tx_en,
-                    "en_text": tx_en,
-                    "words": list(wh_words_in_u),
-                })
+                corr_words = []
+                for w in wh_words_in_u:
+                    nw = dict(w)
+                    nw["word"] = _autocorrect_english_token(str(w.get("word", "")), strict_english=True)
+                    corr_words.append(nw)
+                utt_results.append({"u0": u0, "u1": u1, "direct_words": corr_words, "wh_words_in_u": wh_words_in_u})
                 continue
 
             seg_arr = pcm[int(u0 * sr_hz):int(u1 * sr_hz)]
@@ -1528,67 +1918,142 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
             aud = sr.AudioData(aud_bytes, sr_hz, 2)
 
             best_cand_txt = ""
+            picked_is_en = False
+            en_hint_words: List[str] = []
             if consec_net_failures < 2:
-                lang_order = ("en-IN", "ta-IN") if (len(wh_words_in_u) >= 2 and len(ascii_words) / float(len(wh_words_in_u)) >= 0.6) else ("ta-IN", "en-IN")
-                sr_cands: List[Tuple[float, str]] = []
-                for lang in lang_order:
+                en_cand, en_conf = "", 0.0
+                ta_cand, ta_conf = "", 0.0
+                for lang in ("en-IN", "ta-IN"):
                     try:
                         r = rec.recognize_google(aud, language=lang, show_all=True)
                         consec_net_failures = 0
                         if isinstance(r, dict) and r.get("alternative"):
                             alt = r["alternative"][0]
-                            cand = str(alt.get("transcript", "")).strip()
-                            conf = float(alt.get("confidence", 0.0) or 0.0)
-                            c_words = [w for w in cand.split() if _clean_whisper_token(w)]
-                            if len(c_words) >= 1 and (conf >= 0.35 or conf == 0.0):
-                                sc = (conf if conf > 0.0 else 0.72) + (0.08 if lang == "ta-IN" else 0.0)
-                                sr_cands.append((sc, cand))
-                                if lang == "ta-IN" and len(c_words) >= 2 and (conf >= 0.60 or conf == 0.0):
-                                    break
+                            c_txt = str(alt.get("transcript", "")).strip()
+                            c_conf = float(alt.get("confidence", 0.0) or 0.0)
+                            if lang == "en-IN":
+                                en_cand, en_conf = c_txt, c_conf
+                            else:
+                                ta_cand, ta_conf = c_txt, c_conf
                     except sr.RequestError:
                         consec_net_failures += 1
                         break
                     except Exception:
                         continue
-                if sr_cands:
-                    sr_cands.sort(key=lambda x: -x[0])
-                    best_cand_txt = sr_cands[0][1]
 
-            # Offline Tamil CTranslate2 model fallback if Google SR failed or offline
-            if not best_cand_txt and tamil_ct2_snaps:
-                try:
-                    from faster_whisper import WhisperModel  # type: ignore
+                en_toks = [w for w in (_clean_whisper_token(t) for t in en_cand.split()) if w]
+                ta_toks = [w for w in (_clean_whisper_token(t) for t in ta_cand.split()) if w]
+                en_alpha = [re.sub(r"[^a-z']", "", w.lower()) for w in en_toks if re.search(r"[a-zA-Z]", w)]
+                en_known_ratio = (
+                    sum(1 for w in en_alpha if sp_obj is None or len(w) <= 2 or w in sp_obj) / float(len(en_alpha))
+                    if en_alpha else 0.0
+                )
+                en_hint_words = [w for w in en_toks if sp_obj is None or re.sub(r"[^a-z]", "", w.lower()) in sp_obj]
 
-                    if tamil_ct2_model is None:
-                        tamil_ct2_model = WhisperModel(tamil_ct2_snaps[0], device="cpu", compute_type="int8", cpu_threads=2)
-                    u_wav = Path(tempfile.gettempdir()) / f"_ta_utt_{os.getpid()}.wav"
+                # Choose en-IN when speaker genuinely speaks English (high EN dictionary ratio & >=80% of TA token count)
+                if (
+                    en_toks
+                    and en_known_ratio >= 0.80
+                    and (
+                        not ta_toks
+                        or (len(en_toks) >= max(2, int(len(ta_toks) * 0.80)) and (en_conf >= 0.65 or en_conf == 0.0))
+                        or (len(en_toks) == 1 and len(ta_toks) == 1 and en_conf >= 0.82 and ta_conf < 0.72)
+                    )
+                ):
+                    best_cand_txt = en_cand
+                    picked_is_en = True
+                elif ta_toks and (ta_conf >= 0.35 or ta_conf == 0.0):
+                    best_cand_txt = ta_cand
+                elif en_toks and (en_conf >= 0.50 or en_conf == 0.0):
+                    best_cand_txt = en_cand
+                    picked_is_en = True
+
+            utt_results.append({
+                "u0": u0,
+                "u1": u1,
+                "best_cand_txt": best_cand_txt,
+                "picked_is_en": picked_is_en,
+                "en_hint_words": en_hint_words,
+                "aud_bytes": aud_bytes,
+                "wh_words_in_u": wh_words_in_u,
+            })
+
+        # Offline Tamil CTranslate2 model fallback ONLY when SR was offline or missed most utterances
+        sr_hits = sum(1 for item in utt_results if item.get("direct_words") or item.get("best_cand_txt"))
+        need_offline_ct2 = bool(
+            tamil_ct2_snaps
+            and (consec_net_failures >= 2 or sr_hits < max(1, int(len(utt_results) * 0.45)))
+        )
+        if need_offline_ct2:
+            miss_items = [
+                (idx, item) for idx, item in enumerate(utt_results)
+                if not item.get("direct_words") and not item.get("best_cand_txt") and (item["u1"] - item["u0"]) >= 0.55
+            ]
+            chunk_paths: List[str] = []
+            try:
+                for idx, item in miss_items:
+                    u_wav = Path(tempfile.gettempdir()) / f"_ta_utt_{os.getpid()}_{idx}.wav"
                     with wave.open(str(u_wav), "wb") as uwf:
                         uwf.setnchannels(1)
                         uwf.setsampwidth(2)
                         uwf.setframerate(sr_hz)
-                        uwf.writeframes(aud_bytes)
-                    ct_segs, _ = tamil_ct2_model.transcribe(
-                        str(u_wav), task="transcribe", language="ta",
-                        word_timestamps=False, beam_size=1, vad_filter=False,
-                        condition_on_previous_text=False, no_repeat_ngram_size=3,
-                    )
-                    best_cand_txt = " ".join(str(getattr(cs, "text", "") or "").strip() for cs in ct_segs).strip()
+                        uwf.writeframes(item["aud_bytes"])
+                    chunk_paths.append(str(u_wav))
+                ct2_texts = _ct2_batch_subprocess(tamil_ct2_snaps[0], chunk_paths)
+                for (_, item), c_txt in zip(miss_items, ct2_texts):
+                    if c_txt.strip():
+                        item["best_cand_txt"] = c_txt.strip()
+            finally:
+                for cp in chunk_paths:
                     try:
-                        u_wav.unlink(missing_ok=True)
+                        Path(cp).unlink(missing_ok=True)
                     except Exception:
                         pass
-                except Exception:
-                    pass
 
+        upgraded_segs: List[Dict[str, Any]] = []
+        for item in utt_results:
+            u0, u1 = float(item["u0"]), float(item["u1"])
+            wh_words_in_u = item.get("wh_words_in_u") or []
+            if item.get("direct_words"):
+                corr_words = item["direct_words"]
+                tx_en = " ".join(str(w.get("word", "")).strip() for w in corr_words)
+                upgraded_segs.append({
+                    "start": round(float(corr_words[0]["start"]), 3),
+                    "end": round(float(corr_words[-1]["end"]), 3),
+                    "text": tx_en,
+                    "en_text": tx_en,
+                    "words": corr_words,
+                })
+                continue
+
+            best_cand_txt = str(item.get("best_cand_txt", "") or "")
+            picked_is_en = bool(item.get("picked_is_en", False))
+            en_hint_words = item.get("en_hint_words") or []
             toks = [t for t in (_clean_whisper_token(w) for w in best_cand_txt.split()) if t]
             if toks:
+                if picked_is_en:
+                    toks = [_autocorrect_english_token(t, strict_english=True) for t in toks]
+                else:
+                    fixed_mixed: List[str] = []
+                    for t in toks:
+                        if re.search(r"[\u0B80-\u0BFF]", t):
+                            t_tl = tamil_to_tanglish(t)
+                            t_rec = _recover_tamil_loanword_with_en(t_tl, en_hint_words)
+                            fixed_mixed.append(
+                                _autocorrect_english_token(t_rec, strict_english=True)
+                                if (t_rec != t_tl and re.fullmatch(r"[A-Za-z0-9'\-.,?!]+", t_rec))
+                                else t_tl
+                            )
+                        else:
+                            fixed_mixed.append(_autocorrect_english_token(t, strict_english=False))
+                    toks = fixed_mixed
                 s0_w, s1_w, w_objs = _align_tokens_to_envelope(toks, u0, u1)
                 tx_s = " ".join(x["word"] for x in w_objs)
                 upgraded_segs.append({
                     "start": s0_w,
                     "end": s1_w,
                     "text": tx_s,
-                    "en_text": _tanglish_and_topics(tx_s),
+                    "en_text": tx_s if picked_is_en else _tanglish_and_topics(tx_s),
                     "words": w_objs,
                 })
             elif wh_words_in_u:
@@ -1608,99 +2073,137 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
 
 
 def transcribe_with_whisper(wav_path: str, model_name: str = "base") -> Dict[str, Any]:
-    # Prefer faster-whisper small INT8 on D:\llbs-pylibs + D:\hf-cache, with automatic tiny INT8 fallback on low-RAM hosts
+    # Fast language probe (~2s subprocess) -> English runs stable-ts + faster-whisper small + SymSpell/PySpellChecker autocorrect;
+    # Tamil / code-switched audio routes straight to acoustic RMS segmentation + EN/TA SR arbitration + offline tamil-ct2 + rapidfuzz.
     import gc
 
-    fw_libs = Path(r"D:\llbs-pylibs")
-    hf_cache = Path(r"D:\hf-cache")
-    if fw_libs.exists() and str(fw_libs) not in sys.path:
-        sys.path.insert(0, str(fw_libs))
-
-    fw_attempts: List[Tuple[str, int]] = []
-    if (hf_cache / "models--Systran--faster-whisper-small").exists():
-        fw_attempts.append(("small", 2))
-    elif model_name not in ("tiny", "small"):
-        fw_attempts.append((model_name, 2))
-    fw_attempts.append(("tiny", 1))
+    _ensure_pylibs_path()
+    hf_cache = _resolve_hf_cache_dir()
 
     try:
         from faster_whisper import WhisperModel  # type: ignore
 
-        last_exc: Optional[Exception] = None
-        for fw_model_name, fw_threads in fw_attempts:
-            fw = None
+        lang_code, lang_prob = _detect_lang_subprocess(wav_path, hf_cache)
+
+        # Pure English speech -> stable-ts + faster-whisper small INT8 (first & only CTranslate2 engine in this process)
+        if lang_code == "en" and lang_prob >= 0.72 and (hf_cache / "models--Systran--faster-whisper-small").exists():
             try:
-                local_only = (hf_cache / f"models--Systran--faster-whisper-{fw_model_name}").exists()
-                fw = WhisperModel(
-                    fw_model_name,
+                import stable_whisper  # type: ignore
+
+                st_model = stable_whisper.load_faster_whisper(
+                    "small",
                     device="cpu",
                     compute_type="int8",
-                    cpu_threads=fw_threads,
+                    cpu_threads=4,
                     download_root=str(hf_cache) if hf_cache.exists() else None,
-                    local_files_only=local_only,
+                    local_files_only=True,
                 )
-                probe_segs, info = fw.transcribe(
+                st_res = st_model.transcribe(
                     wav_path,
-                    task="transcribe",
-                    word_timestamps=True,
+                    language="en",
+                    vad=True,
                     beam_size=1,
-                    chunk_length=25,
-                    vad_filter=True,
-                    vad_parameters={"min_silence_duration_ms": 220},
+                    regroup=False,
                     condition_on_previous_text=False,
                     no_repeat_ngram_size=3,
-                    repetition_penalty=1.15,
                 )
-                raw_segs = list(probe_segs)
-                lang_code = getattr(info, "language", "en")
-
-                segs: List[Dict[str, Any]] = []
-                for rs in raw_segs:
-                    words_list = []
+                en_segs: List[Dict[str, Any]] = []
+                for rs in getattr(st_res, "segments", []) or []:
+                    w_objs = []
                     for rw in getattr(rs, "words", None) or []:
                         cw = _clean_whisper_token(str(getattr(rw, "word", "")))
                         if cw:
-                            words_list.append({
-                                "word": cw,
+                            w_objs.append({
+                                "word": _autocorrect_english_token(cw, strict_english=True),
                                 "start": float(getattr(rw, "start", rs.start)),
                                 "end": float(getattr(rw, "end", rs.end)),
                             })
-                    txt_clean = " ".join(w["word"] for w in words_list) or _clean_whisper_token(str(getattr(rs, "text", "")))
+                    txt_clean = " ".join(w["word"] for w in w_objs) or _clean_whisper_token(str(getattr(rs, "text", "")))
                     if not txt_clean:
                         continue
-                    seg_obj: Dict[str, Any] = {
+                    en_segs.append({
                         "start": float(rs.start),
                         "end": float(rs.end),
                         "text": txt_clean,
-                        "en_text": _tanglish_and_topics(txt_clean) if lang_code != "en" else txt_clean,
-                        "words": words_list,
-                    }
-                    segs.append(seg_obj)
-
+                        "en_text": txt_clean,
+                        "words": w_objs,
+                    })
                 try:
-                    del fw
+                    del st_model
                     gc.collect()
                 except Exception:
                     pass
+                if en_segs:
+                    final_en: List[Dict[str, Any]] = []
+                    for seg_obj in en_segs:
+                        _refine_words_with_wav_rms(wav_path, [seg_obj])
+                        final_en.extend(_split_long_segment_sentences(seg_obj))
+                    return {"language": "en", "segments": final_en}
+            except Exception as st_exc:
+                print(f"stable-ts fast fallback notice: {st_exc}", file=sys.stderr)
 
-                if lang_code != "en":
-                    _upgrade_tamil_segments_with_sr(wav_path, segs)
+        segs: List[Dict[str, Any]] = []
+        if lang_code != "en":
+            _upgrade_tamil_segments_with_sr(wav_path, segs)
 
-                final_segs: List[Dict[str, Any]] = []
-                for seg_obj in segs:
-                    _refine_words_with_wav_rms(wav_path, [seg_obj])
-                    final_segs.extend(_split_long_segment_sentences(seg_obj))
-                return {"language": lang_code, "segments": final_segs}
-            except Exception as fw_try_exc:
-                last_exc = fw_try_exc
-                print(f"faster-whisper ({fw_model_name}) notice: {fw_try_exc}", file=sys.stderr)
-                try:
-                    del fw
-                except Exception:
-                    pass
+        if not segs:
+            use_small = (lang_code == "en" and (hf_cache / "models--Systran--faster-whisper-small").exists())
+            fw_model_name = "small" if use_small else "tiny"
+            fw_local = (hf_cache / f"models--Systran--faster-whisper-{fw_model_name}").exists()
+            fw = WhisperModel(
+                fw_model_name,
+                device="cpu",
+                compute_type="int8",
+                cpu_threads=4,
+                download_root=str(hf_cache) if hf_cache.exists() else None,
+                local_files_only=fw_local,
+            )
+            fw_segs, info = fw.transcribe(
+                wav_path,
+                task="transcribe",
+                word_timestamps=True,
+                beam_size=1,
+                chunk_length=25,
+                vad_filter=True,
+                vad_parameters={"min_silence_duration_ms": 220},
+                condition_on_previous_text=False,
+                no_repeat_ngram_size=3,
+                repetition_penalty=1.15,
+            )
+            lang_code = getattr(info, "language", lang_code)
+            for rs in fw_segs:
+                words_list = []
+                for rw in getattr(rs, "words", None) or []:
+                    cw = _clean_whisper_token(str(getattr(rw, "word", "")))
+                    if cw:
+                        words_list.append({
+                            "word": _autocorrect_english_token(cw, strict_english=(lang_code == "en")),
+                            "start": float(getattr(rw, "start", rs.start)),
+                            "end": float(getattr(rw, "end", rs.end)),
+                        })
+                txt_clean = " ".join(w["word"] for w in words_list) or _clean_whisper_token(str(getattr(rs, "text", "")))
+                if not txt_clean:
+                    continue
+                segs.append({
+                    "start": float(rs.start),
+                    "end": float(rs.end),
+                    "text": txt_clean,
+                    "en_text": txt_clean if lang_code == "en" else _tanglish_and_topics(txt_clean),
+                    "words": words_list,
+                })
+            try:
+                del fw
                 gc.collect()
-        if last_exc is not None:
-            raise last_exc
+            except Exception:
+                pass
+            if lang_code != "en":
+                _upgrade_tamil_segments_with_sr(wav_path, segs)
+
+        final_segs: List[Dict[str, Any]] = []
+        for seg_obj in segs:
+            _refine_words_with_wav_rms(wav_path, [seg_obj])
+            final_segs.extend(_split_long_segment_sentences(seg_obj))
+        return {"language": lang_code, "segments": final_segs}
     except Exception as fw_exc:
         print(f"faster-whisper fallback notice: {fw_exc}", file=sys.stderr)
 
@@ -2587,7 +3090,7 @@ def pick_brolls_for_timeline(
         if not bgm_beats:
             return raw_t
         nearest = min(bgm_beats, key=lambda b: abs(b - raw_t))
-        if abs(nearest - raw_t) <= 0.18 and 0.6 <= nearest <= max(0.8, total_duration - 2.0):
+        if abs(nearest - raw_t) <= 0.34 and 0.6 <= nearest <= max(0.8, total_duration - 2.0):
             return round(nearest, 3)
         return raw_t
 
@@ -3281,14 +3784,14 @@ def _compute_subject_crop(
         center_x = sw / 2.0 if cx is None else cx
         center_y = sh * 0.42 if cy is None else cy
         x0 = max(0, min(sw - cw, int(round(center_x - cw / 2.0)) & ~1))
-        y0 = max(0, min(sh - ch, int(round(center_y - ch * 0.38)) & ~1))
+        y0 = max(0, min(sh - ch, int(round(center_y - ch * 0.34)) & ~1))
     else:
         cw = max(240, int(round(sw / z)) & ~1)
         ch = max(240, int(round(sh / z)) & ~1)
         center_x = sw / 2.0 if cx is None else cx
         center_y = sh / 2.0 if cy is None else cy
         x0 = max(0, min(sw - cw, int(round(center_x - cw / 2.0)) & ~1))
-        y0 = max(0, min(sh - ch, int(round(center_y - ch * 0.42)) & ~1))
+        y0 = max(0, min(sh - ch, int(round(center_y - ch * 0.33)) & ~1))
     return cw, ch, x0, y0
 
 
@@ -3926,44 +4429,65 @@ def _classify_video_mood_and_pace(
     clip_start: float = 0.0,
     clip_end: float = 0.0,
 ) -> Tuple[str, str]:
-    """Classifies reel mood (energetic/emotional/comedy/motivational) & speaking pace."""
+    """Classifies reel mood (energetic/motivational/comedy/emotional/romantic) & speaking pace using word boundaries."""
     low = (topic_text or "").lower()
-    mood = "motivational"
+
+    def _kw_hits(words: Tuple[str, ...]) -> int:
+        return sum(1 for k in words if re.search(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", low))
+
     comedy_kw = (
         "funny", "joke", "laugh", "haha", "comedy", "meme", "roast", "prank",
-        "sarcasm", "smile", "sirippu", "kalaai", "mokkai", "fun", "enjoy", "chill",
+        "sarcasm", "sirippu", "kalaai", "mokkai",
+    )
+    romantic_kw = (
+        "romantic", "kadhal", "crush", "couple", "girlfriend", "boyfriend",
+        "lover", "valentine", "marriage", "wedding", "kiss", "heartbeat",
     )
     emotional_kw = (
-        "family", "wife", "husband", "children", "parents", "mother", "father",
-        "amma", "appa", "love", "pain", "cry", "heart", "memory", "sacrifice",
-        "emotional", "feeling", "miss", "story", "childhood", "mentor", "guru",
+        "mother", "father", "amma", "appa", "parents", "sacrifice", "cry",
+        "tears", "childhood", "miss you", "sad", "painful",
     )
     energetic_kw = (
         "fast", "viral", "shocking", "secret", "hack", "action", "energy",
         "fire", "mass", "semma", "ultimate", "challenge", "speed", "boost",
-        "stop", "wait", "watch", "power", "hype", "sports", "win",
+        "power", "hype", "sports", "win", "crush", "truth", "bold", "speech",
+        "stage", "loud", "dominant",
     )
     motivational_kw = (
         "goal", "dream", "focus", "success", "business", "company", "startup",
         "career", "work", "job", "future", "mindset", "learn", "education",
         "student", "college", "growth", "interview", "presentation", "road",
-        "drive", "skill", "money", "discipline", "leader", "confidence",
+        "drive", "driver", "skill", "money", "discipline", "leader", "confidence",
+        "purpose", "definition", "location", "question", "basic", "reach",
+        "unmai", "vaazhkai", "vetri", "mudiyum", "uyaram", "jayikka", "life",
     )
 
     scores = {
-        "comedy": sum(1 for k in comedy_kw if k in low),
-        "emotional": sum(1 for k in emotional_kw if k in low),
-        "energetic": sum(1 for k in energetic_kw if k in low),
-        "motivational": sum(1 for k in motivational_kw if k in low),
+        "comedy": _kw_hits(comedy_kw),
+        "romantic": _kw_hits(romantic_kw),
+        "emotional": _kw_hits(emotional_kw),
+        "energetic": _kw_hits(energetic_kw),
+        "motivational": _kw_hits(motivational_kw),
     }
-    if style_id in ("ref-5-viral", "ref-8-fast-viral", "ref-7-clean-hook"):
-        scores["energetic"] += 1
-    elif style_id in ("ref-3-cinematic-story", "ref-2-podcast-broll"):
+    if style_id in ("ref-5-viral", "ref-8-fast-viral", "ref-7-clean-hook", "ref-cardone-glow", "ref-kinetic-script"):
+        scores["energetic"] += 2
+    elif style_id in ("ref-backseat-qa", "ref-white-banner-2027", "ref-header-banner", "ref-11-banner", "ref-rounded-career"):
+        scores["motivational"] += 2
+    elif style_id == "ref-3-cinematic-story":
         scores["emotional"] += 1
+
+    # Never put a romantic/sad/love song on a video unless romantic/emotional cues cleanly dominate over mass/motivational cues
+    power_score = scores["energetic"] + scores["motivational"]
+    if scores["romantic"] < 2 or scores["romantic"] <= power_score:
+        scores["romantic"] = 0
+    if scores["emotional"] < 2 or scores["emotional"] <= power_score:
+        scores["emotional"] = 0
+
+    mood = "motivational"
     best_mood = max(scores.items(), key=lambda kv: kv[1])
     if best_mood[1] > 0:
         mood = best_mood[0]
-    elif style_id in ("ref-5-viral", "ref-8-fast-viral"):
+    elif style_id in ("ref-5-viral", "ref-8-fast-viral", "ref-cardone-glow"):
         mood = "energetic"
 
     wps = 2.6
@@ -3979,9 +4503,9 @@ def _classify_video_mood_and_pace(
                 total_words += len(txt.split())
         wps = total_words / max(1.0, clip_end - clip_start)
 
-    if wps >= 3.0 or style_id in ("ref-5-viral", "ref-8-fast-viral"):
+    if wps >= 3.0 or style_id in ("ref-5-viral", "ref-8-fast-viral", "ref-cardone-glow"):
         pace = "fast"
-    elif wps <= 2.15 or mood == "emotional":
+    elif wps <= 2.15 or mood in ("emotional", "romantic"):
         pace = "calm"
     else:
         pace = "medium"
@@ -4073,41 +4597,61 @@ def sync_trending_music_library(audio_dir: Path, force: bool = False) -> Path:
     return mf_path
 
 
-def _detect_music_beats(
+def _analyze_bgm_and_beats(
     audio_path: Path,
     duration: float,
     known_bpm: float = 0.0,
     beat_offset_s: float = 0.0,
-) -> List[float]:
-    """Returns beat timestamps aligned to the selected BGM track across the clip duration."""
+    ffmpeg_bin: Optional[str] = None,
+) -> Tuple[List[float], float, float]:
+    """
+    Analyzes actual PCM energy of BGM track to skip dead/soft silent intros (`trim_start`),
+    align loop end (`loop_end`) to an exact integer bar boundary, and emit downbeat timestamps.
+    """
     if duration <= 0.5 or not audio_path.exists():
-        return []
+        return [], 0.0, 0.0
     bpm = float(known_bpm or 0.0)
     offset = max(0.0, float(beat_offset_s or 0.0))
+    ff_exe = ffmpeg_bin or shutil.which("ffmpeg") or "ffmpeg"
 
-    if bpm <= 40.0:
-        # Lightweight onset-peak scan using decoded mono PCM
-        try:
-            import audioop  # deprecated on 3.13, fallback cleanly below
-        except Exception:
-            audioop = None
-        try:
-            cmd = [
-                FFMPEG, "-v", "error", "-t", "24", "-i", str(audio_path),
-                "-ac", "1", "-ar", "100", "-f", "s16le", "pipe:1",
-            ]
-            raw = subprocess.check_output(cmd, timeout=15)
-            n_samp = len(raw) // 2
-            if n_samp > 200:
-                samples = [abs(int.from_bytes(raw[i:i+2], "little", signed=True)) for i in range(0, n_samp * 2, 2)]
+    trim_start = 0.0
+    track_dur = 0.0
+    try:
+        import numpy as np  # type: ignore
+
+        cmd = [
+            ff_exe, "-v", "error", "-t", "90", "-i", str(audio_path),
+            "-ac", "1", "-ar", "100", "-f", "s16le", "pipe:1",
+        ]
+        raw = subprocess.check_output(cmd, timeout=15)
+        samp = np.abs(np.frombuffer(raw, dtype=np.int16).astype(np.float32))
+        n_samp = len(samp)
+        if n_samp > 200:
+            track_dur = n_samp / 100.0
+            p80 = float(np.percentile(samp, 80))
+            drop_thr = max(240.0, p80 * 0.56)
+            drop_hits = np.where(samp >= drop_thr)[0]
+            first_drop = float(drop_hits[0]) / 100.0 if len(drop_hits) else 0.0
+            # Skip slow/quiet ambient intros if a clear energetic drop arrives while >=12s of track remain
+            if first_drop >= 0.45 and (track_dur - first_drop) >= 12.0:
+                trim_start = max(0.0, round(first_drop - 0.03, 3))
+            else:
+                act_thr = max(120.0, p80 * 0.25)
+                act_hits = np.where(samp >= act_thr)[0]
+                first_act = float(act_hits[0]) / 100.0 if len(act_hits) else 0.0
+                if 0.08 <= first_act < max(0.0, track_dur - 12.0):
+                    trim_start = max(0.0, round(first_act - 0.02, 3))
+
+            if bpm <= 40.0:
+                start_i = max(10, int(trim_start * 100))
+                end_i = min(n_samp - 10, start_i + 2400)
                 peaks: List[float] = []
-                for idx in range(10, len(samples) - 10):
-                    win = samples[idx - 10:idx + 11]
-                    avg = sum(win) / len(win)
-                    if samples[idx] > avg * 1.45 and samples[idx] == max(samples[idx - 8:idx + 9]):
-                        t_pk = idx / 100.0
-                        if not peaks or t_pk - peaks[-1] >= 0.35:
-                            peaks.append(t_pk)
+                for idx in range(start_i, end_i):
+                    avg = float(samp[idx - 10:idx + 11].mean())
+                    if samp[idx] > avg * 1.42 and samp[idx] == float(samp[idx - 8:idx + 9].max()):
+                        tp = (idx / 100.0) - trim_start
+                        if not peaks or tp - peaks[-1] >= 0.35:
+                            peaks.append(tp)
                 if len(peaks) >= 4:
                     diffs = [peaks[i + 1] - peaks[i] for i in range(len(peaks) - 1) if 0.35 <= (peaks[i + 1] - peaks[i]) <= 1.25]
                     if diffs:
@@ -4115,25 +4659,48 @@ def _detect_music_beats(
                         med_dt = diffs[len(diffs) // 2]
                         bpm = 60.0 / max(0.35, med_dt)
                         offset = peaks[0] % med_dt
-        except Exception:
+    except Exception:
+        if bpm <= 40.0:
             bpm = 110.0
 
     if bpm <= 40.0 or bpm > 210.0:
         bpm = 110.0
     beat_dt = 60.0 / bpm
-    # Prefer clear musical pulse intervals (0.48s - 1.15s) for reel cuts/transitions
     while beat_dt < 0.45:
         beat_dt *= 2.0
-    while beat_dt > 1.25:
+    while beat_dt > 1.15:
         beat_dt *= 0.5
 
+    # Compute exact beat-locked loop window end so looping never stumbles off-beat
+    loop_end = 0.0
+    if track_dur > trim_start + 4.5:
+        avail = max(4.0, track_dur - trim_start - 0.12)
+        n_bars_beats = max(4, int(avail // (beat_dt * 2.0)) * 2)
+        cand_end = round(trim_start + n_bars_beats * beat_dt, 3)
+        if cand_end <= track_dur - 0.04 and (cand_end - trim_start) >= 4.0:
+            loop_end = cand_end
+
+    # When trimmed right onto the beat drop (>0.08s skipped), beats lock straight from 0.03s post-trim!
+    phase = 0.03 if trim_start >= 0.08 else (offset % beat_dt)
     beats: List[float] = []
-    t = offset % beat_dt
-    if t < 0.08:
+    t = phase
+    if t < 0.05:
         t += beat_dt
     while t < duration - 0.15:
         beats.append(round(t, 3))
         t += beat_dt
+    return beats, trim_start, loop_end
+
+
+def _detect_music_beats(
+    audio_path: Path,
+    duration: float,
+    known_bpm: float = 0.0,
+    beat_offset_s: float = 0.0,
+    ffmpeg_bin: Optional[str] = None,
+) -> List[float]:
+    """Returns beat timestamps aligned to the selected BGM track across the clip duration."""
+    beats, _, _ = _analyze_bgm_and_beats(audio_path, duration, known_bpm, beat_offset_s, ffmpeg_bin=ffmpeg_bin)
     return beats
 
 
@@ -4148,8 +4715,9 @@ def _resolve_bgm_with_beats(
     clip_start: float = 0.0,
     clip_end: float = 0.0,
     duration: float = 30.0,
+    ffmpeg_bin: Optional[str] = None,
 ) -> Tuple[Path, Dict[str, Any], List[float]]:
-    """Selects mood/pace-matched Tamil/Instagram trending licensed BGM and builds its beat grid."""
+    """Selects mood/pace-matched Tamil/Instagram trending licensed BGM (never love songs for speeches) and builds synced downbeats."""
     sync_trending_music_library(audio_dir)
     catalog = _load_trending_music_manifest(audio_dir)
 
@@ -4160,11 +4728,13 @@ def _resolve_bgm_with_beats(
     if music_mode in explicit_bgm_map:
         cand = audio_dir / explicit_bgm_map[music_mode]
         if cand.exists():
-            meta = next((t for t in catalog if Path(t["_abs_path"]).name == cand.name), {"id": cand.stem, "mood": "motivational", "bpm": 100.0, "beat_offset_s": 0.15, "tamil_vibe": True, "license": "Bundled Licensed Track"})
-            beats = _detect_music_beats(cand, duration, float(meta.get("bpm", 100.0)), float(meta.get("beat_offset_s", 0.15)))
+            meta = dict(next((t for t in catalog if Path(t["_abs_path"]).name == cand.name), {"id": cand.stem, "mood": "motivational", "bpm": 100.0, "beat_offset_s": 0.15, "tamil_vibe": True, "license": "Bundled Licensed Track"}))
+            meta.pop("_abs_path", None)
+            beats, trim_s, loop_e = _analyze_bgm_and_beats(cand, duration, float(meta.get("bpm", 100.0)), float(meta.get("beat_offset_s", 0.15)), ffmpeg_bin=ffmpeg_bin)
+            meta["bgm_trim_start"] = trim_s
+            meta["bgm_loop_end"] = loop_e
             return cand, meta, beats
 
-    # Build pool prioritizing manifest-verified trending Tamil Instagram tracks, plus fallback tracks only if empty
     entries: List[Dict[str, Any]] = list(catalog)
     seen_names = {Path(e["_abs_path"]).name.lower() for e in entries}
     for name in ("ramayan_flute_bgm.mp3", "ramayan_epic_bgm.mp3", "podcast_ambient_bgm.mp3", "ref5_bgm.mp3"):
@@ -4173,7 +4743,6 @@ def _resolve_bgm_with_beats(
             seen_names.add(p.name.lower())
             entries.append({"_abs_path": p, "id": p.stem, "title": p.stem, "mood": "emotional" if "flute" in name else "motivational", "bpm": 100.0, "beat_offset_s": 0.15, "tamil_vibe": "flute" in name or "epic" in name, "tags": [], "license": "Bundled Licensed Track"})
 
-    # Enforce Global Rule 2: strictly use Trending Instagram Tamil music whenever Tamil tracks exist on disk
     tamil_only = [e for e in entries if bool(e.get("tamil_vibe"))]
     if tamil_only:
         entries = tamil_only
@@ -4199,16 +4768,35 @@ def _resolve_bgm_with_beats(
         recent_bgms = []
 
     sess_set = session_used_bgms if session_used_bgms is not None else set()
-    recent_set = set(recent_bgms[-max(1, len(entries) - 3):])
+    recent_set = set(recent_bgms[-2:])
     mood, pace = _classify_video_mood_and_pace(topic_text, style_id, segs, clip_start, clip_end)
     low_topic = (topic_text or "").lower()
+
+    def _is_romantic_or_soft(e: Dict[str, Any]) -> bool:
+        em = str(e.get("mood") or "").lower()
+        tgs = {str(x).lower() for x in (e.get("tags") or [])}
+        eid = str(e.get("id") or "").lower()
+        if bool(e.get("romantic")) or em in ("romantic", "emotional"):
+            return True
+        if any(k in eid for k in ("dheema", "aasa-kooda", "katchi-sera", "radhimaa", "amma", "flute", "meditation", "piano")):
+            return True
+        return bool({"love", "romantic", "couple", "sad"} & tgs)
+
+    if mood in ("energetic", "motivational", "comedy"):
+        non_love = [e for e in entries if not _is_romantic_or_soft(e)]
+        if non_love:
+            entries = non_love
+    if mood in ("energetic", "motivational"):
+        power_only = [e for e in entries if str(e.get("mood") or "").lower() in ("energetic", "motivational")]
+        if power_only:
+            entries = power_only
 
     def _entry_score(e: Dict[str, Any]) -> Tuple[int, int, int, int, str]:
         p: Path = e["_abs_path"]
         in_sess = 1 if p.name in sess_set else 0
         in_recent = 1 if p.name in recent_set else 0
         e_mood = str(e.get("mood") or "motivational").lower()
-        mood_pen = 0 if e_mood == mood else (1 if {e_mood, mood} <= {"energetic", "motivational"} or {e_mood, mood} <= {"emotional", "comedy"} else 2)
+        mood_pen = 0 if e_mood == mood else (1 if {e_mood, mood} <= {"energetic", "motivational"} or {e_mood, mood} <= {"emotional", "romantic"} else 2)
         tamil_pen = 0 if bool(e.get("tamil_vibe")) else 1
         bpm = float(e.get("bpm") or 105.0)
         if pace == "fast":
@@ -4218,10 +4806,11 @@ def _resolve_bgm_with_beats(
         else:
             bpm_pen = 0 if 90 <= bpm <= 130 else 1
         tag_hits = sum(1 for tg in (e.get("tags") or []) if str(tg).lower() in low_topic)
-        return (in_sess, in_recent, mood_pen, tamil_pen + bpm_pen - min(1, tag_hits), p.name)
+        # Strict mood match ALWAYS outranks recency so speeches never drift into romantic/love melodies
+        return (mood_pen, in_sess, in_recent, tamil_pen + bpm_pen - min(1, tag_hits), p.name)
 
     ranked = sorted(entries, key=_entry_score)
-    chosen_entry = ranked[(reel_index - 1) % max(1, min(2, len(ranked)))] if Path(ranked[0]["_abs_path"]).name in sess_set else ranked[0]
+    chosen_entry = ranked[(reel_index - 1) % max(1, min(3, len(ranked)))] if Path(ranked[0]["_abs_path"]).name in sess_set else ranked[0]
     chosen_path = Path(chosen_entry["_abs_path"])
     if session_used_bgms is not None:
         session_used_bgms.add(chosen_path.name)
@@ -4230,16 +4819,19 @@ def _resolve_bgm_with_beats(
     except Exception:
         pass
 
-    beats = _detect_music_beats(
+    beats, trim_s, loop_e = _analyze_bgm_and_beats(
         chosen_path,
         duration,
         float(chosen_entry.get("bpm") or 108.0),
         float(chosen_entry.get("beat_offset_s") or 0.15),
+        ffmpeg_bin=ffmpeg_bin,
     )
     meta_out = {k: v for k, v in chosen_entry.items() if k != "_abs_path"}
     meta_out["detected_mood"] = mood
     meta_out["detected_pace"] = pace
     meta_out["file_name"] = chosen_path.name
+    meta_out["bgm_trim_start"] = trim_s
+    meta_out["bgm_loop_end"] = loop_e
     return chosen_path, meta_out, beats
 
 
@@ -4520,6 +5112,7 @@ def render_single_reel(
         clip_start=0.0,
         clip_end=total_timeline_dur,
         duration=total_timeline_dur,
+        ffmpeg_bin=ffmpeg_bin,
     )
     bgm_name = bgm_path.name if bgm_path.exists() else ""
     use_bgm = bool(bgm_name) and bgm_path.exists()
@@ -4565,8 +5158,8 @@ def render_single_reel(
     except Exception:
         sfx_hist_list, sfx_hist_set = [], set()
 
-    # Global Rule 4: Fast, varied transitions & synced SFX are ALWAYS active on cuts, B-roll changes & emphasis
-    effective_transitions_on = True
+    # Respect Backseat Q&A straight-cut aesthetic (no jarring visual blur/zoom/dip transitions when disabled)
+    effective_transitions_on = bool(transitions_on) and style_id != "ref-backseat-qa"
     use_sfx = bool(has_audio or use_bgm)
     sfx_used_times: List[float] = []
     sfx_events: List[Dict[str, Any]] = []
@@ -4579,43 +5172,45 @@ def render_single_reel(
         sfx_used_times.append(t)
         return True
 
-    # Build clean varied transition sequence across major cuts and B-roll entry/exit seams (never >2 same in a row)
     transition_seq: List[Tuple[float, str, float]] = []
-    raw_transition_points: List[Tuple[float, str]] = []
-    for ct in cut_times:
-        if 0.30 <= ct <= total_timeline_dur - 0.30:
-            raw_transition_points.append((round(ct, 3), "cut"))
-    for slot in broll_slots:
-        ts_b = round(float(slot["timeline_start"]), 3)
-        te_b = round(float(slot["timeline_end"]), 3)
-        if 0.25 <= ts_b <= total_timeline_dur - 0.30:
-            raw_transition_points.append((ts_b, "broll_in"))
-        if 0.35 <= te_b <= total_timeline_dur - 0.25:
-            raw_transition_points.append((te_b, "broll_out"))
-    for p_em in punch_emphasis_times:
-        if 3.2 <= p_em <= total_timeline_dur - 0.5:
-            if all(abs(p_em - rt) >= 3.2 for rt, _ in raw_transition_points):
-                raw_transition_points.append((round(p_em, 3), "punch_in"))
-    raw_transition_points.sort(key=lambda x: x[0])
+    if effective_transitions_on:
+        raw_transition_points: List[Tuple[float, str]] = []
+        for ct in cut_times:
+            if 0.30 <= ct <= total_timeline_dur - 0.30:
+                raw_transition_points.append((round(ct, 3), "cut"))
+        for slot in broll_slots:
+            ts_b = round(float(slot["timeline_start"]), 3)
+            te_b = round(float(slot["timeline_end"]), 3)
+            if 0.25 <= ts_b <= total_timeline_dur - 0.30:
+                raw_transition_points.append((ts_b, "broll_in"))
+            if 0.35 <= te_b <= total_timeline_dur - 0.25:
+                raw_transition_points.append((te_b, "broll_out"))
+        for p_em in punch_emphasis_times:
+            snapped_em = min(bgm_beats, key=lambda b: abs(b - p_em)) if bgm_beats else p_em
+            if bgm_beats and abs(snapped_em - p_em) <= 0.40:
+                p_em = snapped_em
+            if 3.2 <= p_em <= total_timeline_dur - 0.5:
+                if all(abs(p_em - rt) >= 3.2 for rt, _ in raw_transition_points):
+                    raw_transition_points.append((round(p_em, 3), "punch_in"))
+        raw_transition_points.sort(key=lambda x: x[0])
 
-    trans_palette = ("cross_dissolve", "whip_blur", "flash_cut", "dip_black")
-    trans_dur_map = {
-        "cross_dissolve": 0.18,
-        "whip_blur": 0.16,
-        "flash_cut": 0.12,
-        "dip_black": 0.14,
-    }
-    for pt_idx, (pt_t, pt_src) in enumerate(raw_transition_points):
-        if transition_seq and abs(pt_t - transition_seq[-1][0]) < 0.45:
-            continue
-        if pt_src in ("broll_in", "broll_out"):
-            # Cycle across dissolve, whip_blur, flash_cut without repeating >2 consecutive
-            t_kind = ("cross_dissolve", "whip_blur", "flash_cut", "cross_dissolve", "dip_black")[pt_idx % 5]
-        else:
-            t_kind = trans_palette[pt_idx % len(trans_palette)]
-        if len(transition_seq) >= 2 and transition_seq[-1][1] == t_kind and transition_seq[-2][1] == t_kind:
-            t_kind = trans_palette[(trans_palette.index(t_kind) + 1) % len(trans_palette)]
-        transition_seq.append((pt_t, t_kind, trans_dur_map[t_kind]))
+        trans_palette = ("cross_dissolve", "whip_blur", "zoom_punch", "dip_black")
+        trans_dur_map = {
+            "cross_dissolve": 0.18,
+            "whip_blur": 0.16,
+            "zoom_punch": 0.14,
+            "dip_black": 0.12,
+        }
+        for pt_idx, (pt_t, pt_src) in enumerate(raw_transition_points):
+            if transition_seq and abs(pt_t - transition_seq[-1][0]) < 0.45:
+                continue
+            if pt_src in ("broll_in", "broll_out"):
+                t_kind = ("cross_dissolve", "whip_blur", "zoom_punch", "cross_dissolve", "dip_black")[pt_idx % 5]
+            else:
+                t_kind = trans_palette[pt_idx % len(trans_palette)]
+            if len(transition_seq) >= 2 and transition_seq[-1][1] == t_kind and transition_seq[-2][1] == t_kind:
+                t_kind = trans_palette[(trans_palette.index(t_kind) + 1) % len(trans_palette)]
+            transition_seq.append((pt_t, t_kind, trans_dur_map[t_kind]))
 
     if use_sfx:
         # Rule 1B.5: Subtle pop/whoosh SFX synced when 0:00-0:03 Hook Title appears
@@ -4633,13 +5228,13 @@ def render_single_reel(
         sfx_cat_for_trans = {
             "cross_dissolve": ("whooshes", "swishes-and-zips"),
             "whip_blur": ("swishes-and-zips", "swipes"),
-            "flash_cut": ("impacts", "cinematic-hits"),
+            "zoom_punch": ("impacts", "cinematic-hits"),
             "dip_black": ("whooshes", "cinematic-hits"),
         }
         # Matching SFX on EVERY transition/cut/B-roll change, frame-synced and strictly under speech volume
         for t_ev, t_kind, _t_d in transition_seq:
             if _reserve_sfx(t_ev, 0.85):
-                is_hit = t_kind == "flash_cut"
+                is_hit = t_kind in ("zoom_punch", "flash_cut")
                 ev_t = _pick_sync_sfx(
                     sfx_kit_root,
                     sfx_catalog,
@@ -4806,66 +5401,89 @@ def render_single_reel(
     if style_id == "ref-3-kinetic":
         target_w, target_h = 1080, 608
         pad_after = ",pad=1080:1920:0:656:color=black"
-        color_grade = f"eq=contrast=1.12:saturation=0.85:brightness=-0.02,colorbalance=rs=0.04:gs=0.02:bs=-0.04{lut_suffix}"
+        color_grade = f"eq=contrast=1.20:saturation=0.90:gamma=0.95,colorbalance=rs=0.04:gs=0.01:bs=-0.04{lut_suffix}"
         broll_v_fmt = "scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608,setsar=1"
         broll_y = 656
         broll_x = 0
     elif style_id == "ref-rounded-career":
         target_w, target_h = 990, 960
         pad_after = ",pad=1080:1920:45:520:color=black"
-        color_grade = f"eq=contrast=1.06:saturation=1.02{lut_suffix}"
+        color_grade = f"eq=contrast=1.16:saturation=1.12:gamma=0.96,colorbalance=rs=0.03:bs=-0.025{lut_suffix}"
         broll_v_fmt = "scale=990:960:force_original_aspect_ratio=increase,crop=990:960,setsar=1"
         broll_y = 520
         broll_x = 45
     elif style_id in ("ref-11-banner", "ref-header-banner"):
         target_w, target_h = 1080, 940
         pad_after = ",pad=1080:1920:0:558:color=black"
-        color_grade = f"eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03{lut_suffix}"
+        color_grade = f"eq=contrast=1.17:saturation=1.08:gamma=0.96,colorbalance=rs=0.032:gs=0.005:bs=-0.03{lut_suffix}"
         broll_v_fmt = "scale=1080:940:force_original_aspect_ratio=increase,crop=1080:940,setsar=1"
         broll_y = 558
         broll_x = 0
     elif style_id == "ref-4-split":
         target_w, target_h = 1080, 1920
         pad_after = ""
-        color_grade = f"eq=contrast=1.08:saturation=0.92:brightness=-0.01,colorbalance=rs=0.03:gs=0.01:bs=-0.03{lut_suffix}"
+        color_grade = f"eq=contrast=1.17:saturation=1.06:gamma=0.96,colorbalance=rs=0.03:gs=0.004:bs=-0.03{lut_suffix}"
         broll_v_fmt = "scale=1080:608:force_original_aspect_ratio=increase,crop=1080:608,setsar=1,pad=1080:1920:0:656:color=black"
         broll_y = 0
         broll_x = 0
     elif style_id == "ref-kinetic-script":
         target_w, target_h = 1080, 1920
         pad_after = ""
-        color_grade = f"eq=contrast=1.08:saturation=1.04:brightness=0.01{lut_suffix}"
+        color_grade = f"eq=contrast=1.19:saturation=1.16:gamma=0.96,colorbalance=rs=0.032:bs=-0.025{lut_suffix}"
         broll_v_fmt = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
         broll_y = 0
         broll_x = 0
     elif style_id == "ref-cardone-glow":
         target_w, target_h = 1080, 1920
         pad_after = ""
-        color_grade = f"eq=contrast=1.10:saturation=1.12{lut_suffix}"
+        color_grade = f"eq=contrast=1.22:saturation=1.20:gamma=0.94,colorbalance=rs=0.035:bs=-0.03{lut_suffix}"
         broll_v_fmt = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
         broll_y = 0
         broll_x = 0
     elif style_id in ("ref-backseat-qa", "ref-white-banner-2027"):
         target_w, target_h = 1080, 1920
         pad_after = ""
-        color_grade = f"eq=contrast=1.06:saturation=1.02{lut_suffix}"
+        color_grade = f"eq=contrast=1.17:saturation=1.12:gamma=0.96,colorbalance=rs=0.028:bs=-0.024{lut_suffix}"
         broll_v_fmt = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
         broll_y = 0
         broll_x = 0
     else:
         target_w, target_h = 1080, 1920
         pad_after = ""
-        color_grade = f"eq=contrast=1.08:saturation=1.05:brightness=0.01{lut_suffix}"
+        color_grade = f"eq=contrast=1.18:saturation=1.14:gamma=0.96,colorbalance=rs=0.028:bs=-0.024{lut_suffix}"
         broll_v_fmt = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
         broll_y = 0
         broll_x = 0
 
     custom_grade = str(ov.get("colorGradeFilter", "") or "").strip()
-    if custom_grade:
-        # Global Rule 5: Match analyzed reference look (and optional LUT) uniformly across all clips
+    is_weak_legacy_grade = bool(
+        re.fullmatch(r"eq=contrast=1\.0[0-9](?::saturation=1\.0[0-9])?(?::brightness=[-0-9.]+)?", custom_grade.replace(" ", ""))
+    )
+    if custom_grade and custom_grade != "null" and not is_weak_legacy_grade:
         color_grade = f"{custom_grade}{lut_suffix}"
-    elif not color_grade:
-        color_grade = f"eq=contrast=1.08:saturation=1.05:brightness=0.01{lut_suffix}"
+
+    # Global Rule 5: Fit an adaptive 3D .cube LUT via color_lut_engine (reference match + S-curve + skin-safe tone)
+    # so EVERY video in EVERY reference receives genuine filmic color grading (never raw or flat).
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import color_lut_engine as cle  # type: ignore
+
+        ref_vid = _resolve_reference_video(style_id, reel_dir, ov)
+        gen_cube = tmp_dir / f"grade_ref_{reel_index}.cube"
+        lut_meta = cle.generate_grade_cube_and_filter(
+            source_video=Path(render_input_path),
+            style_id=style_id,
+            out_cube_path=gen_cube,
+            ffmpeg_bin=ffmpeg_bin,
+            reference_video=ref_vid,
+            base_lut_path=lut_path,
+        )
+        if gen_cube.exists():
+            color_grade = f"lut3d='{esc_ffmpeg(str(gen_cube))}',unsharp=3:3:0.28"
+        elif lut_meta.get("ffmpegFallbackFilter"):
+            color_grade = str(lut_meta["ffmpegFallbackFilter"])
+    except Exception as cle_exc:
+        print(f"Color LUT engine notice: {cle_exc}", file=sys.stderr)
 
     is_dual_split = (
         style_id == "ref-4-split"
@@ -4891,9 +5509,15 @@ def render_single_reel(
     tl_cursor = 0.0
     for idx, seg in enumerate(ordered_segs):
         use_punch = (idx % 2 == 0) and not crop_chain
+        prim_fh = float(getattr(person_tracker, "primary_face_h", 0.0) or 0.0) if person_tracker is not None else 0.0
         if style_id in ("ref-backseat-qa", "ref-cardone-glow", "ref-white-banner-2027", "ref-3-kinetic", "ref-rounded-career") and not crop_chain:
-            # Keep speaker-first framing steady across cuts without alternating zoom jumps
-            zoom_val = 1.06 if (render_meta["width"] >= render_meta["height"] * 1.3) else 1.02
+            if render_meta["width"] >= render_meta["height"] * 1.3:
+                zoom_val = 1.06
+            elif person_focus == "auto" and 0.025 <= prim_fh <= 0.105:
+                # Tall/classroom portrait shot with small standing speaker: punch in cleanly so tracking has real pan room
+                zoom_val = round(min(1.42, max(1.26, 0.105 / max(0.055, prim_fh))), 2)
+            else:
+                zoom_val = 1.02
         elif person_focus == "auto" and render_meta["width"] >= render_meta["height"] * 1.3 and not crop_chain:
             zoom_val = 1.12 if use_punch else 1.04
         elif style_id == "ref-kinetic-script" and not crop_chain:
@@ -5179,7 +5803,7 @@ def render_single_reel(
     bgm_in_idx = None
     if use_bgm:
         bgm_in_idx = next_in_idx
-        ff_inputs.extend(["-threads", "1", "-stream_loop", "-1", "-i", str(bgm_path)])
+        ff_inputs.extend(["-threads", "1", "-i", str(bgm_path)])
         next_in_idx += 1
     sfx_in_entries = []
     for ev in sfx_events:
@@ -5187,23 +5811,30 @@ def render_single_reel(
         ff_inputs.extend(["-threads", "1", "-i", str(ev["path"])])
         next_in_idx += 1
 
-    # Global Rule 4.1: Fast crisp unmistakable transitions (0.12-0.18s) on major cuts & B-roll seams
+    # Global Rule 4.1: Fast smooth transitions (NEVER bright white flash flickers) on cuts & B-roll seams
     trans_by_t = {round(t_ev, 3): t_kind for t_ev, t_kind, _ in transition_seq}
-    flash_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind == "flash_cut"][:10]
+    zoom_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind in ("zoom_punch", "flash_cut")][:10]
     whip_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind == "whip_blur"][:10]
     dip_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind == "dip_black"][:10]
     trans_filters: List[str] = []
-    if whip_windows:
-        w_cond = "+".join(f"between(t,{max(0.0, ct - 0.09):.3f},{ct + 0.09:.3f})" for ct in whip_windows)
-        trans_filters.append(f"scale=w='trunc(1080*(1+0.14*min(1,{w_cond}))/2)*2':h='trunc(1920*(1+0.14*min(1,{w_cond}))/2)*2':eval=frame")
+    if whip_windows or zoom_windows:
+        scale_terms: List[str] = []
+        if whip_windows:
+            w_cond = "+".join(f"between(t,{max(0.0, ct - 0.08):.3f},{ct + 0.08:.3f})" for ct in whip_windows)
+            scale_terms.append(f"0.12*min(1,{w_cond})")
+        else:
+            w_cond = ""
+        if zoom_windows:
+            z_cond = "+".join(f"between(t,{max(0.0, ct - 0.07):.3f},{ct + 0.07:.3f})" for ct in zoom_windows)
+            scale_terms.append(f"0.08*min(1,{z_cond})")
+        s_expr = "+".join(scale_terms)
+        trans_filters.append(f"scale=w='trunc(1080*(1+{s_expr})/2)*2':h='trunc(1920*(1+{s_expr})/2)*2':eval=frame")
         trans_filters.append("crop=1080:1920:(iw-1080)/2:(ih-1920)/2")
-        trans_filters.append(f"avgblur=sizeX=36:sizeY=2:enable='{w_cond}'")
-    if flash_windows:
-        f_cond = "+".join(f"between(t,{max(0.0, ct - 0.05):.3f},{ct + 0.07:.3f})" for ct in flash_windows)
-        trans_filters.append(f"eq=brightness=0.38:contrast=1.22:gamma=1.35:enable='{f_cond}'")
+        if w_cond:
+            trans_filters.append(f"avgblur=sizeX=28:sizeY=2:enable='{w_cond}'")
     if dip_windows:
-        d_cond = "+".join(f"between(t,{max(0.0, ct - 0.08):.3f},{ct + 0.08:.3f})" for ct in dip_windows)
-        trans_filters.append(f"eq=brightness=-0.68:enable='{d_cond}'")
+        d_cond = "+".join(f"between(t,{max(0.0, ct - 0.06):.3f},{ct + 0.06:.3f})" for ct in dip_windows)
+        trans_filters.append(f"eq=brightness=-0.36:enable='{d_cond}'")
     trans_chain = ("," + ",".join(trans_filters)) if trans_filters else ""
 
     filter_parts = [f"[0:v]{color_grade}{trans_chain}[vstyled]"]
@@ -5227,11 +5858,14 @@ def render_single_reel(
         te = float(slot["timeline_end"])
         bd = float(slot["dur"])
         # Global Rule 5.5 + Rule 4.1: Exact same color grade + dynamic eased PIP/whip/fade B-roll motion
-        slot_t_kind = trans_by_t.get(round(ts, 3), "cross_dissolve")
+        slot_t_kind = trans_by_t.get(round(ts, 3), "cross_dissolve") if effective_transitions_on else "cut"
         is_cardone_pip = (style_id == "ref-cardone-glow" and b_idx % 2 == 1 and ts >= 3.1)
-        fade_d = 0.16 if slot_t_kind in ("cross_dissolve", "dip_black", "whip_blur") else 0.10
-        fade_out_b = max(0.25, bd - fade_d)
-        fade_in_out = f",format=yuva420p,fade=t=in:st=0:d={fade_d:.2f}:alpha=1,fade=t=out:st={fade_out_b:.3f}:d={fade_d:.2f}:alpha=1"
+        if not effective_transitions_on:
+            fade_in_out = ""
+        else:
+            fade_d = 0.16 if slot_t_kind in ("cross_dissolve", "dip_black", "whip_blur") else 0.10
+            fade_out_b = max(0.25, bd - fade_d)
+            fade_in_out = f",format=yuva420p,fade=t=in:st=0:d={fade_d:.2f}:alpha=1,fade=t=out:st={fade_out_b:.3f}:d={fade_d:.2f}:alpha=1"
         if is_cardone_pip:
             slot_fmt = "scale=800:360:force_original_aspect_ratio=increase,crop=800:360,setsar=1"
             pip_border = ",pad=808:368:4:4:color=white@0.96"
@@ -5240,13 +5874,14 @@ def render_single_reel(
         else:
             slot_fmt = broll_v_fmt
             pip_border = ""
-            if slot_t_kind == "whip_blur" and target_w == 1080 and broll_x == 0:
+            if effective_transitions_on and slot_t_kind == "whip_blur" and target_w == 1080 and broll_x == 0:
                 bx_expr = f"if(lt(t-{ts:.3f},0.18),round(1080*(1-(t-{ts:.3f})/0.18)*(1-(t-{ts:.3f})/0.18)),0)"
             else:
                 bx_expr = str(broll_x)
             by_expr = str(broll_y)
+        pix_wrap = ",format=yuva420p" if fade_in_out else ""
         filter_parts.append(
-            f"[{in_idx}:v]setpts=PTS-STARTPTS,trim=0:{bd:.3f},fps=30,{slot_fmt},{color_grade}{pip_border},format=yuva420p{fade_in_out},setpts=PTS+{ts:.3f}/TB[vb{b_idx}]"
+            f"[{in_idx}:v]setpts=PTS-STARTPTS,trim=0:{bd:.3f},fps=30,{slot_fmt},{color_grade}{pip_border}{pix_wrap}{fade_in_out},setpts=PTS+{ts:.3f}/TB[vb{b_idx}]"
         )
         next_v = f"[vov{b_idx}]"
         filter_parts.append(
@@ -5300,13 +5935,24 @@ def render_single_reel(
         if use_bgm and bgm_in_idx is not None:
             fade_out_st = max(0.0, total_timeline_dur - 1.5)
             bgm_base_i = -21.0 if (has_audio and dialog_in_idx is not None) else -16.0
+            bgm_start_s = max(0.0, float(bgm_meta.get("bgm_trim_start") or 0.0))
+            bgm_loop_e = float(bgm_meta.get("bgm_loop_end") or 0.0)
+            has_loop_bounds = bgm_loop_e > bgm_start_s + 4.0
+            trim_span = (bgm_loop_e - bgm_start_s) if has_loop_bounds else 0.0
+            trim_slice = f"atrim=start={bgm_start_s:.3f}:end={bgm_loop_e:.3f}" if has_loop_bounds else f"atrim=start={bgm_start_s:.3f}"
+            loop_seg = (
+                f",aloop=loop=-1:size={max(48000, int(round(trim_span * 48000)))}"
+                if has_loop_bounds and trim_span < total_timeline_dur + 0.25
+                else ""
+            )
             filter_parts.append(
-                f"[{bgm_in_idx}:a]atrim=0:{total_timeline_dur:.3f},asetpts=PTS-STARTPTS,"
+                f"[{bgm_in_idx}:a]{trim_slice},asetpts=PTS-STARTPTS,"
+                f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
+                f"{loop_seg},atrim=0:{total_timeline_dur:.3f},asetpts=PTS-STARTPTS,"
                 f"loudnorm=I={bgm_base_i:.1f}:TP=-2.0:LRA=5,"
                 "equalizer=f=2200:t=q:w=1.6:g=-2.5,"
                 "equalizer=f=420:t=q:w=1.2:g=-1.5,"
-                f"afade=t=in:st=0:d=0.7,afade=t=out:st={fade_out_st:.3f}:d=1.4,"
-                "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[bgm_bed]"
+                f"afade=t=in:st=0:d=0.35,afade=t=out:st={fade_out_st:.3f}:d=1.4[bgm_bed]"
             )
             if has_audio and dialog_in_idx is not None:
                 # Calibrated sidechain: warm audible Tamil melody (-18 to -22 dB under -14 LUFS speech, swells in pauses)
@@ -5405,6 +6051,7 @@ def render_single_reel(
         broll_slots=broll_slots,
         punch_emphasis_times=punch_emphasis_times,
         transition_seq=transition_seq,
+        transitions_enabled=bool(effective_transitions_on),
         sfx_events=sfx_events,
         color_grade=color_grade,
         expect_audio=mix_has_audio,
@@ -5477,6 +6124,7 @@ def verify_reel_checklist(
     hook_title_meta: Optional[Dict[str, Any]] = None,
     overlay_windows: Optional[List[Tuple[float, float, bool]]] = None,
     total_duration: float = 0.0,
+    transitions_enabled: bool = True,
 ) -> Tuple[bool, Dict[str, Any]]:
     """Verifies all Global Editing Rules (1, 1B, 2-6) before final export and fixes audio clipping/gain if needed."""
     checks: Dict[str, Dict[str, Any]] = {}
@@ -5610,7 +6258,7 @@ def verify_reel_checklist(
             cur_consec = 1
         max_consec = max(max_consec, cur_consec)
     trans_durs_ok = all(0.10 <= d <= 0.40 for _, _, d in transition_seq)
-    need_sfx = bool(transition_seq or punch_emphasis_times)
+    need_sfx = bool(transition_seq or (transitions_enabled and punch_emphasis_times))
     max_sfx_db = max((float(e.get("vol_db", -20.0)) for e in sfx_events), default=-20.0)
     trans_sfx_ok = (max_consec <= 2) and trans_durs_ok and ((not need_sfx) or (len(sfx_events) >= 1 and max_sfx_db <= -15.5))
     checks["transitions_and_sfx"] = {
@@ -5698,10 +6346,8 @@ def run_command_text(cmd: List[str]) -> str:
 
 def _score_scan_wavs_in_process(items: List[Dict[str, Any]], whisper_model: str) -> List[Dict[str, Any]]:
     """Scores short scan WAV slices inside the current (preferably isolated) Python process."""
-    fw_libs = Path(r"D:\llbs-pylibs")
-    hf_cache = Path(r"D:\hf-cache")
-    if fw_libs.exists() and str(fw_libs) not in sys.path:
-        sys.path.insert(0, str(fw_libs))
+    _ensure_pylibs_path()
+    hf_cache = _resolve_hf_cache_dir()
 
     fw_model = None
     tiny_model = None
@@ -6071,6 +6717,7 @@ def main() -> int:
     except Exception:
         pass
     for fallback_bd in [
+        reel_dir / "assets" / "brolls",
         reel_dir / "assets" / "brolls_6596",
         Path.home() / ".gemini" / "antigravity" / "scratch" / "reel-editor" / "assets" / "brolls_6596",
     ]:

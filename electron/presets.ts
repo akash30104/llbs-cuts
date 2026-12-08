@@ -252,7 +252,8 @@ export function ensureBuiltInPresets(): void {
           for (const assetFile of fs.readdirSync(srcAssetDir)) {
             const sf = path.join(srcAssetDir, assetFile);
             const df = path.join(dstAssetDir, assetFile);
-            if (fs.statSync(sf).isFile() && !fs.existsSync(df)) {
+            if (!fs.statSync(sf).isFile()) continue;
+            if (!fs.existsSync(df) || (assetFile.endsWith('.cube') && fs.statSync(sf).size !== fs.statSync(df).size)) {
               fs.copyFileSync(sf, df);
             }
           }
@@ -264,6 +265,20 @@ export function ensureBuiltInPresets(): void {
           if (fs.existsSync(localCandidate)) return localCandidate;
           return fs.existsSync(val) ? val : undefined;
         };
+        const resolveRefVideo = (val?: string): string | undefined => {
+          if (!val) return undefined;
+          const filePart = path.basename(val);
+          for (const cand of [
+            path.join(dstAssetDir, filePart),
+            path.join(reelEditorRoot, 'references', filePart),
+            path.join(reelEditorRoot, filePart),
+            val,
+          ]) {
+            if (cand && fs.existsSync(cand)) return path.resolve(cand);
+          }
+          return undefined;
+        };
+        const refVideoResolved = resolveRefVideo(presetData.reference.videoPath);
         const thumbResolved = resolveLocalAsset(presetData.reference.thumbnailPath);
         const prevResolved = resolveLocalAsset(presetData.reference.previewPath);
         const lutResolved = resolveLocalAsset(presetData.styleProfile?.colorGrade?.cubeLutPath);
@@ -273,6 +288,7 @@ export function ensureBuiltInPresets(): void {
           locked: presetData.locked ?? false,
           reference: {
             ...presetData.reference,
+            ...(refVideoResolved ? { videoPath: refVideoResolved } : {}),
             ...(thumbResolved ? { thumbnailPath: thumbResolved } : {}),
             ...(prevResolved ? { previewPath: prevResolved } : {}),
           },
@@ -293,6 +309,8 @@ export function ensureBuiltInPresets(): void {
             : {}),
         };
 
+        const isWeakGrade = (f?: string) =>
+          f === 'eq=contrast=1.06:saturation=1.02' || f === 'eq=contrast=1.10:saturation=1.12';
         let shouldWrite = !fs.existsSync(dstJson);
         if (!shouldWrite) {
           try {
@@ -300,7 +318,11 @@ export function ensureBuiltInPresets(): void {
             if (
               !cur.success ||
               (Boolean(presetData.locked) && !cur.data.locked) ||
-              (thumbResolved && (!cur.data.reference.thumbnailPath || !fs.existsSync(cur.data.reference.thumbnailPath)))
+              (thumbResolved && (!cur.data.reference.thumbnailPath || !fs.existsSync(cur.data.reference.thumbnailPath))) ||
+              (refVideoResolved && (!cur.data.reference.videoPath || !fs.existsSync(cur.data.reference.videoPath))) ||
+              (isWeakGrade(cur.data.styleProfile?.colorGrade?.ffmpegFilter) &&
+                !isWeakGrade(presetData.styleProfile?.colorGrade?.ffmpegFilter)) ||
+              (presetData.styleProfile?.colorGrade && !cur.data.styleProfile?.colorGrade)
             ) {
               shouldWrite = true;
             }

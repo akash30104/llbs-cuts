@@ -88,6 +88,7 @@ export interface RenderReelStyleRequest {
   colorGradeFilter?: string;
   subtitleFont?: string;
   allowTamilScript?: boolean;
+  referenceVideoPath?: string;
 }
 
 export interface GeneratedReelItem {
@@ -195,14 +196,21 @@ export function resolvePythonExecutable(reelDir: string): string | null {
     return process.env.LLBS_PYTHON_BIN;
   }
   const extDir = getExternalReelWorkspaceDir();
+  const appRoot = path.resolve(reelDir, '..');
   const candidates = [
+    path.join(appRoot, '.venv', 'Scripts', 'python.exe'),
+    path.join(appRoot, '.venv', 'bin', 'python'),
+    path.join(process.cwd(), '.venv', 'Scripts', 'python.exe'),
+    path.join(process.cwd(), '.venv', 'bin', 'python'),
+    path.join(process.resourcesPath ?? '', '.venv', 'Scripts', 'python.exe'),
+    path.join(process.resourcesPath ?? '', '.venv', 'bin', 'python'),
     path.join(reelDir, '.venv', 'Scripts', 'python.exe'),
     path.join(reelDir, '.venv', 'bin', 'python'),
     path.join(extDir, '.venv', 'Scripts', 'python.exe'),
     path.join(extDir, '.venv', 'bin', 'python'),
   ];
   for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
+    if (c && fs.existsSync(c)) return c;
   }
   const pathBins = process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python'];
   for (const bin of pathBins) {
@@ -214,6 +222,16 @@ export function resolvePythonExecutable(reelDir: string): string | null {
     }
   }
   return null;
+}
+
+export function resolveBundledPylibs(scriptPath: string, reelDir: string): string[] {
+  const candidates = [
+    path.join(path.dirname(scriptPath), '..', 'pylibs'),
+    path.join(path.resolve(reelDir, '..'), 'pylibs'),
+    path.join(process.cwd(), 'pylibs'),
+    ...(process.platform === 'win32' && fs.existsSync('D:\\llbs-pylibs') ? ['D:\\llbs-pylibs'] : []),
+  ];
+  return candidates.filter((c, i, arr) => c && arr.indexOf(c) === i && fs.existsSync(c));
 }
 
 export function getVendorReposDir(): string {
@@ -234,6 +252,7 @@ function resolveBrollDirs(reelDir: string): string[] {
   const downloadsReel = path.join(os.homedir(), 'Downloads', 'REEL EDITOR');
   const candidates = [
     process.env.LLBS_BROLLS_DIR || '',
+    path.join(reelDir, 'assets', 'brolls'),
     process.platform === 'win32' && fs.existsSync('D:\\') ? 'D:\\llbs-brolls' : '',
     path.join(os.homedir(), 'llbs-brolls'),
     path.join(reelDir, 'assets', 'brolls_6596'),
@@ -482,7 +501,7 @@ export function loadReelEditorStyles(): ReelStyleInfo[] {
       framingRule: '1080x1920 @ 30fps full 9:16, <3-4s cuts, 70% B-roll, 1s #0A0A0A reset pause',
       subtitleRule: 'Playfair Display + Montserrat kinetic titles (#FFF200) & boxed white subs (#0A0A0A)',
       audioRule: '-14.0 LUFS dialogue + ducked Tamil Trending BGM (trending_music/tamil-jailer-bodhi.mp3) + SFX hits/whooshes/pops',
-      colorFilter: 'eq=contrast=1.08:saturation=1.05',
+      colorFilter: 'eq=contrast=1.20:saturation=1.15:gamma=0.91,colorbalance=rs=0.025:gs=-0.005:bs=-0.025',
       bgmTrack: path.join(audioDir, 'trending_music', 'tamil-jailer-bodhi.mp3'),
       bgmDb: -21,
       hasBgmAsset: bgmExists('trending_music/tamil-jailer-bodhi.mp3'),
@@ -557,7 +576,7 @@ export function loadReelEditorStyles(): ReelStyleInfo[] {
       framingRule: '#EA8207 header banner (y=408..558) + active-speaker 1080x940 window, full natural color',
       subtitleRule: 'MyHandwriting 92pt #FF8400 single-word synced captions with 7px #000000 stroke (y=1365)',
       audioRule: '-14.0 LUFS dialogue + subtle ducked Tamil instrumental (trending_music/tamil-radhimaa-cinematic.mp3)',
-      colorFilter: 'eq=contrast=1.06:saturation=0.96',
+      colorFilter: 'eq=contrast=1.16:saturation=1.10:gamma=0.93,colorbalance=rs=0.032:gs=0.008:bs=-0.032',
       bgmTrack: path.join(audioDir, 'trending_music', 'tamil-radhimaa-cinematic.mp3'),
       bgmDb: -21,
       hasBgmAsset: bgmExists('trending_music/tamil-radhimaa-cinematic.mp3'),
@@ -573,8 +592,7 @@ export function loadReelEditorStyles(): ReelStyleInfo[] {
       framingRule: 'Centered 990x960 rounded-corner window on #000000 + B-rolls inside rounded mask',
       subtitleRule: '2-line bold uppercase header (White + #EA8207 Orange) + safe-zone captions',
       audioRule: '-14.9 LUFS dialogue + soft ducked Tamil flute BGM (trending_music/tamil-amma-vip-flute.mp3)',
-      colorFilter: 'eq=contrast=1.06:saturation=1.02',
-      bgmTrack: path.join(audioDir, 'trending_music', 'tamil-amma-vip-flute.mp3'),
+      colorFilter: 'eq=contrast=1.18:saturation=1.12:gamma=0.92,colorbalance=rs=0.028:gs=0.004:bs=-0.028',
       bgmDb: -21,
       hasBgmAsset: bgmExists('trending_music/tamil-amma-vip-flute.mp3'),
       fontsAvailable: fonts(['Montserrat-Regular.ttf', 'Inter-New.ttf']),
@@ -589,7 +607,7 @@ export function loadReelEditorStyles(): ReelStyleInfo[] {
       framingRule: 'Full 9:16 dynamic portrait, 1.5–2.6s rhythmic cuts, fast B-rolls, subtle bottom vignette',
       subtitleRule: 'DancingScript + Poppins + Playfair Bold #FFF200 + Apple emojis strictly below speaker face',
       audioRule: '-14.0 LUFS dialogue + ducked Tamil Trending BGM (trending_music/tamil-arr-believe.mp3) + Wyzowl SFX',
-      colorFilter: 'eq=contrast=1.08:saturation=1.04:brightness=0.01',
+      colorFilter: 'eq=contrast=1.20:saturation=1.16:gamma=0.91,colorbalance=rs=0.028:gs=-0.004:bs=-0.028',
       bgmTrack: path.join(audioDir, 'trending_music', 'tamil-arr-believe.mp3'),
       bgmDb: -21,
       hasBgmAsset: bgmExists('trending_music/tamil-arr-believe.mp3'),
@@ -611,8 +629,7 @@ export function loadReelEditorStyles(): ReelStyleInfo[] {
       framingRule: 'Full 9:16 portrait close-up, crisp natural grade, quick emphasis punch-ins',
       subtitleRule: 'Stacked crisp pure #FFFFFF Montserrat Black captions (small italic setup over huge focal word) at chest level',
       audioRule: '-14.0 LUFS dialogue + warm Tamil Trending BGM (trending_music/tamil-moonu-mahaan.mp3)',
-      colorFilter: 'eq=contrast=1.06:saturation=1.02',
-      bgmTrack: path.join(audioDir, 'trending_music', 'tamil-moonu-mahaan.mp3'),
+      colorFilter: 'eq=contrast=1.18:saturation=1.12:gamma=0.92,colorbalance=rs=0.028:gs=-0.005:bs=-0.028',
       bgmDb: -21,
       hasBgmAsset: bgmExists('trending_music/tamil-moonu-mahaan.mp3'),
       fontsAvailable: fonts(['Montserrat-Black.ttf', 'Montserrat-ExtraBold.ttf', 'Poppins-Bold.ttf']),
@@ -627,7 +644,7 @@ export function loadReelEditorStyles(): ReelStyleInfo[] {
       framingRule: 'Full 9:16 rich stage contrast portrait + black #FFF200 opening hook box',
       subtitleRule: 'Oversized 82pt Montserrat Black ALL-CAPS with soft #FFFFFF/#39FF14 glow at chest height',
       audioRule: '-14.0 LUFS dialogue + Tamil Trending Mass BGM (trending_music/tamil-anirudh-mass.mp3) + whip/flash SFX',
-      colorFilter: 'eq=contrast=1.10:saturation=1.12',
+      colorFilter: 'eq=contrast=1.22:saturation=1.18:gamma=0.90,colorbalance=rs=0.030:gs=-0.010:bs=-0.030',
       bgmTrack: path.join(audioDir, 'trending_music', 'tamil-anirudh-mass.mp3'),
       bgmDb: -21,
       hasBgmAsset: bgmExists('trending_music/tamil-anirudh-mass.mp3'),
@@ -643,8 +660,7 @@ export function loadReelEditorStyles(): ReelStyleInfo[] {
       framingRule: 'Full 9:16 editorial portrait + crisp solid #FFFFFF top hook box with #0A0A0A text',
       subtitleRule: 'Clean white Poppins paired-weight captions (regular setup + huge bold keyword) below face',
       audioRule: '-14.0 LUFS dialogue + Tamil Trending BGM (trending_music/tamil-inspiring-strings.mp3)',
-      colorFilter: 'eq=contrast=1.06:saturation=1.02',
-      bgmTrack: path.join(audioDir, 'trending_music', 'tamil-inspiring-strings.mp3'),
+      colorFilter: 'eq=contrast=1.16:saturation=1.08:gamma=0.93,colorbalance=rs=0.018:gs=0.004:bs=-0.018',
       bgmDb: -21,
       hasBgmAsset: bgmExists('trending_music/tamil-inspiring-strings.mp3'),
       fontsAvailable: fonts(['Poppins-Bold.ttf', 'Poppins-Regular.ttf', 'Inter-New.ttf']),
@@ -887,16 +903,24 @@ export function buildReelStyleFfmpegArgs(options: {
   return { args, totalDuration };
 }
 
-export function resolvePipelineScriptPath(): string | null {
+export function resolveScriptPath(scriptName: string): string | null {
   const candidates = [
-    path.resolve(__dirname, '..', 'scripts', 'auto_reel_pipeline.py'),
-    path.resolve(process.cwd(), 'scripts', 'auto_reel_pipeline.py'),
-    path.join(process.resourcesPath ?? '', 'scripts', 'auto_reel_pipeline.py'),
+    path.resolve(__dirname, '..', 'scripts', scriptName),
+    path.resolve(process.cwd(), 'scripts', scriptName),
+    path.join(process.resourcesPath ?? '', 'scripts', scriptName),
   ];
   for (const c of candidates) {
     if (c && fs.existsSync(c)) return c;
   }
   return null;
+}
+
+export function resolvePipelineScriptPath(): string | null {
+  return resolveScriptPath('auto_reel_pipeline.py');
+}
+
+export function resolveStyleTransitionsEnabled(styleId: string, requested?: boolean): boolean {
+  return styleId === 'ref-backseat-qa' ? false : (requested ?? true);
 }
 
 export function startReelStyleRender(
@@ -914,10 +938,10 @@ export function startReelStyleRender(
   }
 
   const count = Math.max(1, Math.min(20, Math.round(req.count ?? 1)));
-  // Global Editing Rules 2 & 4: Music and transitions are mandatory on every generated reel.
+  // Global Editing Rules 2 & 4: Music is mandatory; transitions are disabled on ref-backseat-qa (clean straight cuts).
   const resolvedMusicMode: MusicMode =
     req.musicMode && req.musicMode !== 'none' ? req.musicMode : 'auto';
-  const resolvedTransitions = true;
+  const resolvedTransitions = resolveStyleTransitionsEnabled(style.id, req.includeTransitions);
   const resolvedPersonFocus: PersonFocusMode = req.personFocus ?? 'auto';
   const resolvedColorLut = req.colorLut?.trim() || 'none';
   const resolvedCleanVocals = Boolean(req.cleanVocals);
@@ -966,6 +990,15 @@ export function startReelStyleRender(
           // ignore
         }
       }
+      const pylibsPaths = resolveBundledPylibs(scriptPath, reelDir);
+      const resolvedRefVideo = (() => {
+        if (req.referenceVideoPath) {
+          if (fs.existsSync(req.referenceVideoPath)) return path.resolve(req.referenceVideoPath);
+          const bundled = path.join(reelDir, 'references', path.basename(req.referenceVideoPath));
+          if (fs.existsSync(bundled)) return bundled;
+        }
+        return undefined;
+      })();
       proc = registerChildProcess(
         spawn(
           venvPython,
@@ -1019,6 +1052,7 @@ export function startReelStyleRender(
             ...(req.colorGradeFilter ? { colorGradeFilter: req.colorGradeFilter } : {}),
             ...(req.subtitleFont ? { subtitleFont: req.subtitleFont } : {}),
             ...(typeof req.allowTamilScript === 'boolean' ? { allowTamilScript: req.allowTamilScript } : {}),
+            ...(resolvedRefVideo ? { referenceVideoPath: resolvedRefVideo } : {}),
           }),
           ...(resolvedCleanVocals ? ['--clean-vocals'] : []),
         ],
@@ -1029,11 +1063,13 @@ export function startReelStyleRender(
             TEMP: tempDirForRender,
             TMP: tempDirForRender,
             LLBS_VENDOR_REPOS_DIR: vendorReposDir,
-            ...(process.platform === 'win32' && fs.existsSync('D:\\llbs-pylibs')
+            ...(pylibsPaths.length > 0
               ? {
-                  PYTHONPATH: `D:\\llbs-pylibs${process.env.PYTHONPATH ? `${path.delimiter}${process.env.PYTHONPATH}` : ''}`,
-                  HF_HOME: 'D:\\hf-cache',
+                  PYTHONPATH: `${pylibsPaths.join(path.delimiter)}${process.env.PYTHONPATH ? `${path.delimiter}${process.env.PYTHONPATH}` : ''}`,
                 }
+              : {}),
+            ...(process.platform === 'win32' && fs.existsSync('D:\\hf-cache')
+              ? { HF_HOME: 'D:\\hf-cache' }
               : {}),
             PATH: `${path.dirname(ffmpegBin)}${path.delimiter}${process.env.PATH ?? ''}`,
           },

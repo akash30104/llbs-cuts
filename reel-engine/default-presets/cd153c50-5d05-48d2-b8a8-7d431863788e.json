@@ -30,6 +30,29 @@
       34
     ]
   },
+  "styleProfile": {
+    "cutPacing": "slow",
+    "transitionStyle": "cut",
+    "musicEnergy": "medium",
+    "sfxEnabled": false,
+    "sfxTimestamps": [],
+    "textPosition": "bottom-safe",
+    "accentColor": "#FF8400",
+    "colorGrade": {
+      "contrast": 1.18,
+      "saturation": 1.14,
+      "brightness": 0,
+      "temperature": 0.028,
+      "tint": 0,
+      "highlights": 0.02,
+      "shadows": -0.02,
+      "blackPoint": 0,
+      "whitePoint": 1,
+      "strength": 100,
+      "ffmpegFilter": "eq=contrast=1.18:saturation=1.14:gamma=0.89,colorbalance=rs=0.028:gs=0.000:bs=-0.028",
+      "cubeLutPath": "assets/cd153c50-5d05-48d2-b8a8-7d431863788e/reference.cube"
+    }
+  },
   "tags": [
     "custom",
     "cuts"

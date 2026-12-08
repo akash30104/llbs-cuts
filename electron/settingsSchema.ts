@@ -3,6 +3,32 @@ import { z } from 'zod';
 export const CursorSpeedSchema = z.enum(['slow', 'normal', 'fast', 'instant']);
 export const ExportQualitySchema = z.enum(['high', 'balanced', 'small']);
 export const ThemeModeSchema = z.enum(['dark', 'light', 'system']);
+export const SwarmProviderSchema = z.enum(['auto', 'gemini', 'openai', 'anthropic', 'cli', 'local']);
+
+export const SwarmSettingsSchema = z.object({
+  repoPath: z.string().default(''),
+  provider: SwarmProviderSchema.default('auto'),
+  apiKey: z.string().default(''),
+  model: z.string().default(''),
+  autoRunTests: z.boolean().default(true),
+  autoRebuildApp: z.boolean().default(true),
+  autoGitPush: z.boolean().default(false),
+});
+
+export type SwarmProvider = z.infer<typeof SwarmProviderSchema>;
+export type SwarmSettings = z.infer<typeof SwarmSettingsSchema>;
+
+export function createDefaultSwarmSettings(): SwarmSettings {
+  return {
+    repoPath: '',
+    provider: 'auto',
+    apiKey: '',
+    model: '',
+    autoRunTests: true,
+    autoRebuildApp: true,
+    autoGitPush: false,
+  };
+}
 
 export const AudioOutputFormatSchema = z.enum(['wav', 'flac', 'mp3', 'm4a', 'copy']);
 export const AudioSampleRateSchema = z.enum(['original', '44100', '48000', '16000']);
@@ -46,6 +72,7 @@ export const AppSettingsSchema = z.object({
   theme: ThemeModeSchema.default('dark'),
   tutorialCompleted: z.boolean().default(false),
   audioExtract: AudioExtractSettingsSchema.default(createDefaultAudioExtractSettings()),
+  swarm: SwarmSettingsSchema.default(createDefaultSwarmSettings()),
 });
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
@@ -76,5 +103,6 @@ export function createDefaultSettings(defaultExportFolder = ''): AppSettings {
     theme: 'dark',
     tutorialCompleted: false,
     audioExtract: createDefaultAudioExtractSettings(defaultExportFolder),
+    swarm: createDefaultSwarmSettings(),
   };
 }

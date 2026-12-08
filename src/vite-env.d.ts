@@ -75,6 +75,14 @@ import type { AutosaveData } from '../electron/autosave';
 import type { ExtraAudioTrackExport } from '../electron/ffmpeg';
 import type { AppSettings, AudioExtractSettings } from '../electron/settingsSchema';
 import type {
+  SwarmLogEvent,
+  SwarmProgressEvent,
+  SwarmRebuildRequest,
+  SwarmRebuildResult,
+  SwarmStage,
+  SwarmStatus,
+} from '../electron/swarmRebuild';
+import type {
   ColorLutInfo,
   GeneratedReelItem,
   MusicMode,
@@ -109,6 +117,12 @@ export type {
   RenderReelStyleResult,
   SkillInfo,
   SkillsAndStylesPayload,
+  SwarmLogEvent,
+  SwarmProgressEvent,
+  SwarmRebuildRequest,
+  SwarmRebuildResult,
+  SwarmStage,
+  SwarmStatus,
   TranscriptSegment,
   VendorRepoInfo,
 };
@@ -232,6 +246,15 @@ export interface VideoEditorAPI {
     }) => void
   ) => () => void;
   onAudioExtractQueueDone: (cb: (payload: { cancelled: boolean }) => void) => () => void;
+  getSwarmStatus: (repoOverride?: string) => Promise<SwarmStatus>;
+  chooseSwarmRepo: () => Promise<string | null>;
+  runSwarmRebuild: (req: SwarmRebuildRequest) => Promise<SwarmRebuildResult>;
+  cancelSwarmRebuild: () => Promise<void>;
+  rollbackSwarmRebuild: () => Promise<{ restoredFiles: string[]; summary: string }>;
+  commitAndPushSwarm: (commitMessage?: string) => Promise<{ pushed: boolean; commitHash?: string }>;
+  relaunchSwarmApp: () => Promise<void>;
+  onSwarmProgress: (cb: (ev: SwarmProgressEvent) => void) => () => void;
+  onSwarmLog: (cb: (ev: SwarmLogEvent) => void) => () => void;
 }
 
 declare global {

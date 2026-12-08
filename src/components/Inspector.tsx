@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { AudioLines, Crop, MessageSquare, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { AudioLines, Crop, Hammer, MessageSquare, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { editEngine, getTrimRange } from '../editEngine';
 import { type AspectRatioOption, useEditorStore } from '../store/useEditorStore';
 import { formatTime, parseTime } from '../utils/time';
 import { AudioExtractPanel } from './AudioExtractPanel';
 import { ChatPanel } from './ChatPanel';
 import { PresetsPanel } from './PresetsPanel';
+import { SwarmRebuildPanel } from './SwarmRebuildPanel';
 
 interface InspectorProps {
   disabled?: boolean;
@@ -138,18 +139,18 @@ export function Inspector({ disabled = false }: InspectorProps) {
       }`}
     >
       {/* Tab switcher */}
-      <div className="grid grid-cols-4 gap-1 border-b border-zinc-800 p-2">
+      <div className="grid grid-cols-5 gap-1 border-b border-zinc-800 p-2">
         <button
           type="button"
           data-edit-id="edit-tab"
           onClick={() => setInspectorTab('edit')}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-medium transition ${
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium transition ${
             inspectorTab === 'edit'
               ? 'bg-zinc-800 text-zinc-100 shadow-sm'
               : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
+          <SlidersHorizontal className="h-3 w-3" />
           <span>Edit</span>
         </button>
 
@@ -157,13 +158,13 @@ export function Inspector({ disabled = false }: InspectorProps) {
           type="button"
           data-edit-id="presets-tab"
           onClick={() => setInspectorTab('presets')}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-medium transition ${
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium transition ${
             inspectorTab === 'presets'
               ? 'bg-zinc-800 text-zinc-100 shadow-sm'
               : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
-          <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
+          <Sparkles className="h-3 w-3 text-indigo-400" />
           <span>Presets</span>
         </button>
 
@@ -171,14 +172,14 @@ export function Inspector({ disabled = false }: InspectorProps) {
           type="button"
           data-edit-id="audio-tab"
           onClick={() => setInspectorTab('audio')}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-medium transition ${
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium transition ${
             inspectorTab === 'audio'
               ? 'bg-zinc-800 text-zinc-100 shadow-sm'
               : 'text-zinc-400 hover:text-zinc-200'
           }`}
           title="Video to Audio Extract"
         >
-          <AudioLines className="h-3.5 w-3.5 text-sky-400" />
+          <AudioLines className="h-3 w-3 text-sky-400" />
           <span>Audio</span>
         </button>
 
@@ -186,18 +187,37 @@ export function Inspector({ disabled = false }: InspectorProps) {
           type="button"
           data-edit-id="chat-tab"
           onClick={() => setInspectorTab('chat')}
-          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-medium transition ${
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium transition ${
             inspectorTab === 'chat'
               ? 'bg-zinc-800 text-zinc-100 shadow-sm'
               : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
-          <MessageSquare className="h-3.5 w-3.5 text-emerald-400" />
+          <MessageSquare className="h-3 w-3 text-emerald-400" />
           <span>Chat</span>
+        </button>
+
+        <button
+          type="button"
+          data-edit-id="swarm-tab"
+          onClick={() => setInspectorTab('swarm')}
+          className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-medium transition ${
+            inspectorTab === 'swarm'
+              ? 'bg-zinc-800 text-zinc-100 shadow-sm'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+          title="Swarm Rebuild — AI Self-Edit & Rebuild"
+        >
+          <Hammer className="h-3 w-3 text-amber-400" />
+          <span>Swarm</span>
         </button>
       </div>
 
-      {inspectorTab === 'audio' ? (
+      {inspectorTab === 'swarm' ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
+          <SwarmRebuildPanel disabled={disabled} />
+        </div>
+      ) : inspectorTab === 'audio' ? (
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
           <AudioExtractPanel disabled={disabled} />
         </div>

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,6 +8,12 @@ import { getFfmpegPath, probeVideo } from './ffmpeg';
 import type { ColorGradeSpec, StyleProfile } from './presetSchema';
 import { getPresetAssetsDir } from './presets';
 import { registerChildProcess } from './processCleanup';
+import {
+  getReelEditorDir,
+  resolveBundledPylibs,
+  resolvePythonExecutable,
+  resolveScriptPath,
+} from './skillsAndRefs';
 
 export interface AnalyzedReference {
   id: string;
@@ -243,8 +249,8 @@ async function extractColorGrade(videoPath: string, duration: number, assetsDir:
   const vAvg = avg(collect('VAVG'), 128);
 
   const lumaSpread = Math.max(80, yHigh - yLow);
-  const contrast = round3(clamp(1.0 + (lumaSpread - 185) / 260, 0.85, 1.32));
-  const saturation = round3(clamp(0.85 + (satAvg - 38) / 85, 0.72, 1.30));
+  const contrast = round3(clamp(1.14 + (lumaSpread - 185) / 360, 1.08, 1.32));
+  const saturation = round3(clamp(1.10 + (satAvg - 45) / 140, 1.02, 1.32));
   const brightness = round3(clamp((yAvg - 122) / 600, -0.08, 0.08));
   const temperature = round3(clamp(((vAvg - 128) - (uAvg - 128)) / 90, -0.25, 0.25));
   const tint = round3(clamp((128 - (uAvg + vAvg) / 2) / 100, -0.15, 0.15));
@@ -265,7 +271,46 @@ async function extractColorGrade(videoPath: string, duration: number, assetsDir:
   };
 
   const cubePath = path.join(assetsDir, 'reference.cube');
-  writeCubeLutFromGrade(cubePath, grade);
+  let lutReady = false;
+  const reelDir = getReelEditorDir();
+  const pyBin = resolvePythonExecutable(reelDir);
+  const lutScript = resolveScriptPath('color_lut_engine.py');
+  if (pyBin && lutScript) {
+    const pylibsPaths = resolveBundledPylibs(lutScript, reelDir);
+    lutReady = await new Promise<boolean>((resolve) => {
+      execFile(
+        pyBin,
+        [
+          lutScript,
+          '--source',
+          videoPath,
+          '--style',
+          'default',
+          '--out-cube',
+          cubePath,
+          '--ffmpeg-bin',
+          getFfmpegPath(),
+          '--reference',
+          videoPath,
+        ],
+        {
+          timeout: 30_000,
+          env: {
+            ...process.env,
+            ...(pylibsPaths.length > 0
+              ? {
+                  PYTHONPATH: `${pylibsPaths.join(path.delimiter)}${process.env.PYTHONPATH ? `${path.delimiter}${process.env.PYTHONPATH}` : ''}`,
+                }
+              : {}),
+          },
+        },
+        (err) => resolve(!err && fs.existsSync(cubePath))
+      );
+    });
+  }
+  if (!lutReady) {
+    writeCubeLutFromGrade(cubePath, grade);
+  }
   grade.cubeLutPath = cubePath;
   grade.ffmpegFilter = buildFfmpegFilterFromGrade(grade);
   return grade;

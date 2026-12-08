@@ -213,6 +213,28 @@ export function ChatPanel({ disabled = false }: ChatPanelProps) {
     const prompt = rawText.trim();
     if (!prompt || running || disabled) return;
 
+    if (/^\/swarm(?:\s|$)/i.test(prompt)) {
+      const instruction = prompt.replace(/^\/swarm\s*/i, '').trim();
+      addChatMessage({ role: 'user', text: prompt });
+      setInput('');
+      useEditorStore.getState().setInspectorTab('swarm');
+      if (instruction) {
+        useEditorStore.getState().setSwarmPendingPrompt(instruction);
+        addChatMessage({
+          role: 'assistant',
+          text: `Opening Swarm Rebuild Agent with: "${instruction}"`,
+          status: 'info',
+        });
+      } else {
+        addChatMessage({
+          role: 'assistant',
+          text: 'Opened Swarm Rebuild Agent tab.',
+          status: 'info',
+        });
+      }
+      return;
+    }
+
     addChatMessage({ role: 'user', text: prompt });
     setInput('');
 

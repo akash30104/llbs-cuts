@@ -1,7 +1,4 @@
 node_modules/
-dist/
-dist-electron/
-dist-mcp/
 release/
 website/node_modules/
 website/dist/
@@ -12,7 +9,10 @@ __pycache__/
 *.pyc
 *.tmp
 *.bak
-reel-engine/assets/brolls/
+.venv/
+pylibs/
+**/.used_*.json
+**/.broll_res_cache.json
 reel-engine/assets/brolls_6596/
 vendor-repos/**/.git/
 vendor-repos/AI-Youtube-Shorts-Generator/

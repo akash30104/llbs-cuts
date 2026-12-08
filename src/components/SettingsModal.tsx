@@ -1,5 +1,10 @@
 import { FolderOpen, RotateCcw, Settings, X } from 'lucide-react';
-import type { CursorSpeed, ExportQuality, ThemeMode } from '../../electron/settingsSchema';
+import type {
+  CursorSpeed,
+  ExportQuality,
+  SwarmProvider,
+  ThemeMode,
+} from '../../electron/settingsSchema';
 import { useEditorStore } from '../store/useEditorStore';
 
 interface SettingsModalProps {
@@ -178,6 +183,84 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
                 className="h-4 w-4 rounded border-zinc-600 bg-zinc-900 text-indigo-500"
               />
             </label>
+          </div>
+
+          {/* Swarm Rebuild Agent */}
+          <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3.5">
+            <h3 className="font-semibold uppercase tracking-wider text-zinc-400">
+              Swarm Rebuild Agent
+            </h3>
+
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="settings-swarm-provider" className="text-zinc-200">
+                AI Coding Provider
+              </label>
+              <select
+                id="settings-swarm-provider"
+                data-edit-id="settings-swarm-provider"
+                value={settings.swarm?.provider ?? 'auto'}
+                onChange={(e) =>
+                  void update({
+                    swarm: {
+                      ...settings.swarm,
+                      provider: e.target.value as SwarmProvider,
+                    },
+                  })
+                }
+                className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-zinc-100"
+              >
+                <option value="auto">Auto (Key / CLI / Offline)</option>
+                <option value="gemini">Gemini API</option>
+                <option value="openai">OpenAI API</option>
+                <option value="anthropic">Anthropic Claude API</option>
+                <option value="cli">Local CLI (claude/gemini/codex)</option>
+                <option value="local">Offline Rule Patcher Only</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="settings-swarm-key" className="mb-1 block text-zinc-300">
+                API Key (Gemini / OpenAI / Anthropic — saved locally)
+              </label>
+              <input
+                id="settings-swarm-key"
+                type="password"
+                data-edit-id="settings-swarm-key"
+                placeholder="AIza... / sk-... / sk-ant-..."
+                value={settings.swarm?.apiKey ?? ''}
+                onChange={(e) =>
+                  void update({
+                    swarm: {
+                      ...settings.swarm,
+                      apiKey: e.target.value,
+                    },
+                  })
+                }
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-[11px] text-zinc-100"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="settings-swarm-model" className="mb-1 block text-zinc-300">
+                Optional Model ID
+              </label>
+              <input
+                id="settings-swarm-model"
+                type="text"
+                data-edit-id="settings-swarm-model"
+                placeholder="e.g. gemini-2.5-flash, gpt-4.1-mini, claude-3-7-sonnet-latest"
+                value={settings.swarm?.model ?? ''}
+                onChange={(e) =>
+                  void update({
+                    swarm: {
+                      ...settings.swarm,
+                      model: e.target.value,
+                    },
+                  })
+                }
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 font-mono text-[11px] text-zinc-100"
+              />
+            </div>
           </div>
 
           {/* Appearance */}

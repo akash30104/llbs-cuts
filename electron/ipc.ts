@@ -43,6 +43,15 @@ import { analyzeReferenceVideo, copyReferenceIntoPresetAssets } from './referenc
 import { loadSettings, resetSettings, saveSettings } from './settings';
 import { type AppSettings, qualityToCrf } from './settingsSchema';
 import {
+  cancelActiveSwarmRun,
+  commitAndPushSwarmRepo,
+  getSwarmStatus,
+  resolveSwarmRepoRoot,
+  rollbackLastSwarmRun,
+  runSwarmRebuild,
+  type SwarmRebuildRequest,
+} from './swarmRebuild';
+import {
   copyReelToDestination,
   loadSkillsAndStyles,
   type RenderReelStyleRequest,
@@ -785,4 +794,92 @@ export function registerIpcHandlers(
       return cleaned;
     }
   );
+
+  // Swarm Rebuild (Cursor Agent Mode inside LLBS Cuts)
+  ipcMain.handle('swarm:get-status', async (_event, repoOverride?: string) => {
+    const savedRepo = loadSettings().settings.swarm?.repoPath;
+    return getSwarmStatus(repoOverride?.trim() || savedRepo);
+  });
+
+  ipcMain.handle('swarm:choose-repo', async () => {
+    const win = getWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Select LLBS Cuts Source Repository Folder',
+      properties: ['openDirectory'],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const chosen = path.resolve(result.filePaths[0]);
+    const st = getSwarmStatus(chosen);
+    if (!st.validRepo) {
+      throw new Error('Selected folder does not appear to be the llbs-cuts source repository (missing package.json / src / electron).');
+    }
+    const curSettings = loadSettings().settings;
+    saveSettings({
+      swarm: {
+        ...curSettings.swarm,
+        repoPath: chosen,
+      },
+    });
+    return chosen;
+  });
+
+  ipcMain.handle('swarm:run', async (_event, req: SwarmRebuildRequest) => {
+    const win = getWindow();
+    const swarmCfg = loadSettings().settings.swarm;
+    const merged: SwarmRebuildRequest = {
+      ...req,
+      repoPath: req.repoPath?.trim() || swarmCfg?.repoPath,
+      provider: req.provider ?? swarmCfg?.provider ?? 'auto',
+      apiKey: req.apiKey?.trim() || swarmCfg?.apiKey || '',
+      model: req.model?.trim() || swarmCfg?.model || '',
+      runTests: req.runTests ?? swarmCfg?.autoRunTests ?? true,
+      rebuildApp: req.rebuildApp ?? swarmCfg?.autoRebuildApp ?? true,
+      gitPush: req.gitPush ?? swarmCfg?.autoGitPush ?? false,
+    };
+    return runSwarmRebuild(
+      merged,
+      (ev) => {
+        if (win && !win.isDestroyed()) win.webContents.send('swarm:progress', ev);
+      },
+      (ev) => {
+        if (win && !win.isDestroyed()) win.webContents.send('swarm:log', ev);
+      }
+    );
+  });
+
+  ipcMain.handle('swarm:cancel', async () => {
+    cancelActiveSwarmRun();
+  });
+
+  ipcMain.handle('swarm:rollback', async () => {
+    return rollbackLastSwarmRun();
+  });
+
+  ipcMain.handle('swarm:commit-push', async (_event, commitMessage?: string) => {
+    const win = getWindow();
+    const savedRepo = loadSettings().settings.swarm?.repoPath;
+    const repoRoot = resolveSwarmRepoRoot(savedRepo);
+    if (!repoRoot) {
+      throw new Error('Could not locate LLBS Cuts source repository folder.');
+    }
+    return commitAndPushSwarmRepo(repoRoot, commitMessage || 'swarm: app update', (line, level) => {
+      if (win && !win.isDestroyed()) {
+        win.webContents.send('swarm:log', {
+          runId: 'git',
+          agent: 'Git',
+          level,
+          line,
+          timestamp: new Date().toLocaleTimeString(),
+        });
+      }
+    });
+  });
+
+  ipcMain.handle('swarm:relaunch', async () => {
+    app.relaunch();
+    app.exit(0);
+  });
 }

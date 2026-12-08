@@ -130,6 +130,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
   ) => {
     if (disabled || !project.sourcePath) return;
     const styleObj = styleById.get(styleId);
+    const matchedPreset = presets.find((p) => p.id === styleId);
     setPendingStyleId(null);
     setReelOptions(options);
 
@@ -159,7 +160,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         title: customTitle.trim() || undefined,
         includeBgm: options.includeBgm ?? true,
         musicMode: options.musicMode ?? 'auto',
-        includeTransitions: options.includeTransitions ?? true,
+        includeTransitions: styleId !== 'ref-backseat-qa' && (options.includeTransitions ?? true),
         personFocus: options.personFocus ?? 'auto',
         colorLut: options.colorLut,
         cleanVocals: options.cleanVocals ?? false,
@@ -175,6 +176,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         colorGradeFilter: options.colorGradeFilter,
         subtitleFont: options.subtitleFont,
         allowTamilScript: options.allowTamilScript,
+        referenceVideoPath: matchedPreset?.reference.videoPath,
       });
       await window.videoEditorAPI.touchPresetLastUsed(styleId);
       await refreshPresets();
@@ -323,7 +325,7 @@ export function PresetsPanel({ disabled = false }: PresetsPanelProps) {
         store.setSfxTimes(preset.styleProfile.sfxTimestamps ?? []);
         store.setReelOptions({
           includeBgm: true,
-          includeTransitions: true,
+          includeTransitions: preset.id !== 'ref-backseat-qa',
           musicMode: 'auto',
           personFocus: 'auto',
         });
