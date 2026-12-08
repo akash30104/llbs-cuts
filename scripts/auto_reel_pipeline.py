@@ -8,6 +8,7 @@ fonts, and BGM assets to analyze a raw video and render a complete stylized reel
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -16,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -164,6 +166,17 @@ _TAMIL_LOANWORD_MAP = {
     "டெபினிஷன்": "definition", "பெட்ரோல்": "petrol", "சார்ஜ்": "charge",
     "புக்": "book", "பேட்டரி": "battery", "பர்பஸ்": "purpose", "மார்னிங்": "morning",
     "ஸ்லீப்": "sleep", "ஹேஸ்": "has",
+    "கார்ப்பரேட்": "corporate", "காலேஸ்": "college", "டிரஸ்": "dress", "கோட்": "code",
+    "ஸ்டாப்": "staff", "வீக்லி": "weekly", "கல்ச்சர்": "culture", "ஷார்ட்ஸ்": "shorts",
+    "பேண்ட்": "pant", "வேஸ்ட்": "vest", "லுங்கி": "lungi", "டவுசர்": "trouser", "ட்ரெய்னர்": "trainer",
+    "ட்ரெயினர்": "trainer", "ட்ரெய்னிங்": "training", "ஃப்ரீயா": "freeyaa", "ஃப்ரீ": "free",
+    "ப்ரீயா": "freeyaa", "ப்ரீ": "free", "கரெக்ட்தான்": "correct-dhaan", "ஆபீஸ்ல": "office-la",
+    "காலேஜில்": "college-yil", "யூஸ்லெஸ்": "useless", "எக்ஸிக்யூட்": "execute",
+    "எக்ஸிக்யூஷன்": "execution", "ஜெனரேட்": "generate", "லீட்": "lead", "எஸ்டேட்": "estate",
+    "சப்போஸ்": "suppose", "நார்மல்": "normal", "நார்மலா": "normal-aa",
+    "என்விரான்மென்ட்": "environment", "ஸ்டூடண்ட்ஸ்": "students", "கான்செப்ட்": "concept",
+    "சக்சஸ்": "success", "ஃபெயில்": "fail", "ப்ராஃபிட்": "profit", "இன்வெஸ்ட்": "invest",
+    "ஹேவ்": "have", "வித்": "with", "சோ": "so", "நோ": "no", "ஐ": "I",
     "பட்": "but", "காச்சு": "kaasu",
     "எங்க": "enga", "எங்கு": "enga", "எங்குப்": "enga", "போகணும்": "pogunum",
     "அவனுக்கு": "avanukku", "இப்போ": "ippo", "அப்போ": "appo", "என்ன": "enna",
@@ -279,6 +292,8 @@ def tamil_to_tanglish(text: str) -> str:
     if not re.search(r"[\u0B80-\u0BFF]", t_strip):
         return t_strip
     text = t_strip
+    # Handle Aytham + ப (ஃப = English 'f') cleanly before per-char transliteration (e.g. ஃப்ரீ -> free, never hpr)
+    text = text.replace("\u0B83\u0BAA", "f")
     out: List[str] = []
     n = len(text)
     i = 0
@@ -328,7 +343,7 @@ def tamil_to_tanglish(text: str) -> str:
     res_t = re.sub(r"ngk([aeiou])", r"ng\1", res_t)
     res_t = re.sub(r"ngg([aeiou])", r"ng\1", res_t)
     res_t = re.sub(r"nth([aeiou])", r"ndh\1", res_t)
-    res_t = res_t.replace("chch", "ch").replace("thth", "th")
+    res_t = res_t.replace("chch", "ch").replace("thth", "th").replace("njch", "nj")
     res_t = re.sub(r"o{2,}", "oo", res_t)
     res_t = re.sub(r"a{3,}", "aa", res_t)
     res_t = re.sub(r"\b([bcdfghjklmnpqrstvwxyz])\1+", r"\1", res_t)
@@ -513,7 +528,7 @@ class PersonTracker:
                     ):
                         if yunet_cand.exists():
                             try:
-                                ydet = cv2.FaceDetectorYN.create(str(yunet_cand), "", (640, 360), 0.50, 0.30, 20)
+                                ydet = cv2.FaceDetectorYN.create(str(yunet_cand), "", (640, 360), 0.35, 0.30, 20)
                                 if ydet is not None:
                                     self._yunet = ydet
                                     break
@@ -732,9 +747,11 @@ class PersonTracker:
                         rx, ry, lx, ly = float(row[4]), float(row[5]), float(row[6]), float(row[7])
                         mrx, mry, mlx, mly = float(row[10]), float(row[11]), float(row[12]), float(row[13])
                         conf = float(row[14])
-                        if conf < 0.62 or fw_px < 12 or fh_px < 12:
+                        if conf < 0.45 or fw_px < 12 or fh_px < 12:
                             continue
-                        if max(ry, ly) >= min(mry, mly) or max(fx, fy) < -10:
+                        eye_mid_y = (ry + ly) * 0.5
+                        mouth_mid_y = (mry + mly) * 0.5
+                        if eye_mid_y >= mouth_mid_y - 2.0 or max(fx, fy) < -10:
                             continue
                         cx = ((fx + fw_px * 0.5) / float(sw)) * self.width
                         cy = ((fy + fh_px * 0.5) / float(sh)) * self.height
@@ -746,6 +763,7 @@ class PersonTracker:
                         speech_mot = 0.0
                         if gray2_raw is not None:
                             dx_h, dy_h = 0, 0
+                            match_ok = False
                             tx0 = max(0, int(fx + fw_px * 0.12))
                             tx1 = min(sw, int(fx + fw_px * 0.88))
                             ty0 = max(0, int(fy + fh_px * 0.08))
@@ -761,7 +779,8 @@ class PersonTracker:
                                 if sx_b - sx_a > (tx1 - tx0) + 2 and sy_b - sy_a > (ty1 - ty0) + 2:
                                     res_mt = cv2.matchTemplate(gray2_raw[sy_a:sy_b, sx_a:sx_b], tmpl, cv2.TM_CCOEFF_NORMED)
                                     _, max_c, _, max_loc = cv2.minMaxLoc(res_mt)
-                                    if max_c >= 0.45:
+                                    if max_c >= 0.66:
+                                        match_ok = True
                                         dx_h = (sx_a + int(max_loc[0])) - tx0
                                         dy_h = (sy_a + int(max_loc[1])) - ty0
 
@@ -797,7 +816,11 @@ class PersonTracker:
                                 fp2 = gray2_raw[fy_a2:fy_a2 + (fy_b - fy_a), fx_a2:fx_a2 + (fx_b - fx_a)].astype(np.float32)
                                 f_diff = float(np.abs((fp2 - float(fp2.mean())) - (fp1 - float(fp1.mean()))).mean())
 
-                            lip_speak = min(5.5, max(0.0, m_diff - max(1.8, f_diff * 0.80)))
+                            # Only award strong lip-speech boost when head tracking is stable (head turns/hair blur capped)
+                            if match_ok and f_diff <= 4.5:
+                                lip_speak = min(5.0, max(0.0, m_diff - max(1.8, f_diff * 0.90)))
+                            else:
+                                lip_speak = 0.25 if m_diff > 2.2 else 0.0
                             bx_t0 = max(0, int(fx - fw_px * 0.6))
                             bx_t1 = min(sw, int(fx + fw_px * 1.6))
                             by_t0 = max(0, int(fy + fh_px * 1.0))
@@ -807,10 +830,10 @@ class PersonTracker:
                                 if (motion_map is not None and bx_t1 > bx_t0 and by_t1 > by_t0)
                                 else 0.0
                             )
-                            speech_mot = lip_speak * 2.2 + min(2.6, torso_m * 0.8)
+                            speech_mot = lip_speak * 2.8 + min(1.8, torso_m * 0.6)
 
-                        size_bonus = min(0.65, (fh / max(1.0, self.height)) * 2.2)
-                        score = speech_mot + conf * 2.5 + size_bonus
+                        size_bonus = min(0.45, (fh / max(1.0, self.height)) * 1.8)
+                        score = speech_mot + conf * 1.6 + size_bonus
                         faces.append((cx, cy, fw, fh, score))
             except Exception:
                 faces = []
@@ -851,7 +874,7 @@ class PersonTracker:
                         sy1 = min(sh, int(by) + int(bh * 0.88))
                         if sx1 > sx0 and sy1 > sy0:
                             skin_frac = float(skin_bin[sy0:sy1, sx0:sx1].mean())
-                            if skin_frac < 0.08:
+                            if skin_frac < 0.14:
                                 continue
                         qual_val = (0.95 if idx_c == 0 else 0.78) if not is_prof else 0.42
                         raw_boxes.append((rx, int(by), int(bw), int(bh), qual_val))
@@ -1196,14 +1219,17 @@ class PersonTracker:
                     # Strictly track detections in the speaking presenter's vertical elevation band while following horizontal walking smoothly
                     in_speaker_corridor = [
                         f for f in faces
-                        if abs(f[1] - anchor_cy) <= self.height * 0.14
-                        and abs(f[0] - run_cx) <= self.width * 0.36
+                        if abs(f[1] - anchor_cy) <= self.height * 0.16
+                        and abs(f[0] - run_cx) <= self.width * 0.42
                     ]
                     if in_speaker_corridor:
                         chosen = max(
                             in_speaker_corridor,
-                            key=lambda f: f[4] - (abs(f[0] - run_cx) / max(1.0, self.width)) * 2.2,
+                            key=lambda f: f[4] - (abs(f[0] - run_cx) / max(1.0, self.width)) * 2.0,
                         )
+                    else:
+                        # Camera switched to a questioner/different angle where anchor isn't visible — track the clearest visible speaker
+                        chosen = max(faces, key=lambda f: f[4])
                 elif self.reel_speaker_mode == "dialogue" and len(self.speaker_anchors) >= 2:
                     # Hysteresis across 2 speakers: require 2 consecutive probes (~1.1s) decisively beating current speaker
                     cur_matches = [f for f in faces if abs(f[0] - run_cx) <= self.width * 0.18 and abs(f[1] - run_cy) <= self.height * 0.14]
@@ -1454,7 +1480,7 @@ def _get_spell_tools() -> Tuple[Any, Any]:
     return _SPELL_TOOLS_CACHE
 
 
-_TANGLISH_PROTECT_SUFFIX_RE = re.compile(r"(?:aa|aana|la|oda|kku|dhukku|nu|dhaan|illa|irukku|panna|poraan|poren|poreenga|mudich|kelvi|unmai|enna|appo|ippo|vae|ve|ppaa|paa|nga|um|ttum|dhu|thu|chu|vaan|vaanga|irukken|irundha|pochu)$")
+_TANGLISH_PROTECT_SUFFIX_RE = re.compile(r"(?:aa|aana|la|oda|kku|dhukku|nu|dhaan|illa|irukku|panna|panni|pannu|panra|poraan|poren|poreenga|ponga|vaanga|vandhu|solla|kekkura|mudiyadhu|maadhiri|annaikku|mudich|kelvi|unmai|enna|appo|ippo|vae|ve|ppaa|paa|nga|um|ttum|dhu|thu|chu|vaan|irukken|irundha|pochu)$")
 
 
 def _detect_lang_subprocess(wav_path: str, hf_cache: Path) -> Tuple[str, float]:
@@ -1581,9 +1607,31 @@ def _autocorrect_english_token(tok: str, strict_english: bool = False) -> str:
     return f"{pre}{fixed}{post}"
 
 
+_COMMON_SPOKEN_ENGLISH_LOANWORDS = (
+    "corporate", "college", "training", "trainer", "client", "office", "culture",
+    "staff", "weekly", "dress", "code", "shorts", "pant", "vest", "free", "useless",
+    "execute", "execution", "generate", "lead", "estate", "real", "basic", "idea",
+    "business", "market", "program", "student", "students", "concept", "success",
+    "profit", "budget", "project", "system", "online", "support", "control",
+    "normal", "special", "company", "founder", "startup", "worker", "manager",
+    "partner", "salary", "placement", "problem", "solution", "focus", "target",
+    "skills", "network", "marketing", "friend", "friends", "happy", "daily",
+    "video", "videos", "photo", "shorts", "reels", "phone", "laptop", "question",
+)
+
+
+def _phonetic_skel(s: str) -> str:
+    low = re.sub(r"[^a-z]", "", s.lower())
+    low = low.replace("hp", "f").replace("ph", "f")
+    low = re.sub(r"([a-z])\1+", r"\1", low)
+    low = low.replace("c", "k").replace("q", "k").replace("w", "v").replace("z", "s")
+    low = re.sub(r"[aeiouyh]", "", low).replace("t", "d").replace("p", "b")
+    return low
+
+
 def _recover_tamil_loanword_with_en(tok: str, en_ref_words: List[str]) -> str:
-    """Recovers phonetic Tamil-transliterated English words (e.g. 'tiraivar' -> 'driver') using rapidfuzz + en-IN hints."""
-    if not tok or not en_ref_words:
+    """Recovers phonetic Tamil-transliterated English words (e.g. 'kaarpparet' -> 'corporate') cleanly."""
+    if not tok:
         return tok
     low = re.sub(r"[^a-z]", "", tok.lower())
     if len(low) < 4 or _TANGLISH_PROTECT_SUFFIX_RE.search(low):
@@ -1593,16 +1641,29 @@ def _recover_tamil_loanword_with_en(tok: str, en_ref_words: List[str]) -> str:
         return tok
     try:
         from rapidfuzz import fuzz  # type: ignore
-        skel_ta = re.sub(r"[aeiouyh]", "", low).replace("t", "d").replace("p", "b")
-        for ew in en_ref_words:
+        norm_tok = low.replace("hp", "f").replace("ph", "f").replace("k", "c")
+        skel_ta = _phonetic_skel(low)
+        cands: List[str] = list(en_ref_words or [])
+        cands.extend(_COMMON_SPOKEN_ENGLISH_LOANWORDS)
+        best_word = ""
+        best_score = 0.0
+        for ew in cands:
             elow = re.sub(r"[^a-z]", "", ew.lower())
             if len(elow) < 4:
                 continue
-            if sp_obj is not None and elow not in sp_obj:
+            if ew in (en_ref_words or ()) and sp_obj is not None and elow not in sp_obj:
                 continue
-            skel_en = re.sub(r"[aeiouyh]", "", elow).replace("t", "d").replace("p", "b")
-            if len(skel_en) >= 3 and fuzz.ratio(skel_ta, skel_en) >= 78 and fuzz.ratio(low, elow) >= 62:
-                return ew
+            skel_en = _phonetic_skel(elow)
+            if len(skel_en) < 3:
+                continue
+            sc_sk = fuzz.ratio(skel_ta, skel_en)
+            sc_ch = max(fuzz.ratio(low, elow), fuzz.ratio(norm_tok, elow))
+            comb = sc_sk * 0.58 + sc_ch * 0.42
+            if sc_sk >= 76 and sc_ch >= 54 and comb > best_score:
+                best_score = comb
+                best_word = ew
+        if best_word:
+            return best_word
     except Exception:
         pass
     return tok
@@ -1762,8 +1823,8 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
         speech_thr = max(bg_med * 2.15, act_p65 * 0.25, 165.0)
         is_sp = all_rms >= speech_thr
 
-        # Close brief inter-syllable dips < 0.22s (11 bins)
-        min_gap_bins = 11
+        # Close natural inter-word breath dips < 0.44s (22 bins) so SR retains full sentence context
+        min_gap_bins = 22
         closed = is_sp.copy()
         gi = 0
         while gi < n_bins:
@@ -1787,15 +1848,15 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
                 t0_u = max(0.0, ui * 0.02 - 0.04)
                 t1_u = min(total_dur, uj * 0.02 + 0.05)
                 if t1_u - t0_u >= 0.42:
-                    # Split overly long >5.2s monologue islands strictly at deepest acoustic energy dip
+                    # Split overly long >6.4s monologue islands strictly at deepest acoustic energy dip
                     cur_a = t0_u
-                    while t1_u - cur_a > 5.2:
-                        lo_b = int((cur_a + 2.2) / 0.02)
-                        hi_b = min(n_bins - 1, int((cur_a + 4.9) / 0.02))
+                    while t1_u - cur_a > 6.4:
+                        lo_b = int((cur_a + 2.6) / 0.02)
+                        hi_b = min(n_bins - 1, int((cur_a + 6.0) / 0.02))
                         if hi_b > lo_b:
                             best_b = lo_b + int(np.argmin(all_rms[lo_b:hi_b + 1]))
                             cut_t = round(best_b * 0.02, 3)
-                            if cut_t - cur_a >= 1.2:
+                            if cut_t - cur_a >= 1.5:
                                 utterances.append((round(cur_a, 3), cut_t))
                                 cur_a = cut_t
                                 continue
@@ -1833,8 +1894,8 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
             if i1 <= i0:
                 i0, i1 = 0, len(sub_rms)
             eff_rms = sub_rms[i0:i1]
-            # Emphasize active vocal speech over silent pauses
-            bin_w = np.where(eff_rms >= u_thr * 0.72, 1.0 + np.minimum(1.6, eff_rms / max(1.0, u_thr * 2.0)), 0.01)
+            # Emphasize active vocal speech strictly over pauses so subtitle timestamps lock <=50ms
+            bin_w = np.where(eff_rms >= u_thr * 0.72, 1.0 + np.minimum(1.8, eff_rms / max(1.0, u_thr * 1.9)), 0.002)
             cum_w = np.concatenate([[0.0], np.cumsum(bin_w)])
             cum_w /= max(1e-6, float(cum_w[-1]))
             bin_times = np.linspace(u0 + i0 * 0.02, min(u1, u0 + i1 * 0.02), len(eff_rms) + 1)
@@ -1872,7 +1933,7 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
 
         # Map existing fluent Whisper English segments if present inside an utterance
         rec = sr.Recognizer()
-        rec.operation_timeout = 4.5
+        rec.operation_timeout = 6.0
         consec_net_failures = 0
         sp_obj, _ = _get_spell_tools()
         tamil_ct2_snaps = glob.glob(
@@ -4791,12 +4852,13 @@ def _resolve_bgm_with_beats(
         if power_only:
             entries = power_only
 
-    def _entry_score(e: Dict[str, Any]) -> Tuple[int, int, int, int, str]:
+    def _entry_score(e: Dict[str, Any]) -> Tuple[int, int, int, int, int, str]:
         p: Path = e["_abs_path"]
         in_sess = 1 if p.name in sess_set else 0
         in_recent = 1 if p.name in recent_set else 0
         e_mood = str(e.get("mood") or "motivational").lower()
         mood_pen = 0 if e_mood == mood else (1 if {e_mood, mood} <= {"energetic", "motivational"} or {e_mood, mood} <= {"emotional", "romantic"} else 2)
+        curated_pen = 0 if p.name.startswith("tamil-") else 1
         tamil_pen = 0 if bool(e.get("tamil_vibe")) else 1
         bpm = float(e.get("bpm") or 105.0)
         if pace == "fast":
@@ -4806,8 +4868,8 @@ def _resolve_bgm_with_beats(
         else:
             bpm_pen = 0 if 90 <= bpm <= 130 else 1
         tag_hits = sum(1 for tg in (e.get("tags") or []) if str(tg).lower() in low_topic)
-        # Strict mood match ALWAYS outranks recency so speeches never drift into romantic/love melodies
-        return (mood_pen, in_sess, in_recent, tamil_pen + bpm_pen - min(1, tag_hits), p.name)
+        # Prioritize authentic curated Tamil song/BGM tracks + strict mood match + mildness under speech
+        return (mood_pen, curated_pen, in_sess, in_recent, tamil_pen + bpm_pen - min(1, tag_hits), p.name)
 
     ranked = sorted(entries, key=_entry_score)
     chosen_entry = ranked[(reel_index - 1) % max(1, min(3, len(ranked)))] if Path(ranked[0]["_abs_path"]).name in sess_set else ranked[0]
@@ -5194,18 +5256,16 @@ def render_single_reel(
                     raw_transition_points.append((round(p_em, 3), "punch_in"))
         raw_transition_points.sort(key=lambda x: x[0])
 
-        trans_palette = ("cross_dissolve", "whip_blur", "zoom_punch", "dip_black")
+        trans_palette = ("cross_dissolve", "soft_fade")
         trans_dur_map = {
-            "cross_dissolve": 0.18,
-            "whip_blur": 0.16,
-            "zoom_punch": 0.14,
-            "dip_black": 0.12,
+            "cross_dissolve": 0.16,
+            "soft_fade": 0.14,
         }
         for pt_idx, (pt_t, pt_src) in enumerate(raw_transition_points):
             if transition_seq and abs(pt_t - transition_seq[-1][0]) < 0.45:
                 continue
             if pt_src in ("broll_in", "broll_out"):
-                t_kind = ("cross_dissolve", "whip_blur", "zoom_punch", "cross_dissolve", "dip_black")[pt_idx % 5]
+                t_kind = "cross_dissolve"
             else:
                 t_kind = trans_palette[pt_idx % len(trans_palette)]
             if len(transition_seq) >= 2 and transition_seq[-1][1] == t_kind and transition_seq[-2][1] == t_kind:
@@ -5217,39 +5277,36 @@ def render_single_reel(
         if _reserve_sfx(0.05, 0.7):
             ev_title_pop = _pick_sync_sfx(
                 sfx_kit_root, sfx_catalog,
-                ("pops", "whooshes"), ("soft", "medium"),
+                ("pops", "whooshes"), ("soft",),
                 session_used_sfx, sfx_hist_set, pop_path,
-                base_vol_db=-18.5, target_t=0.05, ease_lead_s=0.0, kind="title_pop",
+                base_vol_db=-21.5, target_t=0.05, ease_lead_s=0.0, kind="title_pop",
             )
             if ev_title_pop:
-                ev_title_pop["vol_db"] = min(-17.0, max(-20.5, float(ev_title_pop.get("vol_db", -18.5))))
+                ev_title_pop["vol_db"] = min(-19.5, max(-23.5, float(ev_title_pop.get("vol_db", -21.5))))
                 sfx_events.append(ev_title_pop)
 
         sfx_cat_for_trans = {
             "cross_dissolve": ("whooshes", "swishes-and-zips"),
-            "whip_blur": ("swishes-and-zips", "swipes"),
-            "zoom_punch": ("impacts", "cinematic-hits"),
-            "dip_black": ("whooshes", "cinematic-hits"),
+            "soft_fade": ("swishes-and-zips", "whooshes"),
         }
-        # Matching SFX on EVERY transition/cut/B-roll change, frame-synced and strictly under speech volume
+        # Matching soft SFX on transition/cut/B-roll change, frame-synced and mild under speech volume
         for t_ev, t_kind, _t_d in transition_seq:
             if _reserve_sfx(t_ev, 0.85):
-                is_hit = t_kind in ("zoom_punch", "flash_cut")
                 ev_t = _pick_sync_sfx(
                     sfx_kit_root,
                     sfx_catalog,
                     sfx_cat_for_trans.get(t_kind, ("whooshes", "swishes-and-zips")),
-                    ("soft", "medium"),
+                    ("soft",),
                     session_used_sfx,
                     sfx_hist_set,
-                    hit_path if is_hit else whoosh_path,
-                    base_vol_db=-17.5 if is_hit else -18.5,
+                    whoosh_path,
+                    base_vol_db=-21.5,
                     target_t=t_ev,
                     ease_lead_s=0.0,
-                    kind="hit" if is_hit else "whoosh",
+                    kind="whoosh",
                 )
                 if ev_t:
-                    ev_t["vol_db"] = min(-16.8, max(-20.5, float(ev_t.get("vol_db", -18.0))))
+                    ev_t["vol_db"] = min(-19.5, max(-23.5, float(ev_t.get("vol_db", -21.5))))
                     sfx_events.append(ev_t)
 
         # Rule 4.3: Emphasis SFX for numbers/price reveals, key trigger words, and reactions/punch-ins
@@ -5619,7 +5676,7 @@ def render_single_reel(
             if local_punches:
                 p_cond = "+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in local_punches[:4])
                 y_fac = "0.45" if pad_after else "0.28"
-                seg_fc = seg_fc[:-len("[vseg]")] + f",scale=w='1080*(1+0.11*min(1,{p_cond}))':h='1920*(1+0.11*min(1,{p_cond}))':eval=frame,crop=1080:1920:(iw-1080)/2:(ih-1920)*{y_fac},setsar=1[vseg]"
+                seg_fc = seg_fc[:-len("[vseg]")] + f",scale=w='1080*(1+0.05*min(1,{p_cond}))':h='1920*(1+0.05*min(1,{p_cond}))':eval=frame,crop=1080:1920:(iw-1080)/2:(ih-1920)*{y_fac},setsar=1[vseg]"
         tl_cursor += seg_dur + (1.0 if idx == pause_after_idx else 0.0)
         seg_out = tmp_dir / f"seg_{reel_index}_{idx}.mp4"
         seg_src_ss = render_win_start + float(seg["start"])
@@ -5811,30 +5868,13 @@ def render_single_reel(
         ff_inputs.extend(["-threads", "1", "-i", str(ev["path"])])
         next_in_idx += 1
 
-    # Global Rule 4.1: Fast smooth transitions (NEVER bright white flash flickers) on cuts & B-roll seams
+    # Global Rule 4.1: Simple clean transitions (subtle soft alpha dissolve, zero blur smearing or harsh flashes)
     trans_by_t = {round(t_ev, 3): t_kind for t_ev, t_kind, _ in transition_seq}
-    zoom_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind in ("zoom_punch", "flash_cut")][:10]
-    whip_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind == "whip_blur"][:10]
-    dip_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind == "dip_black"][:10]
+    soft_fade_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind == "soft_fade"][:10]
     trans_filters: List[str] = []
-    if whip_windows or zoom_windows:
-        scale_terms: List[str] = []
-        if whip_windows:
-            w_cond = "+".join(f"between(t,{max(0.0, ct - 0.08):.3f},{ct + 0.08:.3f})" for ct in whip_windows)
-            scale_terms.append(f"0.12*min(1,{w_cond})")
-        else:
-            w_cond = ""
-        if zoom_windows:
-            z_cond = "+".join(f"between(t,{max(0.0, ct - 0.07):.3f},{ct + 0.07:.3f})" for ct in zoom_windows)
-            scale_terms.append(f"0.08*min(1,{z_cond})")
-        s_expr = "+".join(scale_terms)
-        trans_filters.append(f"scale=w='trunc(1080*(1+{s_expr})/2)*2':h='trunc(1920*(1+{s_expr})/2)*2':eval=frame")
-        trans_filters.append("crop=1080:1920:(iw-1080)/2:(ih-1920)/2")
-        if w_cond:
-            trans_filters.append(f"avgblur=sizeX=28:sizeY=2:enable='{w_cond}'")
-    if dip_windows:
-        d_cond = "+".join(f"between(t,{max(0.0, ct - 0.06):.3f},{ct + 0.06:.3f})" for ct in dip_windows)
-        trans_filters.append(f"eq=brightness=-0.36:enable='{d_cond}'")
+    if soft_fade_windows:
+        s_cond = "+".join(f"between(t,{max(0.0, ct - 0.05):.3f},{ct + 0.05:.3f})" for ct in soft_fade_windows)
+        trans_filters.append(f"eq=brightness=-0.08:enable='{s_cond}'")
     trans_chain = ("," + ",".join(trans_filters)) if trans_filters else ""
 
     filter_parts = [f"[0:v]{color_grade}{trans_chain}[vstyled]"]
@@ -5857,27 +5897,23 @@ def render_single_reel(
         ts = float(slot["timeline_start"])
         te = float(slot["timeline_end"])
         bd = float(slot["dur"])
-        # Global Rule 5.5 + Rule 4.1: Exact same color grade + dynamic eased PIP/whip/fade B-roll motion
-        slot_t_kind = trans_by_t.get(round(ts, 3), "cross_dissolve") if effective_transitions_on else "cut"
+        # Global Rule 5.5 + Rule 4.1: Exact same color grade + simple clean dissolve on B-roll seams
         is_cardone_pip = (style_id == "ref-cardone-glow" and b_idx % 2 == 1 and ts >= 3.1)
         if not effective_transitions_on:
             fade_in_out = ""
         else:
-            fade_d = 0.16 if slot_t_kind in ("cross_dissolve", "dip_black", "whip_blur") else 0.10
+            fade_d = 0.16
             fade_out_b = max(0.25, bd - fade_d)
             fade_in_out = f",format=yuva420p,fade=t=in:st=0:d={fade_d:.2f}:alpha=1,fade=t=out:st={fade_out_b:.3f}:d={fade_d:.2f}:alpha=1"
         if is_cardone_pip:
             slot_fmt = "scale=800:360:force_original_aspect_ratio=increase,crop=800:360,setsar=1"
             pip_border = ",pad=808:368:4:4:color=white@0.96"
-            bx_expr = f"if(lt(t-{ts:.3f},0.20),80+round(1020*(1-(t-{ts:.3f})/0.20)*(1-(t-{ts:.3f})/0.20)),80)"
+            bx_expr = "80"
             by_expr = str(cardone_pip_y)
         else:
             slot_fmt = broll_v_fmt
             pip_border = ""
-            if effective_transitions_on and slot_t_kind == "whip_blur" and target_w == 1080 and broll_x == 0:
-                bx_expr = f"if(lt(t-{ts:.3f},0.18),round(1080*(1-(t-{ts:.3f})/0.18)*(1-(t-{ts:.3f})/0.18)),0)"
-            else:
-                bx_expr = str(broll_x)
+            bx_expr = str(broll_x)
             by_expr = str(broll_y)
         pix_wrap = ",format=yuva420p" if fade_in_out else ""
         filter_parts.append(
@@ -5934,7 +5970,8 @@ def render_single_reel(
 
         if use_bgm and bgm_in_idx is not None:
             fade_out_st = max(0.0, total_timeline_dur - 1.5)
-            bgm_base_i = -21.0 if (has_audio and dialog_in_idx is not None) else -16.0
+            # Dialogue is normalized to -14 LUFS; keep Tamil BGM MILD (~-19.5 dB under speech = -33.5 LUFS, ducking slightly more during voice)
+            bgm_base_i = -33.5 if (has_audio and dialog_in_idx is not None) else -18.0
             bgm_start_s = max(0.0, float(bgm_meta.get("bgm_trim_start") or 0.0))
             bgm_loop_e = float(bgm_meta.get("bgm_loop_end") or 0.0)
             has_loop_bounds = bgm_loop_e > bgm_start_s + 4.0
@@ -5950,14 +5987,15 @@ def render_single_reel(
                 f"aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
                 f"{loop_seg},atrim=0:{total_timeline_dur:.3f},asetpts=PTS-STARTPTS,"
                 f"loudnorm=I={bgm_base_i:.1f}:TP=-2.0:LRA=5,"
-                "equalizer=f=2200:t=q:w=1.6:g=-2.5,"
-                "equalizer=f=420:t=q:w=1.2:g=-1.5,"
-                f"afade=t=in:st=0:d=0.35,afade=t=out:st={fade_out_st:.3f}:d=1.4[bgm_bed]"
+                "equalizer=f=1200:t=q:w=1.4:g=-3.0,"
+                "equalizer=f=2600:t=q:w=1.5:g=-3.5,"
+                "lowpass=f=9500,"
+                f"afade=t=in:st=0:d=0.45,afade=t=out:st={fade_out_st:.3f}:d=1.4[bgm_bed]"
             )
             if has_audio and dialog_in_idx is not None:
-                # Calibrated sidechain: warm audible Tamil melody (-18 to -22 dB under -14 LUFS speech, swells in pauses)
+                # Calibrated mild sidechain: smooth Tamil song/BGM (-19 to -22 dB under -14 LUFS voice, gently rises on pauses)
                 filter_parts.append(
-                    "[bgm_bed][dialog_sc]sidechaincompress=threshold=0.042:ratio=3.2:attack=18:release=250:makeup=1:level_sc=1[bgm_duck]"
+                    "[bgm_bed][dialog_sc]sidechaincompress=threshold=0.032:ratio=4.0:attack=15:release=320:makeup=1:level_sc=1[bgm_duck]"
                 )
                 mix_inputs.append("[bgm_duck]")
             else:
