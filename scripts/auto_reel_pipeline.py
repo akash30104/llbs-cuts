@@ -19,6 +19,9 @@ import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+os.environ.setdefault("OMP_NUM_THREADS", "2")
+os.environ.setdefault("MKL_NUM_THREADS", "2")
+
 
 TRIGGER_KEYWORDS = {
     # English & Tanglish viral triggers
@@ -145,8 +148,20 @@ _TAMIL_LOANWORD_MAP = {
     "கொஸ்டின்": "question", "கோஸ்டின்": "question", "லொகேஷன்": "location",
     "பேசிக்": "basic", "சூப்பர்": "super", "ரீச்": "reach",
     "டிரைவ்": "drive", "டிவோர்ஸ்": "divorce", "வீடியோ": "video",
-    "ஸ்டூடண்ட்": "student", "டீச்சர்": "teacher", "மார்க்கெட்": "market",
+    "ஸ்டூடண்ட்": "student", "டீச்சர்": "teacher", "மார்க்கெட்": "market", "மார்க்கெட்டிங்": "marketing",
     "ஃபோக்கஸ்": "focus", "கோல்": "goal", "டார்கெட்": "target",
+    "ஸ்கோப்": "scope", "கரெக்டா": "correct-aa", "கரெக்ட்": "correct",
+    "சாலரி": "salary", "சேலரி": "salary", "பிராப்ளம்": "problem", "ப்ராப்ளம்": "problem",
+    "சொல்யூஷன்": "solution", "ரெடி": "ready", "ஸ்கில்": "skill", "ஸ்கில்ஸ்": "skills",
+    "நாலெட்ஜ்": "knowledge", "மைண்ட்": "mind", "டவுட்": "doubt", "பாயிண்ட்": "point",
+    "பிளான்": "plan", "ப்ளான்": "plan", "கன்டன்ட்": "content", "ரீல்": "reel", "ரீல்ஸ்": "reels",
+    "ஃபால்லோ": "follow", "ஷேர்": "share", "லைக்": "like", "சேவ்": "save", "கமெண்ட்": "comment",
+    "ரிசல்ட்": "result", "லெவல்": "level", "பாஸ்": "boss", "சேலஞ்ச்": "challenge",
+    "ஆப்பர்சூனிட்டி": "opportunity", "பிராக்டிஸ்": "practice", "மெண்டர்": "mentor",
+    "டெக்னாலஜி": "technology", "சாப்ட்வேர்": "software", "புராஜெக்ட்": "project",
+    "சேல்ஸ்": "sales", "கிளையண்ட்": "client", "பட்ஜெட்": "budget", "புரோகிராம்": "program",
+    "பிளேஸ்மென்ட்": "placement", "பிலேஸ்மென்ட்": "placement", "பைல்ஸ்மென்ட்": "placement",
+    "பட்": "but", "காச்சு": "kaasu",
     "எங்க": "enga", "எங்கு": "enga", "எங்குப்": "enga", "போகணும்": "pogunum",
     "அவனுக்கு": "avanukku", "இப்போ": "ippo", "அப்போ": "appo", "என்ன": "enna",
     "இல்லனா": "illana", "இல்லைன்னா": "illana", "இல்லை": "illa",
@@ -309,6 +324,7 @@ def tamil_to_tanglish(text: str) -> str:
     res_t = re.sub(r"o{2,}", "oo", res_t)
     res_t = re.sub(r"a{3,}", "aa", res_t)
     res_t = re.sub(r"\b([bcdfghjklmnpqrstvwxyz])\1+", r"\1", res_t)
+    res_t = re.sub(r"\b(?:p[ai]l[ae]s[ae]?m[ae]nt|pilaisment|pilesment)\b", "placement", res_t, flags=re.IGNORECASE)
     return res_t
 
 
@@ -1257,22 +1273,19 @@ def _refine_words_with_wav_rms(wav_path: str, segs: List[Dict[str, Any]]) -> Non
                 if act_e - act_s >= 0.15:
                     s["start"], s["end"] = round(act_s, 3), round(act_e, 3)
 
-            # Smooth only bunched/zero-length runs (< 0.04s) without distorting valid Whisper DTW timestamps
+            # Resolve only zero-width tokens (< 0.04s) strictly inside remaining gap without pulling previous words early
             i = 0
             while i < len(words):
                 ws = float(words[i].get("start", s["start"]))
                 we = float(words[i].get("end", ws))
-                if we - ws < 0.045:
+                if we - ws < 0.04:
                     j = i
-                    while j + 1 < len(words) and float(words[j + 1].get("end", 0)) - float(words[j + 1].get("start", 0)) < 0.045:
+                    while j + 1 < len(words) and float(words[j + 1].get("end", 0)) - float(words[j + 1].get("start", 0)) < 0.04:
                         j += 1
-                    run_start = ws
-                    if i > 0 and float(words[i - 1]["end"]) - float(words[i - 1]["start"]) > 0.50:
-                        steal = min(0.45 * (float(words[i - 1]["end"]) - float(words[i - 1]["start"])), 0.18 * (j - i + 1))
-                        words[i - 1]["end"] = round(float(words[i - 1]["end"]) - steal, 3)
-                        run_start = float(words[i - 1]["end"])
-                    run_end = float(words[j + 1].get("start", s["end"])) if j + 1 < len(words) else float(s["end"])
-                    run_end = max(run_start + 0.14 * (j - i + 1), min(float(s["end"]), run_end))
+                    prev_end = float(words[i - 1]["end"]) if i > 0 else float(s["start"])
+                    run_start = max(ws, prev_end)
+                    nxt_bound = float(words[j + 1].get("start", s["end"])) if j + 1 < len(words) else float(s["end"])
+                    run_end = max(run_start + 0.08 * (j - i + 1), min(float(s["end"]), nxt_bound))
                     weights = [max(2, len(re.sub(r"[^A-Za-z0-9\u0B80-\u0BFF]", "", str(words[k].get("word", ""))))) for k in range(i, j + 1)]
                     tot_w = max(1, sum(weights))
                     cur = run_start
@@ -1331,12 +1344,13 @@ def _split_long_segment_sentences(seg: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -> None:
-    """Refines non-English / code-mixed segments with SpeechRecognition (ta-IN / en-IN)
-    anchored strictly onto Whisper's real spoken word-level DTW intervals and active vocal RMS,
-    with ZERO multi-segment 5.8s merging and ZERO silence-noise placeholders."""
+    """Rebuilds non-English / Tamil-English segments strictly along real acoustic speech islands
+    using Google ta-IN/en-IN SR (or cached fine-tuned ukta-app/whisper-tamil-ct2 offline fallback)
+    and aligns word timestamps to active vocal RMS bursts & syllable valleys."""
     if not segs:
         return
     try:
+        import glob
         import wave
         import numpy as np  # type: ignore
         import speech_recognition as sr  # type: ignore
@@ -1348,181 +1362,247 @@ def _upgrade_tamil_segments_with_sr(wav_path: str, segs: List[Dict[str, Any]]) -
         pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32)
         if n_ch > 1:
             pcm = pcm.reshape(-1, n_ch).mean(axis=1)
-        pad = np.zeros(int(sr_hz * 0.30), dtype=np.int16)
-        rec = sr.Recognizer()
-        rec.operation_timeout = 5
-        consec_net_failures = 0
+        if len(pcm) < sr_hz * 0.4:
+            return
+        pad = np.zeros(int(sr_hz * 0.28), dtype=np.int16)
+        total_dur = len(pcm) / float(sr_hz)
 
-        # Split any long Whisper segment on >= 0.25s pauses BEFORE querying SR so each clip is tight (<= 3.2s)
-        pre_split: List[Dict[str, Any]] = []
-        for s in segs:
-            orig_w = s.get("words") or []
-            s_dur = float(s.get("end", 0)) - float(s.get("start", 0))
-            if len(orig_w) >= 4 and s_dur > 2.8:
-                cur_chunk: List[Dict[str, Any]] = []
-                for wi, w in enumerate(orig_w):
-                    cur_chunk.append(w)
-                    gap_n = (float(orig_w[wi + 1]["start"]) - float(w["end"])) if wi + 1 < len(orig_w) else 0.0
-                    cur_len = float(cur_chunk[-1]["end"]) - float(cur_chunk[0]["start"])
-                    if (gap_n >= 0.24 and len(cur_chunk) >= 2) or (cur_len >= 2.8 and gap_n >= 0.12 and len(cur_chunk) >= 3):
-                        tx = " ".join(str(x.get("word", "")).strip() for x in cur_chunk)
-                        pre_split.append({
-                            "start": float(cur_chunk[0]["start"]),
-                            "end": float(cur_chunk[-1]["end"]),
-                            "text": tx,
-                            "en_text": _tanglish_and_topics(tx),
-                            "words": list(cur_chunk),
-                        })
-                        cur_chunk = []
-                if cur_chunk:
-                    tx = " ".join(str(x.get("word", "")).strip() for x in cur_chunk)
-                    pre_split.append({
-                        "start": float(cur_chunk[0]["start"]),
-                        "end": float(cur_chunk[-1]["end"]),
-                        "text": tx,
-                        "en_text": _tanglish_and_topics(tx),
-                        "words": list(cur_chunk),
-                    })
+        # Build 20ms vocal RMS envelope to detect real acoustic breath utterances (never cut mid-word)
+        bin_samp = max(1, int(sr_hz * 0.02))
+        n_bins = len(pcm) // bin_samp
+        if n_bins < 15:
+            return
+        all_rms = np.sqrt(np.mean(pcm[: n_bins * bin_samp].reshape(n_bins, bin_samp) ** 2, axis=1) + 1e-6)
+        bg_med = float(np.percentile(all_rms, 18))
+        act_p65 = float(np.percentile(all_rms, 65))
+        speech_thr = max(bg_med * 2.15, act_p65 * 0.25, 165.0)
+        is_sp = all_rms >= speech_thr
+
+        # Close brief inter-syllable dips < 0.22s (11 bins)
+        min_gap_bins = 11
+        closed = is_sp.copy()
+        gi = 0
+        while gi < n_bins:
+            if not closed[gi]:
+                gj = gi
+                while gj < n_bins and not closed[gj]:
+                    gj += 1
+                if gi > 0 and gj < n_bins and (gj - gi) <= min_gap_bins:
+                    closed[gi:gj] = True
+                gi = gj
             else:
-                pre_split.append(s)
-        segs[:] = pre_split
+                gi += 1
+
+        utterances: List[Tuple[float, float]] = []
+        ui = 0
+        while ui < n_bins:
+            if closed[ui]:
+                uj = ui
+                while uj < n_bins and closed[uj]:
+                    uj += 1
+                t0_u = max(0.0, ui * 0.02 - 0.04)
+                t1_u = min(total_dur, uj * 0.02 + 0.05)
+                if t1_u - t0_u >= 0.42:
+                    # Split overly long >5.2s monologue islands strictly at deepest acoustic energy dip
+                    cur_a = t0_u
+                    while t1_u - cur_a > 5.2:
+                        lo_b = int((cur_a + 2.2) / 0.02)
+                        hi_b = min(n_bins - 1, int((cur_a + 4.9) / 0.02))
+                        if hi_b > lo_b:
+                            best_b = lo_b + int(np.argmin(all_rms[lo_b:hi_b + 1]))
+                            cut_t = round(best_b * 0.02, 3)
+                            if cut_t - cur_a >= 1.2:
+                                utterances.append((round(cur_a, 3), cut_t))
+                                cur_a = cut_t
+                                continue
+                        break
+                    if t1_u - cur_a >= 0.42:
+                        utterances.append((round(cur_a, 3), round(t1_u, 3)))
+                ui = uj
+            else:
+                ui += 1
+
+        if not utterances:
+            return
 
         def _syllable_weight(tok: str) -> float:
-            # Measure approximate spoken syllable/vowel count rather than raw Unicode byte count
             clean_en = re.sub(r"[^a-z]", "", tok.lower())
             if clean_en:
                 syl = len(re.findall(r"[aeiouy]+", clean_en))
-                return float(max(1.5, min(6.0, syl * 1.4 + len(clean_en) * 0.22)))
+                return float(max(1.4, min(6.0, syl * 1.35 + len(clean_en) * 0.22)))
             clean_ta = re.sub(r"[^\u0B80-\u0BFF]", "", tok)
             if clean_ta:
                 vowels = sum(1 for c in clean_ta if ("\u0B85" <= c <= "\u0B94") or ("\u0B95" <= c <= "\u0BB9"))
                 pullis = clean_ta.count("\u0BCD")
                 syl = max(1, vowels - pullis)
-                return float(max(1.6, min(6.5, syl * 1.35)))
+                return float(max(1.5, min(6.5, syl * 1.35)))
             return 2.0
 
-        for s in segs:
-            g_st = max(0.0, float(s["start"]))
-            g_en = min(len(pcm) / float(sr_hz), float(s["end"]))
-            g_dur = g_en - g_st
-            if g_dur < 0.45:
+        def _align_tokens_to_envelope(tokens: List[str], u0: float, u1: float) -> Tuple[float, float, List[Dict[str, Any]]]:
+            b0 = max(0, int(u0 / 0.02))
+            b1 = min(n_bins, max(b0 + 2, int(np.ceil(u1 / 0.02))))
+            sub_rms = all_rms[b0:b1]
+            u_thr = max(float(np.percentile(sub_rms, 15)) * 2.0, float(np.percentile(sub_rms, 65)) * 0.26, 150.0)
+            act = np.where(sub_rms >= u_thr * 0.72)[0]
+            i0 = max(0, int(act[0]) - 1) if len(act) else 0
+            i1 = min(len(sub_rms), int(act[-1]) + 2) if len(act) else len(sub_rms)
+            if i1 <= i0:
+                i0, i1 = 0, len(sub_rms)
+            eff_rms = sub_rms[i0:i1]
+            # Emphasize active vocal speech over silent pauses
+            bin_w = np.where(eff_rms >= u_thr * 0.72, 1.0 + np.minimum(1.6, eff_rms / max(1.0, u_thr * 2.0)), 0.01)
+            cum_w = np.concatenate([[0.0], np.cumsum(bin_w)])
+            cum_w /= max(1e-6, float(cum_w[-1]))
+            bin_times = np.linspace(u0 + i0 * 0.02, min(u1, u0 + i1 * 0.02), len(eff_rms) + 1)
+
+            weights = [_syllable_weight(t) for t in tokens]
+            tot_w = max(1e-6, sum(weights))
+            fracs = [0.0]
+            acc_w = 0.0
+            for wt in weights:
+                acc_w += wt
+                fracs.append(acc_w / tot_w)
+            raw_bounds = np.interp(fracs, cum_w, bin_times)
+
+            # Snap interior word cuts toward nearest vocal RMS valley within +-90ms for syllable precision
+            snapped = [float(raw_bounds[0])]
+            for bi_idx in range(1, len(raw_bounds) - 1):
+                bt = float(raw_bounds[bi_idx])
+                k_mid = max(0, min(n_bins - 1, int(round(bt / 0.02))))
+                k_lo = max(b0 + i0 + 1, k_mid - 4)
+                k_hi = min(b0 + i1 - 1, k_mid + 4)
+                if k_hi > k_lo:
+                    k_min = k_lo + int(np.argmin(all_rms[k_lo:k_hi + 1]))
+                    cand_t = k_min * 0.02
+                    if cand_t > snapped[-1] + 0.06 and cand_t < float(raw_bounds[-1]) - 0.06 * (len(raw_bounds) - 1 - bi_idx):
+                        bt = cand_t
+                snapped.append(bt)
+            snapped.append(float(raw_bounds[-1]))
+
+            out_w: List[Dict[str, Any]] = []
+            for wi, tok in enumerate(tokens):
+                ws = float(snapped[wi])
+                we = max(ws + 0.08, float(snapped[wi + 1]))
+                out_w.append({"word": tok, "start": round(ws, 3), "end": round(we, 3)})
+            return round(float(out_w[0]["start"]), 3), round(float(out_w[-1]["end"]), 3), out_w
+
+        # Map existing fluent Whisper English segments if present inside an utterance
+        rec = sr.Recognizer()
+        rec.operation_timeout = 4.5
+        consec_net_failures = 0
+        tamil_ct2_snaps = glob.glob(r"D:\hf-cache\models--ukta-app--whisper-tamil-ct2\snapshots\*")
+        tamil_ct2_model = None
+
+        upgraded_segs: List[Dict[str, Any]] = []
+        for u0, u1 in utterances:
+            wh_words_in_u = [
+                w for s in segs for w in (s.get("words") or [])
+                if (float(w.get("start", 0)) + float(w.get("end", 0))) * 0.5 >= u0 - 0.05
+                and (float(w.get("start", 0)) + float(w.get("end", 0))) * 0.5 <= u1 + 0.05
+            ]
+            ascii_words = [
+                w for w in wh_words_in_u
+                if re.fullmatch(r"[A-Za-z0-9'\-.,?!]+", str(w.get("word", "")).strip())
+            ]
+            is_fluent_en = (
+                len(wh_words_in_u) >= 2
+                and len(ascii_words) / float(len(wh_words_in_u)) >= 0.85
+                and not any(re.search(r"[\u0B80-\u0BFF]", str(w.get("word", ""))) for w in wh_words_in_u)
+            )
+            if is_fluent_en:
+                tx_en = " ".join(str(w.get("word", "")).strip() for w in wh_words_in_u)
+                upgraded_segs.append({
+                    "start": round(float(wh_words_in_u[0]["start"]), 3),
+                    "end": round(float(wh_words_in_u[-1]["end"]), 3),
+                    "text": tx_en,
+                    "en_text": tx_en,
+                    "words": list(wh_words_in_u),
+                })
                 continue
-            seg_arr = pcm[int(g_st * sr_hz):int(g_en * sr_hz)]
-            if len(seg_arr) < int(sr_hz * 0.35):
-                continue
+
+            seg_arr = pcm[int(u0 * sr_hz):int(u1 * sr_hz)]
             peak = max(1.0, float(np.max(np.abs(seg_arr))))
             if peak < 18000.0:
                 seg_arr = seg_arr * min(4.0, 22000.0 / peak)
             aud_bytes = np.concatenate([pad, np.clip(seg_arr, -32767, 32767).astype(np.int16), pad]).tobytes()
             aud = sr.AudioData(aud_bytes, sr_hz, 2)
 
-            orig_words = s.get("words") or []
-            orig_ascii_cnt = sum(1 for ow in orig_words if re.fullmatch(r"[A-Za-z0-9'\-.,?!]+", str(ow.get("word", "")).strip()))
-            prefer_en_first = len(orig_words) >= 2 and (orig_ascii_cnt / float(len(orig_words))) >= 0.65
+            best_cand_txt = ""
+            if consec_net_failures < 2:
+                lang_order = ("en-IN", "ta-IN") if (len(wh_words_in_u) >= 2 and len(ascii_words) / float(len(wh_words_in_u)) >= 0.6) else ("ta-IN", "en-IN")
+                sr_cands: List[Tuple[float, str]] = []
+                for lang in lang_order:
+                    try:
+                        r = rec.recognize_google(aud, language=lang, show_all=True)
+                        consec_net_failures = 0
+                        if isinstance(r, dict) and r.get("alternative"):
+                            alt = r["alternative"][0]
+                            cand = str(alt.get("transcript", "")).strip()
+                            conf = float(alt.get("confidence", 0.0) or 0.0)
+                            c_words = [w for w in cand.split() if _clean_whisper_token(w)]
+                            if len(c_words) >= 1 and (conf >= 0.35 or conf == 0.0):
+                                sc = (conf if conf > 0.0 else 0.72) + (0.08 if lang == "ta-IN" else 0.0)
+                                sr_cands.append((sc, cand))
+                                if lang == "ta-IN" and len(c_words) >= 2 and (conf >= 0.60 or conf == 0.0):
+                                    break
+                    except sr.RequestError:
+                        consec_net_failures += 1
+                        break
+                    except Exception:
+                        continue
+                if sr_cands:
+                    sr_cands.sort(key=lambda x: -x[0])
+                    best_cand_txt = sr_cands[0][1]
 
-            lang_order = ("en-IN", "ta-IN") if prefer_en_first else ("ta-IN", "en-IN")
-            sr_cands: List[Tuple[float, str]] = []
-            for lang in lang_order:
+            # Offline Tamil CTranslate2 model fallback if Google SR failed or offline
+            if not best_cand_txt and tamil_ct2_snaps:
                 try:
-                    r = rec.recognize_google(aud, language=lang, show_all=True)
-                    consec_net_failures = 0
-                    if isinstance(r, dict) and r.get("alternative"):
-                        alt = r["alternative"][0]
-                        cand = str(alt.get("transcript", "")).strip()
-                        conf = float(alt.get("confidence", 0.0) or 0.0)
-                        c_words = [w for w in cand.split() if _clean_whisper_token(w)]
-                        min_words = max(2, int(round(g_dur * (0.75 if lang == "en-IN" else 0.85))))
-                        min_conf = 0.56 if lang == "en-IN" else 0.46
-                        if len(c_words) >= min_words and (conf >= min_conf or conf == 0.0):
-                            # Penalize severe word count under-prediction relative to Whisper acoustic tokens
-                            cadence_diff = abs(len(c_words) - len(orig_words)) * 0.08 if orig_words else 0.0
-                            score_sr = (conf if conf > 0.0 else 0.68) - cadence_diff + (0.06 if lang == lang_order[0] else 0.0)
-                            sr_cands.append((score_sr, cand))
-                            if lang == lang_order[0] and len(c_words) >= max(2, int(len(orig_words) * 0.65)) and (conf >= 0.72 or conf == 0.0):
-                                break
-                except sr.RequestError:
-                    consec_net_failures += 1
-                    break
-                except Exception:
-                    continue
-            if consec_net_failures >= 2:
-                break
-            if not sr_cands:
-                continue
-            sr_cands.sort(key=lambda x: -x[0])
-            best_txt = sr_cands[0][1]
+                    from faster_whisper import WhisperModel  # type: ignore
 
-            g_words = [_clean_whisper_token(w) for w in best_txt.split()]
-            g_words = [w for w in g_words if w]
-            if not g_words:
-                continue
-            # Reject Google SR if it drops > 55% of Whisper's real spoken word count (unless Whisper text was corrupted noise)
-            if orig_words and len(g_words) < max(2, int(len(orig_words) * 0.48)) and g_dur > 1.8:
-                continue
-
-            weights = [_syllable_weight(w) for w in g_words]
-            tot_w = max(1e-6, sum(weights))
-
-            # Anchor g_words STRICTLY inside active Whisper word spans & vocal RMS energy (zero silent-gap drift!)
-            b0 = max(0, int(g_st * sr_hz))
-            b1 = min(len(pcm), int(g_en * sr_hz))
-            win_pcm = pcm[b0:b1]
-            bin_samp = max(1, int(sr_hz * 0.02))
-            n_sub = len(win_pcm) // bin_samp
-            if n_sub >= 4:
-                sub_rms = np.sqrt(np.mean(win_pcm[: n_sub * bin_samp].reshape(n_sub, bin_samp) ** 2, axis=1) + 1e-6)
-                sub_thr = max(float(np.percentile(sub_rms, 18)) * 2.1, float(np.percentile(sub_rms, 65)) * 0.28, 155.0)
-                bin_times_mid = g_st + (np.arange(n_sub, dtype=np.float32) + 0.5) * 0.02
-                if orig_words:
-                    w_mask = np.zeros(n_sub, dtype=np.float32)
-                    for ow in orig_words:
-                        ows = float(ow.get("start", g_st)) - 0.03
-                        owe = float(ow.get("end", ows + 0.1)) + 0.03
-                        w_mask[(bin_times_mid >= ows) & (bin_times_mid <= owe)] = 1.0
-                    # Pure pauses between Whisper words get near-zero weight so words jump cleanly over silence
-                    bin_w = np.where(
-                        w_mask > 0.5,
-                        np.where(sub_rms >= sub_thr * 0.65, 1.0 + np.minimum(1.8, sub_rms / max(1.0, sub_thr * 2.0)), 0.35),
-                        0.005,
+                    if tamil_ct2_model is None:
+                        tamil_ct2_model = WhisperModel(tamil_ct2_snaps[0], device="cpu", compute_type="int8", cpu_threads=2)
+                    u_wav = Path(tempfile.gettempdir()) / f"_ta_utt_{os.getpid()}.wav"
+                    with wave.open(str(u_wav), "wb") as uwf:
+                        uwf.setnchannels(1)
+                        uwf.setsampwidth(2)
+                        uwf.setframerate(sr_hz)
+                        uwf.writeframes(aud_bytes)
+                    ct_segs, _ = tamil_ct2_model.transcribe(
+                        str(u_wav), task="transcribe", language="ta",
+                        word_timestamps=False, beam_size=1, vad_filter=False,
+                        condition_on_previous_text=False, no_repeat_ngram_size=3,
                     )
-                else:
-                    bin_w = np.where(sub_rms >= sub_thr, 1.0 + np.minimum(1.8, sub_rms / max(1.0, sub_thr * 2.0)), 0.01)
+                    best_cand_txt = " ".join(str(getattr(cs, "text", "") or "").strip() for cs in ct_segs).strip()
+                    try:
+                        u_wav.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+                except Exception:
+                    pass
 
-                active_idx = np.where(bin_w > 0.15)[0]
-                eff_st = float(g_st + int(active_idx[0]) * 0.02) if len(active_idx) else g_st
-                eff_en = float(min(g_en, g_st + (int(active_idx[-1]) + 1) * 0.02)) if len(active_idx) else g_en
-                if eff_en - eff_st < 0.25:
-                    eff_st, eff_en = g_st, g_en
-                i0 = max(0, min(n_sub - 1, int((eff_st - g_st) / 0.02)))
-                i1 = max(i0 + 1, min(n_sub, int(np.ceil((eff_en - g_st) / 0.02))))
-                sub_bw = bin_w[i0:i1]
-                cum_w = np.concatenate([[0.0], np.cumsum(sub_bw)])
-                cum_w /= max(1e-6, float(cum_w[-1]))
-                bin_times = np.linspace(g_st + i0 * 0.02, g_st + i1 * 0.02, (i1 - i0) + 1)
-                fracs = [0.0]
-                acc_w = 0.0
-                for wt in weights:
-                    acc_w += wt
-                    fracs.append(acc_w / tot_w)
-                boundaries = np.interp(fracs, cum_w, bin_times)
-                new_word_objs: List[Dict[str, Any]] = []
-                for wi, w_tok in enumerate(g_words):
-                    ws = float(boundaries[wi])
-                    we = max(ws + 0.08, float(boundaries[wi + 1]))
-                    new_word_objs.append({"word": w_tok, "start": round(ws, 3), "end": round(we, 3)})
-                s["start"] = round(float(new_word_objs[0]["start"]), 3)
-                s["end"] = round(float(new_word_objs[-1]["end"]), 3)
-            else:
-                cur_t = g_st
-                new_word_objs = []
-                for w_tok, wt in zip(g_words, weights):
-                    wd = g_dur * (wt / tot_w)
-                    new_word_objs.append({"word": w_tok, "start": round(cur_t, 3), "end": round(cur_t + wd, 3)})
-                    cur_t += wd
+            toks = [t for t in (_clean_whisper_token(w) for w in best_cand_txt.split()) if t]
+            if toks:
+                s0_w, s1_w, w_objs = _align_tokens_to_envelope(toks, u0, u1)
+                tx_s = " ".join(x["word"] for x in w_objs)
+                upgraded_segs.append({
+                    "start": s0_w,
+                    "end": s1_w,
+                    "text": tx_s,
+                    "en_text": _tanglish_and_topics(tx_s),
+                    "words": w_objs,
+                })
+            elif wh_words_in_u:
+                tx_fb = " ".join(str(w.get("word", "")).strip() for w in wh_words_in_u)
+                upgraded_segs.append({
+                    "start": round(float(wh_words_in_u[0]["start"]), 3),
+                    "end": round(float(wh_words_in_u[-1]["end"]), 3),
+                    "text": tx_fb,
+                    "en_text": _tanglish_and_topics(tx_fb),
+                    "words": list(wh_words_in_u),
+                })
 
-            s["text"] = " ".join(w["word"] for w in new_word_objs)
-            s["en_text"] = _tanglish_and_topics(s["text"])
-            s["words"] = new_word_objs
+        if upgraded_segs:
+            segs[:] = upgraded_segs
     except Exception:
         pass
 
@@ -1564,10 +1644,11 @@ def transcribe_with_whisper(wav_path: str, model_name: str = "base") -> Dict[str
                     task="transcribe",
                     word_timestamps=True,
                     beam_size=1,
-                    chunk_length=12,
-                    vad_filter=False,
+                    chunk_length=25,
+                    vad_filter=True,
+                    vad_parameters={"min_silence_duration_ms": 220},
                     condition_on_previous_text=False,
-                    no_repeat_ngram_size=4,
+                    no_repeat_ngram_size=3,
                     repetition_penalty=1.15,
                 )
                 raw_segs = list(probe_segs)
@@ -1708,7 +1789,7 @@ def pick_editorial_plan(
     capped to the style target window (60s or 90s).
     Returns (ordered_segments, auto_hook_title).
     """
-    max_dur = 58.0 if style_id in ("ref-header-banner", "ref-11-banner", "ref-rounded-career", "ref-4-split", "ref-kinetic-script") else 82.0
+    max_dur = 58.0 if style_id in ("ref-header-banner", "ref-11-banner", "ref-rounded-career", "ref-4-split", "ref-kinetic-script", "ref-backseat-qa") else 82.0
 
     # If user already manually trimmed/split multiple clips, respect their clip boundaries
     if user_clips and (
@@ -2702,17 +2783,18 @@ def _find_safe_text_zones(
         hook_sm = np.convolve(hook_occ, kernel, mode="same")
         all_sm = np.convolve(all_occ, kernel, mode="same")
 
-        # Global Rule 1B.6: Prefer upper-middle safe pockets (headroom >=230 or upper chest >=760), NEVER over eyes/mouth (390..720)
+        # Global Rule 1B.6: Prefer clean upper headroom (195..340) or upper chest (>=760), NEVER eyes/nose (390..720)
         hook_cands = [
-            (240, 0.00), (285, 0.01), (775, 0.03), (855, 0.04),
+            (195, 0.00), (240, 0.01), (775, 0.03), (855, 0.04),
         ]
-        best_hook_y = 240
+        best_hook_y = 200
         best_hook_cost = 999.0
         for cy_px, pref_pen in hook_cands:
-            r0 = max(21, int((cy_px - 10) / 10.0))
-            r1 = min(ph - 30, int((cy_px + 200) / 10.0))
+            r0 = max(19, int((cy_px - 8) / 10.0))
+            box_span = 140 if cy_px <= 260 else 185
+            r1 = min(ph - 30, int((cy_px + box_span) / 10.0))
             occ_val = float(hook_sm[r0:r1].mean()) + float(hook_sm[r0:r1].max()) * 0.35 + pref_pen
-            if cy_px <= 300 and float(hook_sm[r0:r1].mean()) < 0.22 and float(hook_sm[r0:r1].max()) < 0.42:
+            if cy_px <= 250 and float(hook_sm[r0:r1].mean()) < 0.22 and float(hook_sm[r0:r1].max()) < 0.42:
                 best_hook_y = cy_px
                 break
             if occ_val < best_hook_cost:
@@ -2866,20 +2948,21 @@ def build_ass_subtitles(
         "ref-4-split": "Poppins",
         "ref-5-viral": "Poppins",
         "ref-kinetic-script": "Poppins",
-        "ref-backseat-qa": "Poppins",
+        "ref-backseat-qa": "Montserrat Black",
         "ref-white-banner-2027": "Poppins",
         "ref-cardone-glow": "Montserrat Black",
     }
     fonts_dir_check = ass_path.parent.parent / "assets" / "fonts"
     f_name = subtitle_font_override.strip() or ref_font_map.get(style_id, "Poppins")
     is_cardone = style_id == "ref-cardone-glow"
+    is_backseat = style_id == "ref-backseat-qa"
     s_sc = max(0.65, min(1.5, float(sub_scale or 1.0)))
     default_acc = "&H0014FF39&" if is_cardone else ("&H000084FF&" if style_id in ("ref-11-banner", "ref-header-banner", "ref-rounded-career") else "&H0000F2FF&")
     accent_ass = _hex_to_ass_bgr(accent_hex, default_acc)
 
     # Horizontal safe zone: pos(495, fixed_y) + MarginL=60, MarginR=185 -> keeps text cleanly left of right-edge Reels UI (x <= 895)
-    safe_x = 505 if is_cardone else 495
-    margin_l, margin_r = 60, (170 if is_cardone else 185)
+    safe_x = 505 if (is_cardone or is_backseat) else 495
+    margin_l, margin_r = 60, (170 if (is_cardone or is_backseat) else 185)
     glow_style_line = ""
     if style_id == "ref-3-kinetic":
         font_sz = int(round(62 * s_sc))
@@ -2897,12 +2980,18 @@ def build_ass_subtitles(
         font_sz = int(round(60 * s_sc))
         style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00000000,&HCC000000,1,0,0,0,100,100,1.2,0,1,6,3,5,{margin_l},{margin_r},0,1"
         fixed_y = 960
+    elif is_backseat:
+        # Backseat Q&A reference: oversized crisp pure #FFFFFF Montserrat Black at chest level (true ~80-145px cap height)
+        font_sz = int(round(114 * s_sc))
+        bs_bold = 0 if f_name.lower() == "montserrat black" else 1
+        style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,&H00FFFFFF,&H00000000,&H78000000,{bs_bold},0,0,0,100,100,-1.5,0,1,1.0,4.0,5,{margin_l},{margin_r},0,1"
+        fixed_y = max(1250, min(1420, int(safe_sub_y))) if safe_sub_y else 1320
     elif is_cardone:
-        # Cardone reference: huge wide Montserrat Black ALL-CAPS (~78px) at chest height with soft white/neon outer bloom glow
-        font_sz = int(round(78 * s_sc))
+        # Cardone reference: huge wide Montserrat Black ALL-CAPS (~92pt ASS) at chest height with soft white/neon outer bloom glow
+        font_sz = int(round(92 * s_sc))
         cardone_bold = 0 if f_name.lower() == "montserrat black" else 1
-        glow_style_line = f"Style: Glow,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00FFFFFF,&H00000000,{cardone_bold},0,0,0,100,100,1.2,0,1,6.5,0,5,{margin_l},{margin_r},0,1"
-        style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H24000000,&H00000000,{cardone_bold},0,0,0,100,100,1.2,0,1,1.1,0,5,{margin_l},{margin_r},0,1"
+        glow_style_line = f"Style: Glow,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00FFFFFF,&H00000000,{cardone_bold},0,0,0,100,100,1.2,0,1,7.5,0,5,{margin_l},{margin_r},0,1"
+        style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H24000000,&H00000000,{cardone_bold},0,0,0,100,100,1.2,0,1,1.2,0,5,{margin_l},{margin_r},0,1"
         fixed_y = max(1080, min(1240, int(safe_sub_y))) if safe_sub_y else 1140
     else:
         font_sz = int(round(64 * s_sc))
@@ -2936,10 +3025,10 @@ def build_ass_subtitles(
         if has_tamil and not allow_tamil_script:
             disp_w = tamil_to_tanglish(raw_w)
             disp_w = re.sub(r"[^\x20-\x7E]+", "", disp_w).strip().strip(".,;:")
-            # Keep same Tanglish root spelling consistent across whole video
+            # Keep same exact spoken word spelling consistent across whole video (never merge distinct k/h stems)
             stem_k = re.sub(r"[^a-z]", "", disp_w.lower())
             if stem_k:
-                stem_norm = re.sub(r"k(?=a|u|i)|h(?=[kg])", "", stem_k)
+                stem_norm = stem_k
                 if stem_norm in canon_tanglish_cache:
                     disp_w = canon_tanglish_cache[stem_norm]
                 else:
@@ -2961,8 +3050,6 @@ def build_ass_subtitles(
             continue
         if style_id in ("ref-11-banner", "ref-header-banner", "ref-cardone-glow", "ref-5-viral", "ref-3-kinetic", "ref-4-split"):
             disp_w = disp_w.upper()
-        elif style_id == "ref-backseat-qa":
-            disp_w = disp_w.lower()
         raw_cleaned.append((ws_f, we_f, disp_w, end_punct))
 
     if not raw_cleaned:
@@ -2977,9 +3064,9 @@ def build_ass_subtitles(
         "my", "your", "our", "their", "his", "her", "oru", "indha", "andha", "is", "are", "was",
     }
 
-    # Pack into natural reel phrases: punchy 1-3 words for oversized Cardone glow, 3-5 words for standard styles
-    max_words_chunk = 3 if is_cardone else 5
-    max_chars_soft = 19 if is_cardone else 32
+    # Pack into natural reel phrases: punchy 1-3 words for Cardone/Backseat, 3-5 words for standard styles
+    max_words_chunk = 3 if (is_cardone or is_backseat) else 5
+    max_chars_soft = 14 if is_backseat else (19 if is_cardone else 32)
     chunks: List[List[Tuple[float, float, str, bool]]] = []
     cur: List[Tuple[float, float, str, bool]] = []
     for idx_w, item in enumerate(raw_cleaned):
@@ -2992,12 +3079,12 @@ def build_ass_subtitles(
                 gap_from_prev >= 0.24
                 or prev_end_p
                 or len(cur) >= max_words_chunk
-                or (len(cur) >= (2 if is_cardone else 3) and (tot_chars > max_chars_soft or low_tok in CLAUSE_BREAK_STARTERS))
+                or (len(cur) >= (2 if (is_cardone or is_backseat) else 3) and (tot_chars > max_chars_soft or low_tok in CLAUSE_BREAK_STARTERS))
             )
             # Avoid leaving a trailing preposition/article as last word when 1 more word fits
             if should_cut and gap_from_prev < 0.24 and not prev_end_p and len(cur) < max_words_chunk:
                 last_low = re.sub(r"[^a-z']", "", cur[-1][2].lower())
-                if last_low in NON_BREAKING_TRAILING and tot_chars <= (24 if is_cardone else 36):
+                if last_low in NON_BREAKING_TRAILING and tot_chars <= (18 if is_backseat else (24 if is_cardone else 36)):
                     should_cut = False
             if should_cut:
                 chunks.append(cur)
@@ -3015,6 +3102,30 @@ def build_ass_subtitles(
             merged_chunks.append(ch)
 
     def _format_two_lines(words_txt: List[str], active_idx: int, glow_pass: bool = False) -> str:
+        if is_backseat:
+            # Backseat Q&A: stacked small italic setup over huge bold focal hero when 2-word punch pair, else crisp pure #FFFFFF
+            if len(words_txt) == 2:
+                w0, w1 = words_txt[0], words_txt[1]
+                k1 = re.sub(r"[^a-z]", "", w1.lower())
+                is_hero_pair = len(w0) <= 7 and (any(c.isdigit() for c in w1) or w1.endswith(("?", "!")) or k1 in TRIGGER_KEYWORDS)
+                if is_hero_pair:
+                    sm_sz = int(round(92 * s_sc))
+                    lg_sz = int(round(192 * s_sc))
+                    return rf"{{\c&H00FFFFFF&\fs{sm_sz}\i1\fsp-0.5}}{w0}{{\r}}\N{{\c&H00FFFFFF&\fs{lg_sz}\i0\fsp-2.5}}{w1}{{\r}}"
+            bs_sz = int(round((152 if len(words_txt) == 1 else (122 if len(words_txt) == 2 else 102)) * s_sc))
+            styled_bs = []
+            for wi, wtxt in enumerate(words_txt):
+                if wi == active_idx and accent_hex:
+                    styled_bs.append(rf"{{\c{accent_ass}\fs{bs_sz}\bord1.2}}{wtxt}{{\r}}")
+                elif wi == active_idx:
+                    styled_bs.append(rf"{{\c&H00FFFFFF&\fs{bs_sz}\bord1.2}}{wtxt}{{\r}}")
+                else:
+                    styled_bs.append(rf"{{\c&H00FFFFFF&\fs{bs_sz}\bord0.8}}{wtxt}{{\r}}")
+            if len(styled_bs) <= 1 or sum(len(w) for w in words_txt) + len(words_txt) <= 12:
+                return " ".join(styled_bs)
+            best_sp = max(1, len(styled_bs) // 2)
+            return " ".join(styled_bs[:best_sp]) + r"\N" + " ".join(styled_bs[best_sp:])
+
         styled_words: List[str] = []
         for wi, wtxt in enumerate(words_txt):
             clean_k = re.sub(r"[^a-z]", "", wtxt.lower())
@@ -3075,23 +3186,23 @@ def build_ass_subtitles(
         if timed_rows:
             p_st, p_et, p_txt, p_glow = timed_rows[-1]
             if st_cs < p_et:
-                if st_cs >= p_st + 5:
+                if st_cs >= p_st + 3:
                     timed_rows[-1] = (p_st, st_cs, p_txt, p_glow)
                 else:
-                    st_cs = p_st + 5
-                    raw_et_cs = max(st_cs + 8, raw_et_cs)
+                    st_cs = p_st + 3
+                    raw_et_cs = max(st_cs + 6, raw_et_cs)
                     timed_rows[-1] = (p_st, st_cs, p_txt, p_glow)
         if ti + 1 < n_tot:
             nxt_st_cs = word_events_raw[ti + 1][0]
             gap_cs = nxt_st_cs - raw_et_cs
-            # Tight hold: <= 50ms into brief pause so caption NEVER stays up after voice stops (max drift <= 100ms)
-            hold_end = raw_et_cs + min(5, max(0, gap_cs - 1))
-            if nxt_st_cs > st_cs + 5:
-                et_cs = min(nxt_st_cs, max(st_cs + 8, hold_end))
+            # Tight hold: <= 40ms into brief pause so caption NEVER stays up after voice stops (max drift <= 50ms)
+            hold_end = raw_et_cs + min(4, max(0, gap_cs - 1))
+            if nxt_st_cs > st_cs + 3:
+                et_cs = min(nxt_st_cs, max(st_cs + 6, hold_end))
             else:
-                et_cs = max(st_cs + 8, raw_et_cs)
+                et_cs = max(st_cs + 6, raw_et_cs)
         else:
-            et_cs = max(st_cs + 10, raw_et_cs + 4)
+            et_cs = max(st_cs + 8, raw_et_cs + 3)
 
         body = _format_two_lines(w_texts, active_idx, glow_pass=False)
         glow_body = _format_two_lines(w_texts, active_idx, glow_pass=True) if is_cardone else ""
@@ -3650,15 +3761,26 @@ def build_style_overlay_pngs(
         return overlays, None, default_hook_meta
 
     if style_id == "ref-backseat-qa":
+        bs_font_p = (
+            fonts_dir / "Montserrat-Black.ttf"
+            if (fonts_dir / "Montserrat-Black.ttf").exists() and not has_indic
+            else font_bold_path
+        )
+        bs_txt = (*_parse_hex_rgb(title_text_hex, (255, 255, 255)), 255) if title_text_hex else (255, 255, 255, 255)
+        bs_bg = (*_parse_hex_rgb(title_bg_hex, (12, 12, 12)), 165) if (title_bg_hex and title_bg_hex.upper() != "#0A0A0A") else (12, 12, 12, 165)
+        bs_anchor_y = max(195, safe_top_base - 40) if safe_top_base <= 310 else min(860, max(730, safe_top_base))
         h_meta = _build_pill_hook_card(
             f"ov_backseat_{reel_index}.png",
-            box_fill=(*bg_rgb, 224),
-            primary_col=(*txt_rgb, 255),
-            hi_col=(*accent_rgb, 255),
-            border_col=(255, 255, 255, 110),
-            anchor_y=safe_top_base,
-            font_p=font_bold_path,
+            box_fill=bs_bg,
+            primary_col=bs_txt,
+            hi_col=(*accent_rgb, 255) if accent_hex else (255, 255, 255, 255),
+            border_col=None,
+            anchor_y=bs_anchor_y,
+            font_p=bs_font_p,
             uppercase=False,
+            corner_radius=14,
+            max_hi_sz=58,
+            stroke_w=2,
         )
         return overlays, None, h_meta
 
@@ -3670,13 +3792,14 @@ def build_style_overlay_pngs(
         )
         cardone_yellow = _parse_hex_rgb(title_text_hex, (255, 242, 0)) if title_text_hex else (255, 242, 0)
         cardone_bg = (*_parse_hex_rgb(title_bg_hex, (6, 6, 6)), 250) if (title_bg_hex and title_bg_hex.upper() != "#0A0A0A") else (6, 6, 6, 250)
+        cardone_anchor_y = max(195, safe_top_base - 40) if safe_top_base <= 310 else min(860, max(730, safe_top_base))
         h_meta = _build_pill_hook_card(
             f"ov_cardone_{reel_index}.png",
             box_fill=cardone_bg,
             primary_col=(*cardone_yellow, 255),
             hi_col=(*cardone_yellow, 255),
             border_col=None,
-            anchor_y=max(195, min(440, safe_top_base - 45)),
+            anchor_y=cardone_anchor_y,
             font_p=cardone_font_p,
             uppercase=True,
             corner_radius=6,
@@ -4469,6 +4592,10 @@ def render_single_reel(
             raw_transition_points.append((ts_b, "broll_in"))
         if 0.35 <= te_b <= total_timeline_dur - 0.25:
             raw_transition_points.append((te_b, "broll_out"))
+    for p_em in punch_emphasis_times:
+        if 3.2 <= p_em <= total_timeline_dur - 0.5:
+            if all(abs(p_em - rt) >= 3.2 for rt, _ in raw_transition_points):
+                raw_transition_points.append((round(p_em, 3), "punch_in"))
     raw_transition_points.sort(key=lambda x: x[0])
 
     trans_palette = ("cross_dissolve", "whip_blur", "flash_cut", "dip_black")
@@ -6084,7 +6211,14 @@ def main() -> int:
             slice_tracker = person_tracker
             temp_slice_tracker: Optional[PersonTracker] = None
 
-            if win_start > 0.05 or win_end < duration - 0.1 or meta["width"] > 1920 or meta["height"] > 1920:
+            if (
+                win_start > 0.05
+                or win_end < duration - 0.1
+                or meta["width"] > 1920
+                or meta["height"] > 1920
+                or abs(float(meta.get("fps", 30.0)) - 30.0) > 0.02
+                or input_path.suffix.lower() in (".mov", ".mp4", ".mkv", ".webm")
+            ):
                 emit_progress(p_base + 1, f"Reel {reel_num}/{total_reels}: Preparing frame-locked 1080p clip slice...")
                 slice_path = tmp_dir / f"slice_{reel_num}.mov"
                 slice_cmd = [ffmpeg_bin, "-y", "-threads", "2"]
