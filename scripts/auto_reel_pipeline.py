@@ -308,6 +308,7 @@ def tamil_to_tanglish(text: str) -> str:
     res_t = res_t.replace("chch", "ch").replace("thth", "th")
     res_t = re.sub(r"o{2,}", "oo", res_t)
     res_t = re.sub(r"a{3,}", "aa", res_t)
+    res_t = re.sub(r"\b([bcdfghjklmnpqrstvwxyz])\1+", r"\1", res_t)
     return res_t
 
 
@@ -2867,16 +2868,19 @@ def build_ass_subtitles(
         "ref-kinetic-script": "Poppins",
         "ref-backseat-qa": "Poppins",
         "ref-white-banner-2027": "Poppins",
-        "ref-cardone-glow": "Poppins",
+        "ref-cardone-glow": "Montserrat Black",
     }
+    fonts_dir_check = ass_path.parent.parent / "assets" / "fonts"
     f_name = subtitle_font_override.strip() or ref_font_map.get(style_id, "Poppins")
+    is_cardone = style_id == "ref-cardone-glow"
     s_sc = max(0.65, min(1.5, float(sub_scale or 1.0)))
-    default_acc = "&H0014FF39&" if style_id == "ref-cardone-glow" else ("&H000084FF&" if style_id in ("ref-11-banner", "ref-header-banner", "ref-rounded-career") else "&H0000F2FF&")
+    default_acc = "&H0014FF39&" if is_cardone else ("&H000084FF&" if style_id in ("ref-11-banner", "ref-header-banner", "ref-rounded-career") else "&H0000F2FF&")
     accent_ass = _hex_to_ass_bgr(accent_hex, default_acc)
 
     # Horizontal safe zone: pos(495, fixed_y) + MarginL=60, MarginR=185 -> keeps text cleanly left of right-edge Reels UI (x <= 895)
-    safe_x = 495
-    margin_l, margin_r = 60, 185
+    safe_x = 505 if is_cardone else 495
+    margin_l, margin_r = 60, (170 if is_cardone else 185)
+    glow_style_line = ""
     if style_id == "ref-3-kinetic":
         font_sz = int(round(62 * s_sc))
         style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00000000,&HAA000000,1,0,0,0,100,100,1.2,0,1,5.5,2.5,5,{margin_l},{margin_r},0,1"
@@ -2893,16 +2897,19 @@ def build_ass_subtitles(
         font_sz = int(round(60 * s_sc))
         style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00000000,&HCC000000,1,0,0,0,100,100,1.2,0,1,6,3,5,{margin_l},{margin_r},0,1"
         fixed_y = 960
-    elif style_id == "ref-cardone-glow":
-        font_sz = int(round(64 * s_sc))
-        style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00000000,&HB0000000,1,0,0,0,100,100,0.8,0,1,3.5,3,5,{margin_l},{margin_r},0,1"
-        fixed_y = max(1200, min(1510, int(safe_sub_y))) if safe_sub_y else 1350
+    elif is_cardone:
+        # Cardone reference: huge wide Montserrat Black ALL-CAPS (~78px) at chest height with soft white/neon outer bloom glow
+        font_sz = int(round(78 * s_sc))
+        cardone_bold = 0 if f_name.lower() == "montserrat black" else 1
+        glow_style_line = f"Style: Glow,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00FFFFFF,&H00000000,{cardone_bold},0,0,0,100,100,1.2,0,1,6.5,0,5,{margin_l},{margin_r},0,1"
+        style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H24000000,&H00000000,{cardone_bold},0,0,0,100,100,1.2,0,1,1.1,0,5,{margin_l},{margin_r},0,1"
+        fixed_y = max(1080, min(1240, int(safe_sub_y))) if safe_sub_y else 1140
     else:
         font_sz = int(round(64 * s_sc))
         style_line = f"Style: Main,{f_name},{font_sz},&H00FFFFFF,{accent_ass},&H00000000,&HB8000000,1,0,0,0,100,100,0.8,0,1,4.5,3.5,5,{margin_l},{margin_r},0,1"
         fixed_y = max(1220, min(1520, int(safe_sub_y))) if safe_sub_y else 1465
 
-    header = "\n".join([
+    header = "\n".join(filter(None, [
         "[Script Info]",
         "ScriptType: v4.00+",
         "PlayResX: 1080",
@@ -2912,11 +2919,12 @@ def build_ass_subtitles(
         "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+        glow_style_line,
         style_line,
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-    ])
+    ]))
 
     FILLER_NOISE_WORDS = {"uh", "um", "umm", "uhh", "er", "erm", "hm", "hmm", "aah", "ahh", "ah", "aahp"}
     canon_tanglish_cache: Dict[str, str] = {}
@@ -2969,7 +2977,9 @@ def build_ass_subtitles(
         "my", "your", "our", "their", "his", "her", "oru", "indha", "andha", "is", "are", "was",
     }
 
-    # Pack into natural 3-5 word reel phrases (never bridge >=0.24s pauses, never split mid-phrase)
+    # Pack into natural reel phrases: punchy 1-3 words for oversized Cardone glow, 3-5 words for standard styles
+    max_words_chunk = 3 if is_cardone else 5
+    max_chars_soft = 19 if is_cardone else 32
     chunks: List[List[Tuple[float, float, str, bool]]] = []
     cur: List[Tuple[float, float, str, bool]] = []
     for idx_w, item in enumerate(raw_cleaned):
@@ -2981,13 +2991,13 @@ def build_ass_subtitles(
             should_cut = (
                 gap_from_prev >= 0.24
                 or prev_end_p
-                or len(cur) >= 5
-                or (len(cur) >= 3 and (tot_chars > 32 or low_tok in CLAUSE_BREAK_STARTERS))
+                or len(cur) >= max_words_chunk
+                or (len(cur) >= (2 if is_cardone else 3) and (tot_chars > max_chars_soft or low_tok in CLAUSE_BREAK_STARTERS))
             )
             # Avoid leaving a trailing preposition/article as last word when 1 more word fits
-            if should_cut and gap_from_prev < 0.24 and not prev_end_p and len(cur) < 5:
+            if should_cut and gap_from_prev < 0.24 and not prev_end_p and len(cur) < max_words_chunk:
                 last_low = re.sub(r"[^a-z']", "", cur[-1][2].lower())
-                if last_low in NON_BREAKING_TRAILING and tot_chars <= 36:
+                if last_low in NON_BREAKING_TRAILING and tot_chars <= (24 if is_cardone else 36):
                     should_cut = False
             if should_cut:
                 chunks.append(cur)
@@ -2996,28 +3006,40 @@ def build_ass_subtitles(
     if cur:
         chunks.append(cur)
 
-    # Merge stray tiny trailing 1-word chunk onto previous chunk if <= 5 words total and continuous speech
+    # Merge stray tiny trailing 1-word chunk onto previous chunk if within budget and continuous speech
     merged_chunks: List[List[Tuple[float, float, str, bool]]] = []
     for ch in chunks:
-        if merged_chunks and len(ch) == 1 and len(merged_chunks[-1]) <= 4 and (ch[0][0] - merged_chunks[-1][-1][1]) < 0.20:
+        if merged_chunks and len(ch) == 1 and len(merged_chunks[-1]) < max_words_chunk and (ch[0][0] - merged_chunks[-1][-1][1]) < 0.20:
             merged_chunks[-1].extend(ch)
         else:
             merged_chunks.append(ch)
 
-    def _format_two_lines(words_txt: List[str], active_idx: int) -> str:
+    def _format_two_lines(words_txt: List[str], active_idx: int, glow_pass: bool = False) -> str:
         styled_words: List[str] = []
         for wi, wtxt in enumerate(words_txt):
             clean_k = re.sub(r"[^a-z]", "", wtxt.lower())
             is_active = (wi == active_idx)
             is_kw = (clean_k in TRIGGER_KEYWORDS or any(c.isdigit() for c in wtxt))
-            if is_active:
+            if is_cardone:
+                use_neon = is_active and (is_kw or len(words_txt) >= 2)
+                if glow_pass:
+                    if use_neon:
+                        styled_words.append(rf"{{\c{accent_ass}\3c{accent_ass}\3a&H60&\bord8\blur12}}{wtxt}{{\r}}")
+                    else:
+                        styled_words.append(rf"{{\c&H00FFFFFF&\3c&H00FFFFFF&\3a&H6C&\bord6.5\blur10}}{wtxt}{{\r}}")
+                else:
+                    if use_neon:
+                        styled_words.append(rf"{{\c{accent_ass}\3c&H20000000&\bord1.2}}{wtxt}{{\r}}")
+                    else:
+                        styled_words.append(rf"{{\c&H00FFFFFF&\3c&H24000000&\bord1.0}}{wtxt}{{\r}}")
+            elif is_active:
                 styled_words.append(rf"{{\c{accent_ass}\bord5.2}}{wtxt}{{\r}}")
             elif is_kw:
                 styled_words.append(rf"{{\c&H00E8F8FF&\bord4.5}}{wtxt}{{\r}}")
             else:
                 styled_words.append(rf"{{\c&H00FFFFFF&\bord4.5}}{wtxt}")
 
-        if len(styled_words) <= 2 or sum(len(w) for w in words_txt) + len(words_txt) <= 19:
+        if len(styled_words) <= 1 or (len(styled_words) <= 2 and sum(len(w) for w in words_txt) + len(words_txt) <= (12 if is_cardone else 19)) or sum(len(w) for w in words_txt) + len(words_txt) <= (12 if is_cardone else 19):
             return " ".join(styled_words)
 
         # Find natural split point near middle into max 2 lines without stranding prepositions/articles on Line 1
@@ -3047,18 +3069,18 @@ def build_ass_subtitles(
                 nxt_gap,
             ))
 
-    timed_rows: List[Tuple[int, int, str]] = []
+    timed_rows: List[Tuple[int, int, str, str]] = []
     n_tot = len(word_events_raw)
     for ti, (st_cs, raw_et_cs, w_texts, active_idx, _gap_in_ch) in enumerate(word_events_raw):
         if timed_rows:
-            p_st, p_et, p_txt = timed_rows[-1]
+            p_st, p_et, p_txt, p_glow = timed_rows[-1]
             if st_cs < p_et:
                 if st_cs >= p_st + 5:
-                    timed_rows[-1] = (p_st, st_cs, p_txt)
+                    timed_rows[-1] = (p_st, st_cs, p_txt, p_glow)
                 else:
                     st_cs = p_st + 5
                     raw_et_cs = max(st_cs + 8, raw_et_cs)
-                    timed_rows[-1] = (p_st, st_cs, p_txt)
+                    timed_rows[-1] = (p_st, st_cs, p_txt, p_glow)
         if ti + 1 < n_tot:
             nxt_st_cs = word_events_raw[ti + 1][0]
             gap_cs = nxt_st_cs - raw_et_cs
@@ -3071,11 +3093,12 @@ def build_ass_subtitles(
         else:
             et_cs = max(st_cs + 10, raw_et_cs + 4)
 
-        body = _format_two_lines(w_texts, active_idx)
-        timed_rows.append((st_cs, et_cs, body))
+        body = _format_two_lines(w_texts, active_idx, glow_pass=False)
+        glow_body = _format_two_lines(w_texts, active_idx, glow_pass=True) if is_cardone else ""
+        timed_rows.append((st_cs, et_cs, body, glow_body))
 
     events: List[str] = []
-    for st_cs, et_cs, body in timed_rows:
+    for st_cs, et_cs, body, glow_body in timed_rows:
         use_y = fixed_y
         if avoid_title_window is not None:
             t0_w, t1_w, ty0, ty1 = avoid_title_window
@@ -3093,9 +3116,17 @@ def build_ass_subtitles(
                         st_cs = max(st_cs, int(round(t1_w * 100)) + 2)
                     else:
                         use_y = min(1555, max(use_y, ty1 + 95))
-        events.append(
-            f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,{{\\an5\\pos({safe_x},{use_y})\\fad(15,15)}}{body}"
-        )
+        if is_cardone and glow_body:
+            events.append(
+                f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Glow,,0,0,0,,{{\\an5\\pos({safe_x},{use_y})\\fad(12,12)}}{glow_body}"
+            )
+            events.append(
+                f"Dialogue: 1,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,{{\\an5\\pos({safe_x},{use_y})\\fad(12,12)}}{body}"
+            )
+        else:
+            events.append(
+                f"Dialogue: 0,{ass_time_cs(st_cs)},{ass_time_cs(et_cs)},Main,,0,0,0,,{{\\an5\\pos({safe_x},{use_y})\\fad(15,15)}}{body}"
+            )
     if not events:
         return False
     ass_path.write_text(header + "\n" + "\n".join(events) + "\n", encoding="utf-8")
@@ -3271,13 +3302,16 @@ def build_style_overlay_pngs(
         anchor_y: int,
         font_p: Path,
         uppercase: bool = False,
+        corner_radius: int = 20,
+        max_hi_sz: int = 56,
+        stroke_w: int = 2,
     ) -> Dict[str, Any]:
         t_png = tmp_dir / out_name
         im = Image.new("RGBA", (1080, 1920), (0, 0, 0, 0))
         draw = ImageDraw.Draw(im)
         disp = clean_inp_title.upper() if uppercase else clean_inp_title
         f_obj, lines_c, _ = _split_clean_two_lines(
-            disp, 800, draw, font_p, int(round(56 * t_sc)), int(round(32 * t_sc))
+            disp, 800, draw, font_p, int(round(max_hi_sz * t_sc)), int(round(32 * t_sc))
         )
         # Pick highlight word per line (longest trigger/non-trivial token)
         line_metrics = []
@@ -3291,14 +3325,14 @@ def build_style_overlay_pngs(
             max_lw = max(max_lw, lw)
             tot_lh += lh
         line_gap = 12 if len(lines_c) > 1 else 0
-        box_w = min(870, max(360, max_lw + 64))
-        box_h = tot_lh + line_gap * max(0, len(lines_c) - 1) + 40
+        box_w = min(870, max(360, max_lw + 68))
+        box_h = tot_lh + line_gap * max(0, len(lines_c) - 1) + 42
         # Keep strictly inside horizontal 9:16 safe zone (x <= 910 avoids Reels right-edge icons)
         bx0 = max(55, min(910 - box_w, (980 - box_w) // 2))
         bx1 = bx0 + box_w
         by0 = max(210, min(960, anchor_y))
         by1 = by0 + box_h
-        draw.rounded_rectangle([(bx0, by0), (bx1, by1)], radius=20, fill=box_fill, outline=border_col, width=3 if border_col else 0)
+        draw.rounded_rectangle([(bx0, by0), (bx1, by1)], radius=corner_radius, fill=box_fill, outline=border_col, width=3 if border_col else 0)
 
         cy = by0 + 20
         box_lum = 0.299 * box_fill[0] + 0.587 * box_fill[1] + 0.114 * box_fill[2]
@@ -3311,8 +3345,11 @@ def build_style_overlay_pngs(
             for wi, tk in enumerate(toks):
                 piece = tk + (" " if wi < len(toks) - 1 else "")
                 fill_c = hi_col if (len(lines_c) == 1 and wi == hi_wi) or (len(lines_c) > 1 and li == len(lines_c) - 1) else primary_col
-                draw.text((x_cur + 2, y_draw + 3), piece, font=f_obj, fill=outline_col)
-                draw.text((x_cur, y_draw), piece, font=f_obj, fill=fill_c, stroke_width=2, stroke_fill=outline_col)
+                if stroke_w > 0:
+                    draw.text((x_cur + 2, y_draw + 3), piece, font=f_obj, fill=outline_col)
+                    draw.text((x_cur, y_draw), piece, font=f_obj, fill=fill_c, stroke_width=stroke_w, stroke_fill=outline_col)
+                else:
+                    draw.text((x_cur, y_draw), piece, font=f_obj, fill=fill_c)
                 pbb = draw.textbbox((0, 0), piece, font=f_obj)
                 x_cur += (pbb[2] - pbb[0])
             cy += lh + line_gap
@@ -3626,15 +3663,25 @@ def build_style_overlay_pngs(
         return overlays, None, h_meta
 
     if style_id == "ref-cardone-glow":
+        cardone_font_p = (
+            fonts_dir / "Montserrat-Black.ttf"
+            if (fonts_dir / "Montserrat-Black.ttf").exists() and not has_indic
+            else font_bold_path
+        )
+        cardone_yellow = _parse_hex_rgb(title_text_hex, (255, 242, 0)) if title_text_hex else (255, 242, 0)
+        cardone_bg = (*_parse_hex_rgb(title_bg_hex, (6, 6, 6)), 250) if (title_bg_hex and title_bg_hex.upper() != "#0A0A0A") else (6, 6, 6, 250)
         h_meta = _build_pill_hook_card(
             f"ov_cardone_{reel_index}.png",
-            box_fill=(10, 10, 10, 245),
-            primary_col=(*accent_rgb, 255),
-            hi_col=(255, 255, 255, 255),
-            border_col=(*accent_rgb, 200),
-            anchor_y=safe_top_base,
-            font_p=font_bold_path,
+            box_fill=cardone_bg,
+            primary_col=(*cardone_yellow, 255),
+            hi_col=(*cardone_yellow, 255),
+            border_col=None,
+            anchor_y=max(195, min(440, safe_top_base - 45)),
+            font_p=cardone_font_p,
             uppercase=True,
+            corner_radius=6,
+            max_hi_sz=54,
+            stroke_w=0,
         )
         return overlays, None, h_meta
 
@@ -3852,8 +3899,23 @@ def _load_trending_music_manifest(audio_dir: Path) -> List[Dict[str, Any]]:
     return tracks
 
 
+def ensure_tamil_music_ready(audio_dir: Path, min_tracks: int = 4) -> None:
+    """Downloads curated trending Tamil Instagram BGM instrumentals automatically if local library is incomplete."""
+    tm_dir = audio_dir / "trending_music"
+    existing_tamil = list(tm_dir.glob("tamil-*.mp3")) if tm_dir.exists() else []
+    if len(existing_tamil) >= min_tracks:
+        return
+    updater = Path(__file__).resolve().parent / "update_tamil_trending_music.py"
+    if updater.exists():
+        try:
+            subprocess.run([sys.executable, str(updater)], capture_output=True, text=True, timeout=180, check=False)
+        except Exception:
+            pass
+
+
 def sync_trending_music_library(audio_dir: Path, force: bool = False) -> Path:
-    """Refreshes manifest index with any new local tracks added under trending_music/ or bgm_pool/."""
+    """Refreshes manifest index with curated Tamil trending tracks and any local additions."""
+    ensure_tamil_music_ready(audio_dir)
     tm_dir = audio_dir / "trending_music"
     mf_path = tm_dir / "manifest.json"
     if not mf_path.exists():
@@ -3866,6 +3928,7 @@ def sync_trending_music_library(audio_dir: Path, force: bool = False) -> Path:
         for mp3 in sorted(tm_dir.glob("*.mp3")):
             if mp3.name.lower() in known_names:
                 continue
+            is_ta = mp3.stem.lower().startswith("tamil")
             tracks.append({
                 "id": mp3.stem,
                 "title": mp3.stem.replace("-", " ").replace("_", " ").title(),
@@ -3873,8 +3936,8 @@ def sync_trending_music_library(audio_dir: Path, force: bool = False) -> Path:
                 "mood": "motivational",
                 "bpm": 110.0,
                 "beat_offset_s": 0.15,
-                "tamil_vibe": True,
-                "tags": ["tamil", "instagram", "trending"],
+                "tamil_vibe": is_ta,
+                "tags": ["tamil", "instagram", "trending"] if is_ta else ["instagram", "bgm"],
                 "license": "Local Trending Library (Licensed / Instagram-safe)",
             })
             added = True
@@ -3968,10 +4031,8 @@ def _resolve_bgm_with_beats(
     catalog = _load_trending_music_manifest(audio_dir)
 
     explicit_bgm_map = {
-        "ref5": "ref5_bgm.mp3",
         "flute": "ramayan_flute_bgm.mp3",
         "epic": "ramayan_epic_bgm.mp3",
-        "ambient": "podcast_ambient_bgm.mp3",
     }
     if music_mode in explicit_bgm_map:
         cand = audio_dir / explicit_bgm_map[music_mode]
@@ -3980,20 +4041,26 @@ def _resolve_bgm_with_beats(
             beats = _detect_music_beats(cand, duration, float(meta.get("bpm", 100.0)), float(meta.get("beat_offset_s", 0.15)))
             return cand, meta, beats
 
-    # Build pool prioritizing manifest-verified licensed/trending tracks, plus fallback pool_files
+    # Build pool prioritizing manifest-verified trending Tamil Instagram tracks, plus fallback tracks only if empty
     entries: List[Dict[str, Any]] = list(catalog)
     seen_names = {Path(e["_abs_path"]).name.lower() for e in entries}
-    pool_dir = audio_dir / "bgm_pool"
-    if pool_dir.exists():
-        for p in sorted(pool_dir.glob("*.mp3")):
-            if p.is_file() and p.name.lower() not in seen_names:
-                seen_names.add(p.name.lower())
-                entries.append({"_abs_path": p, "id": p.stem, "title": p.stem, "mood": "motivational", "bpm": 105.0, "beat_offset_s": 0.15, "tamil_vibe": False, "tags": [], "license": "Local Royalty-Free"})
-    for name in ("podcast_ambient_bgm.mp3", "ref5_bgm.mp3", "ramayan_flute_bgm.mp3", "ramayan_epic_bgm.mp3"):
+    for name in ("ramayan_flute_bgm.mp3", "ramayan_epic_bgm.mp3", "podcast_ambient_bgm.mp3", "ref5_bgm.mp3"):
         p = audio_dir / name
         if p.exists() and p.name.lower() not in seen_names:
             seen_names.add(p.name.lower())
             entries.append({"_abs_path": p, "id": p.stem, "title": p.stem, "mood": "emotional" if "flute" in name else "motivational", "bpm": 100.0, "beat_offset_s": 0.15, "tamil_vibe": "flute" in name or "epic" in name, "tags": [], "license": "Bundled Licensed Track"})
+
+    # Enforce Global Rule 2: strictly use Trending Instagram Tamil music whenever Tamil tracks exist on disk
+    tamil_only = [e for e in entries if bool(e.get("tamil_vibe"))]
+    if tamil_only:
+        entries = tamil_only
+    else:
+        pool_dir = audio_dir / "bgm_pool"
+        if pool_dir.exists():
+            for p in sorted(pool_dir.glob("*.mp3")):
+                if p.is_file() and p.name.lower() not in seen_names:
+                    seen_names.add(p.name.lower())
+                    entries.append({"_abs_path": p, "id": p.stem, "title": p.stem, "mood": "motivational", "bpm": 105.0, "beat_offset_s": 0.15, "tamil_vibe": False, "tags": [], "license": "Local Royalty-Free"})
 
     if not entries:
         return audio_dir / "__disabled__", {}, []
@@ -4993,21 +5060,23 @@ def render_single_reel(
         ff_inputs.extend(["-threads", "1", "-i", str(ev["path"])])
         next_in_idx += 1
 
-    # Global Rule 4.1: Fast varied transitions (0.12-0.18s) on major cuts & B-roll seams
+    # Global Rule 4.1: Fast crisp unmistakable transitions (0.12-0.18s) on major cuts & B-roll seams
     trans_by_t = {round(t_ev, 3): t_kind for t_ev, t_kind, _ in transition_seq}
     flash_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind == "flash_cut"][:10]
     whip_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind == "whip_blur"][:10]
     dip_windows = [t_ev for t_ev, t_kind, _ in transition_seq if t_kind == "dip_black"][:10]
     trans_filters: List[str] = []
-    if flash_windows:
-        cond = "+".join(f"between(t,{max(0.0, ct - 0.04):.3f},{ct + 0.08:.3f})" for ct in flash_windows)
-        trans_filters.append(f"eq=brightness=0.12:contrast=1.06:enable='{cond}'")
-    if dip_windows:
-        cond = "+".join(f"between(t,{max(0.0, ct - 0.07):.3f},{ct + 0.07:.3f})" for ct in dip_windows)
-        trans_filters.append(f"eq=brightness=-0.18:enable='{cond}'")
     if whip_windows:
-        cond = "+".join(f"between(t,{max(0.0, ct - 0.08):.3f},{ct + 0.08:.3f})" for ct in whip_windows)
-        trans_filters.append(f"avgblur=sizeX=16:sizeY=2:enable='{cond}'")
+        w_cond = "+".join(f"between(t,{max(0.0, ct - 0.09):.3f},{ct + 0.09:.3f})" for ct in whip_windows)
+        trans_filters.append(f"scale=w='trunc(1080*(1+0.14*min(1,{w_cond}))/2)*2':h='trunc(1920*(1+0.14*min(1,{w_cond}))/2)*2':eval=frame")
+        trans_filters.append("crop=1080:1920:(iw-1080)/2:(ih-1920)/2")
+        trans_filters.append(f"avgblur=sizeX=36:sizeY=2:enable='{w_cond}'")
+    if flash_windows:
+        f_cond = "+".join(f"between(t,{max(0.0, ct - 0.05):.3f},{ct + 0.07:.3f})" for ct in flash_windows)
+        trans_filters.append(f"eq=brightness=0.38:contrast=1.22:gamma=1.35:enable='{f_cond}'")
+    if dip_windows:
+        d_cond = "+".join(f"between(t,{max(0.0, ct - 0.08):.3f},{ct + 0.08:.3f})" for ct in dip_windows)
+        trans_filters.append(f"eq=brightness=-0.68:enable='{d_cond}'")
     trans_chain = ("," + ",".join(trans_filters)) if trans_filters else ""
 
     filter_parts = [f"[0:v]{color_grade}{trans_chain}[vstyled]"]
@@ -5024,26 +5093,37 @@ def render_single_reel(
         )
 
     cur_v = "[vstyled]"
+    cardone_pip_y = min(1260, max(1220, (eff_sub_y or 1140) + 120))
     for b_idx, slot in enumerate(broll_slots):
         in_idx = broll_base_idx + b_idx
         ts = float(slot["timeline_start"])
         te = float(slot["timeline_end"])
         bd = float(slot["dur"])
-        # Global Rule 5.5 + Rule 4.1: Apply the EXACT SAME color grade to every B-roll + clean transition
+        # Global Rule 5.5 + Rule 4.1: Exact same color grade + dynamic eased PIP/whip/fade B-roll motion
         slot_t_kind = trans_by_t.get(round(ts, 3), "cross_dissolve")
-        fade_in_out = ""
-        fmt_target = "yuv420p"
-        if slot_t_kind in ("cross_dissolve", "dip_black") and bd >= 0.6:
-            fade_d = 0.16
-            fade_out_b = max(0.25, bd - fade_d)
-            fade_in_out = f",format=yuva420p,fade=t=in:st=0:d={fade_d:.2f}:alpha=1,fade=t=out:st={fade_out_b:.3f}:d={fade_d:.2f}:alpha=1"
-            fmt_target = "yuva420p"
+        is_cardone_pip = (style_id == "ref-cardone-glow" and b_idx % 2 == 1 and ts >= 3.1)
+        fade_d = 0.16 if slot_t_kind in ("cross_dissolve", "dip_black", "whip_blur") else 0.10
+        fade_out_b = max(0.25, bd - fade_d)
+        fade_in_out = f",format=yuva420p,fade=t=in:st=0:d={fade_d:.2f}:alpha=1,fade=t=out:st={fade_out_b:.3f}:d={fade_d:.2f}:alpha=1"
+        if is_cardone_pip:
+            slot_fmt = "scale=800:360:force_original_aspect_ratio=increase,crop=800:360,setsar=1"
+            pip_border = ",pad=808:368:4:4:color=white@0.96"
+            bx_expr = f"if(lt(t-{ts:.3f},0.20),80+round(1020*(1-(t-{ts:.3f})/0.20)*(1-(t-{ts:.3f})/0.20)),80)"
+            by_expr = str(cardone_pip_y)
+        else:
+            slot_fmt = broll_v_fmt
+            pip_border = ""
+            if slot_t_kind == "whip_blur" and target_w == 1080 and broll_x == 0:
+                bx_expr = f"if(lt(t-{ts:.3f},0.18),round(1080*(1-(t-{ts:.3f})/0.18)*(1-(t-{ts:.3f})/0.18)),0)"
+            else:
+                bx_expr = str(broll_x)
+            by_expr = str(broll_y)
         filter_parts.append(
-            f"[{in_idx}:v]setpts=PTS-STARTPTS,trim=0:{bd:.3f},fps=30,{broll_v_fmt},{color_grade},format={fmt_target}{fade_in_out},setpts=PTS+{ts:.3f}/TB[vb{b_idx}]"
+            f"[{in_idx}:v]setpts=PTS-STARTPTS,trim=0:{bd:.3f},fps=30,{slot_fmt},{color_grade}{pip_border},format=yuva420p{fade_in_out},setpts=PTS+{ts:.3f}/TB[vb{b_idx}]"
         )
         next_v = f"[vov{b_idx}]"
         filter_parts.append(
-            f"{cur_v}[vb{b_idx}]overlay=x={broll_x}:y={broll_y}:eof_action=pass:enable='between(t,{ts:.3f},{te:.3f})'{next_v}"
+            f"{cur_v}[vb{b_idx}]overlay=x='{bx_expr}':y='{by_expr}':eof_action=pass:enable='between(t,{ts:.3f},{te:.3f})'{next_v}"
         )
         cur_v = next_v
 
@@ -5092,19 +5172,19 @@ def render_single_reel(
 
         if use_bgm and bgm_in_idx is not None:
             fade_out_st = max(0.0, total_timeline_dur - 1.5)
-            bgm_base_i = -23.0 if (has_audio and dialog_in_idx is not None) else -16.0
+            bgm_base_i = -21.0 if (has_audio and dialog_in_idx is not None) else -16.0
             filter_parts.append(
                 f"[{bgm_in_idx}:a]atrim=0:{total_timeline_dur:.3f},asetpts=PTS-STARTPTS,"
                 f"loudnorm=I={bgm_base_i:.1f}:TP=-2.0:LRA=5,"
-                "equalizer=f=2400:t=q:w=1.6:g=-4.5,"
-                "equalizer=f=400:t=q:w=1.2:g=-2.0,"
+                "equalizer=f=2200:t=q:w=1.6:g=-2.5,"
+                "equalizer=f=420:t=q:w=1.2:g=-1.5,"
                 f"afade=t=in:st=0:d=0.7,afade=t=out:st={fade_out_st:.3f}:d=1.4,"
                 "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[bgm_bed]"
             )
             if has_audio and dialog_in_idx is not None:
-                # Calibrated sidechain: sits ~ -18 to -22 dB below -14 LUFS voice during speech, rises during pauses
+                # Calibrated sidechain: warm audible Tamil melody (-18 to -22 dB under -14 LUFS speech, swells in pauses)
                 filter_parts.append(
-                    "[bgm_bed][dialog_sc]sidechaincompress=threshold=0.032:ratio=3.8:attack=18:release=260:makeup=1:level_sc=1[bgm_duck]"
+                    "[bgm_bed][dialog_sc]sidechaincompress=threshold=0.042:ratio=3.2:attack=18:release=250:makeup=1:level_sc=1[bgm_duck]"
                 )
                 mix_inputs.append("[bgm_duck]")
             else:
@@ -5366,13 +5446,18 @@ def verify_reel_checklist(
     }
     checks["subtitles"] = {"ok": len(sub_issues) == 0, "issues": sub_issues}
 
-    # 2. Music check
+    # 2. Music check (require Tamil Trending BGM when Tamil library exists on disk)
     music_ok = bgm_path is not None and bgm_path.exists()
+    has_tamil_lib = bgm_path is not None and (bgm_path.parent / "trending_music").exists() and any((bgm_path.parent / "trending_music").glob("tamil-*.mp3"))
+    is_tamil_track = bool(bgm_meta.get("tamil_vibe"))
+    if has_tamil_lib and not is_tamil_track:
+        music_ok = False
     checks["music"] = {
         "ok": music_ok,
         "track": bgm_meta.get("title") or (bgm_path.name if bgm_path else ""),
         "mood": bgm_meta.get("detected_mood", ""),
         "bpm": bgm_meta.get("bpm", 0),
+        "tamilVibe": is_tamil_track,
         "license": bgm_meta.get("license", ""),
     }
 
@@ -5819,6 +5904,7 @@ def main() -> int:
     parser.add_argument("--lut", default="none")
     parser.add_argument("--overrides-json", default="{}")
     parser.add_argument("--clean-vocals", action="store_true")
+    parser.add_argument("--refresh-tamil-music", action="store_true")
     args = parser.parse_args()
 
     input_path = Path(args.input).resolve()
@@ -5872,6 +5958,10 @@ def main() -> int:
     person_focus = args.person_focus
     lut_id = args.lut or "none"
     clean_vocals = bool(args.clean_vocals)
+    if bool(args.refresh_tamil_music):
+        updater = Path(__file__).resolve().parent / "update_tamil_trending_music.py"
+        if updater.exists():
+            subprocess.run([sys.executable, str(updater), "--refresh-live"], capture_output=True, text=True, timeout=180, check=False)
 
     # Wire bundled indic_viral_hook_analyzer triggers into global TRIGGER_KEYWORDS
     hook_engine = load_indic_hook_engine(reel_dir)

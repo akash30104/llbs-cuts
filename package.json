@@ -80,6 +80,10 @@
         "to": "scripts/auto_reel_pipeline.py"
       },
       {
+        "from": "scripts/update_tamil_trending_music.py",
+        "to": "scripts/update_tamil_trending_music.py"
+      },
+      {
         "from": "skills",
         "to": "skills",
         "filter": ["**/*"]

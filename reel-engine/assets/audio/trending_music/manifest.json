@@ -1,7 +1,255 @@
 {
-  "version": "2.0.0",
-  "updated_at": "2026-12-07",
+  "version": "3.0.0",
+  "updated_at": "2026-12-08",
+  "default_language_region": "tamil",
   "tracks": [
+    {
+      "id": "tamil-anirudh-mass",
+      "title": "Tamil Mass Theme (Anirudh Vibe)",
+      "file": "trending_music/tamil-anirudh-mass.mp3",
+      "mood": "energetic",
+      "bpm": 122.4,
+      "beat_offset_s": 0.32,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "instagram",
+        "trending",
+        "mass",
+        "anirudh",
+        "energetic",
+        "cardone",
+        "viral"
+      ],
+      "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
+      "source_url": "https://www.youtube.com/watch?v=pyZGnbk4xVI"
+    },
+    {
+      "id": "tamil-jailer-bodhi",
+      "title": "Bodhi Mass Beat (Jailer Style)",
+      "file": "trending_music/tamil-jailer-bodhi.mp3",
+      "mood": "energetic",
+      "bpm": 127.7,
+      "beat_offset_s": 0.33,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "instagram",
+        "trending",
+        "mass",
+        "jailer",
+        "energetic",
+        "bass",
+        "boss"
+      ],
+      "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
+      "source_url": "https://www.youtube.com/watch?v=p6NSrD0sxSM"
+    },
+    {
+      "id": "tamil-rose-theme",
+      "title": "The Rose Synth Theme (Trending)",
+      "file": "trending_music/tamil-rose-theme.mp3",
+      "mood": "energetic",
+      "bpm": 133.3,
+      "beat_offset_s": 0.19,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "instagram",
+        "trending",
+        "anirudh",
+        "energetic",
+        "hype",
+        "stage"
+      ],
+      "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
+      "source_url": "https://www.youtube.com/watch?v=Lq3OB7VX4sw"
+    },
+    {
+      "id": "tamil-thalaivi-beat",
+      "title": "Tamil Thalaivi Trap Beat",
+      "file": "trending_music/tamil-thalaivi-beat.mp3",
+      "mood": "energetic",
+      "bpm": 136.4,
+      "beat_offset_s": 0.04,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "instagram",
+        "trending",
+        "trap",
+        "business",
+        "startup",
+        "energetic"
+      ],
+      "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
+      "source_url": "https://www.youtube.com/watch?v=B7LPIH1qME0"
+    },
+    {
+      "id": "tamil-moonu-mahaan",
+      "title": "Moonu x Mahaan Viral BGM",
+      "file": "trending_music/tamil-moonu-mahaan.mp3",
+      "mood": "motivational",
+      "bpm": 120.0,
+      "beat_offset_s": 0.26,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "instagram",
+        "trending",
+        "viral",
+        "motivational",
+        "career",
+        "success"
+      ],
+      "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
+      "source_url": "https://www.youtube.com/watch?v=-n9qsPh0ZzQ"
+    },
+    {
+      "id": "tamil-arr-believe",
+      "title": "ARR Inspiring Score (Motivational)",
+      "file": "trending_music/tamil-arr-believe.mp3",
+      "mood": "motivational",
+      "bpm": 136.4,
+      "beat_offset_s": 0.16,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "instagram",
+        "trending",
+        "arr",
+        "motivational",
+        "goal",
+        "mindset",
+        "focus"
+      ],
+      "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
+      "source_url": "https://www.youtube.com/watch?v=gaT6bnurNFs"
+    },
+    {
+      "id": "tamil-inspiring-strings",
+      "title": "Tamil Inspirational Strings",
+      "file": "trending_music/tamil-inspiring-strings.mp3",
+      "mood": "motivational",
+      "bpm": 120.0,
+      "beat_offset_s": 0.1,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "instagram",
+        "trending",
+        "motivational",
+        "journey",
+        "dream",
+        "study"
+      ],
+      "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
+      "source_url": "https://www.youtube.com/watch?v=xz7Nq6ebw7k"
+    },
+    {
+      "id": "tamil-dheema-violin-flute",
+      "title": "Dheema Violin & Flute (Trending)",
+      "file": "trending_music/tamil-dheema-violin-flute.mp3",
+      "mood": "emotional",
+      "bpm": 133.3,
+      "beat_offset_s": 0.1,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "instagram",
+        "trending",
+        "violin",
+        "flute",
+        "love",
+        "emotional",
+        "family"
+      ],
+      "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
+      "source_url": "https://www.youtube.com/watch?v=bOvxHDPoILs"
+    },
+    {
+      "id": "tamil-radhimaa-cinematic",
+      "title": "Radhimaa Cinematic Instrumental",
+      "file": "trending_music/tamil-radhimaa-cinematic.mp3",
+      "mood": "emotional",
+      "bpm": 133.3,
+      "beat_offset_s": 0.1,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "instagram",
+        "trending",
+        "sai",
+        "emotional",
+        "cinematic",
+        "story"
+      ],
+      "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
+      "source_url": "https://www.youtube.com/watch?v=WnsolUQ_peo"
+    },
+    {
+      "id": "tamil-amma-vip-flute",
+      "title": "VIP Amma Flute Instrumental",
+      "file": "trending_music/tamil-amma-vip-flute.mp3",
+      "mood": "emotional",
+      "bpm": 139.5,
+      "beat_offset_s": 0.21,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "instagram",
+        "trending",
+        "flute",
+        "amma",
+        "mother",
+        "family",
+        "emotional"
+      ],
+      "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
+      "source_url": "https://www.youtube.com/watch?v=l9zsUsNAkYQ"
+    },
+    {
+      "id": "tamil-katchi-sera-groove",
+      "title": "Katchi Sera Trending Groove",
+      "file": "trending_music/tamil-katchi-sera-groove.mp3",
+      "mood": "comedy",
+      "bpm": 127.7,
+      "beat_offset_s": 0.23,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "instagram",
+        "trending",
+        "katchisera",
+        "fun",
+        "upbeat",
+        "friends",
+        "comedy"
+      ],
+      "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
+      "source_url": "https://www.youtube.com/watch?v=hK2H49_gyGs"
+    },
+    {
+      "id": "tamil-aasa-kooda-beat",
+      "title": "Aasa Kooda Viral Beat",
+      "file": "trending_music/tamil-aasa-kooda-beat.mp3",
+      "mood": "comedy",
+      "bpm": 120.0,
+      "beat_offset_s": 0.28,
+      "tamil_vibe": true,
+      "tags": [
+        "tamil",
+        "instagram",
+        "trending",
+        "aasakooda",
+        "fun",
+        "happy",
+        "vibe",
+        "comedy"
+      ],
+      "license": "Instagram-Trending Tamil Instrumental / Creator BGM Library",
+      "source_url": "https://www.youtube.com/watch?v=R8_4j-r9OMI"
+    },
     {
       "id": "indian-meditations",
       "title": "Indian Meditations (Flute & Tanpura)",
@@ -49,7 +297,7 @@
       "mood": "motivational",
       "bpm": 100.0,
       "beat_offset_s": 0.49,
-      "tamil_vibe": true,
+      "tamil_vibe": false,
       "tags": [
         "motivational",
         "business",
@@ -86,7 +334,7 @@
       "mood": "energetic",
       "bpm": 111.1,
       "beat_offset_s": 0.14,
-      "tamil_vibe": true,
+      "tamil_vibe": false,
       "tags": [
         "energetic",
         "trap",
@@ -105,7 +353,7 @@
       "mood": "motivational",
       "bpm": 96.8,
       "beat_offset_s": 0.61,
-      "tamil_vibe": true,
+      "tamil_vibe": false,
       "tags": [
         "motivational",
         "hiphop",
@@ -160,7 +408,7 @@
       "mood": "comedy",
       "bpm": 150.0,
       "beat_offset_s": 0.09,
-      "tamil_vibe": true,
+      "tamil_vibe": false,
       "tags": [
         "comedy",
         "fun",
@@ -216,7 +464,7 @@
       "mood": "motivational",
       "bpm": 98.4,
       "beat_offset_s": 0.08,
-      "tamil_vibe": true,
+      "tamil_vibe": false,
       "tags": [
         "motivational",
         "viral",
@@ -251,7 +499,7 @@
       "mood": "comedy",
       "bpm": 157.9,
       "beat_offset_s": 0.22,
-      "tamil_vibe": true,
+      "tamil_vibe": false,
       "tags": [
         "comedy",
         "groove",
